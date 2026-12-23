@@ -1,0 +1,169 @@
+// AccessWord document model: blocks (paragraphs and tables) split into pages, footnotes,
+// endnotes and objects (charts, pictures, equations). Paragraphs read from a .docx keep
+// their original XML ("raw") until they are edited, so untouched parts are saved unchanged.
+#pragma once
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "zip.h"
+
+enum RunKind : uint8_t { RK_TEXT = 0, RK_NOTE = 1, RK_OBJECT = 2 };
+enum RunFlag : uint8_t { RF_BOLD = 1, RF_ITALIC = 2, RF_UNDERLINE = 4, RF_STRIKE = 8, RF_SUPER = 16, RF_SUB = 32 };
+const uint32_t kAutoColor = 0xFFFFFFFFu;
+
+struct Run {
+    RunKind kind = RK_TEXT;
+    uint8_t flags = 0;
+    uint16_t halfPts = 0;      // 0 = default size
+    int16_t font = -1;         // index into Document::fonts, -1 = default font
+    uint32_t color = kAutoColor;  // 0x00RRGGBB
+    int ref = -1;              // note or object index
+    std::wstring text;         // '\t' tab, '\v' line break
+    std::wstring link;         // hyperlink target ("#name" for a bookmark)
+};
+bool SameFormat(const Run& a, const Run& b);
+
+enum Align : uint8_t { AL_LEFT = 0, AL_CENTER, AL_RIGHT, AL_JUSTIFY };
+enum ListType : uint8_t { LT_NONE = 0, LT_BULLET, LT_NUMBER };
+
+struct Para {
+    std::vector<Run> runs;
+    uint8_t heading = 0;       // 1..9
+    uint8_t align = AL_LEFT;
+    uint8_t list = LT_NONE;
+    uint8_t listLevel = 0;
+    int indLeft = 0, indFirst = 0;       // twips
+    int line = 0;                        // line spacing in 240ths of a line, 0 = default
+    int spBefore = 0, spAfter = 0;       // twips, 0 = default
+    // .docx details used when the paragraph is written again
+    std::string styleId;
+    int numId = 0;
+    std::string extra;         // pPr children AccessWord does not edit
+    std::string sectPr;        // section properties when this paragraph ends a section
+    bool sectNewPage = false;  // that section break starts a new page
+    bool brBefore = false, brAfter = false;  // hard page break before / after the text
+    bool rbAtStart = false;    // Word's rendered page break at the start
+    int rbInside = 0;          // Word's rendered page breaks inside the paragraph
+    std::wstring Text() const;
+    bool HasContent() const;
+};
+
+struct Table {
+    std::vector<std::vector<std::vector<Para>>> rows;  // rows -> cells -> paragraphs
+    std::string tblPr, tblGrid;
+    size_t Columns() const;
+};
+
+struct Block {
+    bool isTable = false;
+    Para p;
+    Table t;
+    std::string raw;   // original XML, valid while !dirty
+    bool dirty = true;
+    const Para& First() const;  // first paragraph (of the first cell for a table)
+};
+
+enum ChartType { CT_COLUMN = 0, CT_BAR, CT_LINE, CT_PIE, CT_AREA, CT_DOUGHNUT, CT_SCATTER, CT_RADAR, CT_COUNT };
+
+struct Chart {
+    int type = CT_COLUMN;
+    std::wstring title;
+    std::vector<std::wstring> cats;
+    struct Series {
+        std::wstring name;
+        std::vector<double> vals;
+    };
+    std::vector<Series> series;
+};
+
+enum ObjKind : uint8_t { OK_CHART = 0, OK_PICTURE, OK_EQUATION, OK_TEXTBOX, OK_OTHER };
+
+struct Obj {
+    ObjKind kind = OK_OTHER;
+    std::string raw;           // run XML (or paragraph child XML when paraLevel)
+    bool paraLevel = false;
+    std::wstring alt;          // description (alt text)
+    std::wstring text;         // text inside (equations, text boxes)
+    Chart chart;
+    std::string chartPart;     // e.g. word/charts/chart1.xml
+    std::string rid;           // relationship id of the chart
+    bool dirty = false;        // chart data or description changed
+    bool isNew = false;        // created in AccessWord, not saved yet
+};
+
+struct Note {
+    bool endnote = false;
+    int id = 0;
+    std::vector<Para> paras;
+    std::string raw;
+    bool dirty = true;
+    std::wstring Text() const;
+};
+
+struct PageSetup {
+    int width = 11906, height = 16838;  // twips (A4)
+    int top = 1440, bottom = 1440, left = 1440, right = 1440;
+    int pageNumbers = 0;  // 0 keep, 1 bottom centre, 2 bottom right, 3 top centre, 4 top right, 5 remove
+    bool changed = false;
+};
+
+struct NoteSettings {
+    int format = 0;   // 0 1,2,3  1 i,ii  2 I,II  3 a,b  4 A,B  5 *,**
+    int restart = 0;  // 0 continuous, 1 each page
+    bool changed = false;
+};
+
+struct Document {
+    std::vector<Block> blocks;
+    std::vector<int> pageStart;  // first block of each page
+    std::vector<int> wordPage;   // printed page number of each page
+    std::vector<Note> notes;
+    std::vector<Obj> objs;
+    std::vector<std::wstring> fonts;
+    PageSetup page;
+    NoteSettings fnSet;
+    bool modified = false;
+    std::wstring path;
+
+    // package
+    std::shared_ptr<zipx::Reader> pkg;  // the file as opened (null for a new document)
+    std::string docPart = "word/document.xml";
+    std::string rootTag, preBody, bodySectPr;
+    std::map<std::string, std::string> ownParts;  // parts kept in memory and rewritten on save
+    std::string notesRoot[2];                     // footnotes / endnotes root tags
+    std::vector<std::string> specialNotes[2];     // separator notes, raw
+    std::map<std::string, int> headingStyles;     // styleId -> heading level
+    std::map<std::string, int> styleList;         // styleId -> list type from the style
+    std::set<std::string> styleIds;
+    std::map<int, std::vector<uint8_t>> numFormats;  // numId -> list type per level
+    std::map<std::string, std::string> relTargets;   // rId -> target (resolved part name or URL)
+    std::string relsPart, stylesPart, numberingPart, notesPart[2];
+    int maxNumId = 0, maxAbsNumId = 0;
+    std::wstring displayFont = L"Nirmala UI";  // font for text without its own font
+    bool hasWordPages = false;
+
+    int PageCount() const { return (int)pageStart.size(); }
+    int PageBegin(int p) const { return pageStart[p]; }
+    int PageEnd(int p) const { return p + 1 < PageCount() ? pageStart[p + 1] : (int)blocks.size(); }
+    int PageOfBlock(int b) const;
+    int FontIndex(const std::wstring& name);
+};
+
+// numbering and labels
+struct Numbers {
+    std::vector<int> note;  // number shown for each note (0 = not referenced)
+    std::vector<int> obj;   // number of each object within its kind (0 = not referenced)
+};
+Numbers ComputeNumbers(const Document& d);
+std::wstring NoteLabel(const Document& d, int number, bool endnote);
+std::wstring MarkerText(const Document& d, const Run& r, const Numbers& n);
+std::wstring ObjKindName(ObjKind k);
+std::wstring ObjDescription(const Document& d, int objIndex, int number);
+
+// pagination
+void Paginate(Document& d, bool useWordBreaks);
+void NewDocument(Document& d);
