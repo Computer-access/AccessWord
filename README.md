@@ -9,6 +9,8 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 
 ## What it does
 - Opens and saves .docx; also opens .rtf and .txt.
+- Excel workbooks (.xlsx, .xlsm) in a window of their own (Ctrl+Shift+O): cells, formulas, sheets, formats, find and
+  replace. Charts and everything else it does not show stay in the file.
 - Page by page: Ctrl+Page Down / Ctrl+Page Up, or the arrows at the end of a page. A page turn says only
   "Page 2"; the title has "Page 2 of 10".
 - Footnotes, endnotes and charts: insert (Ctrl+Shift+F / E / C), read (F8), edit (Shift+F8), list (Ctrl+F8).

@@ -3221,7 +3221,8 @@ static const wchar_t* kKeys =
     L"Ctrl+= / Ctrl+Shift+=: subscript / superscript\r\n"
     L"\r\nFiles\r\n"
     L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as. Page Setup is in the File menu\r\n"
-    L"Ctrl+F find, F3 / Shift+F3 find next / previous, Ctrl+H replace\r\n";
+    L"Ctrl+F find, F3 / Shift+F3 find next / previous, Ctrl+H replace\r\n"
+    L"Ctrl+Shift+O: open an Excel workbook, in a window of its own (F1 there lists its keys).  Ctrl+F6: to that window and back\r\n";
 
 // Commands that act on all pages, or do nothing to the selection. Any other command (jumps,
 // inserting a footnote, a table, a page break ...) goes on from where the caret was before

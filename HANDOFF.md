@@ -22,6 +22,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `chart.*` DrawingML chart read/write (strLit/numLit, no workbook), text form of data, spoken summary.
 - `render.*` one page → RTF for the Rich Edit; read back via a hidden Rich Edit. Headings are encoded as
   paragraph space-before 241–249; markers `[1]`, `[E1]`, `[Chart 1: …]` are protected text mapped by `RenderMap`.
+- `workbook.*`, `formula.*`, `numfmt.*`, `sheetui.*`, `gridacc.*` Excel workbooks, see the end of this file.
 - `main.cpp` UI: window, menus, dialogs, commands, page merge (`MergePage`: unchanged prefix/suffix blocks kept),
   find/replace across pages, navigation, NVDA speech. `selftest.cpp` self-test (dialog answers via `g_testInputs`).
 - Settings: `%APPDATA%\AccessWord\settings.ini` (not read/written in self-test except defaults).
@@ -131,3 +132,21 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   so NVDA's own reading of the line is not cut. Page turns say it before the line.
 - `SpeakAfterDialog` waits 350 ms: NVDA stops its speech when a dialog closes. Not yet heard with real NVDA.
 - The GitHub build runs the self-test (without the Word check).
+
+## Excel workbooks (unreleased)
+- A window of its own (`AccessWordBook`, `sheetui.cpp`) in the same program; the Word window stays the main one and is only
+  hidden when it is closed while a workbook is open. `OpenPath` sends .xlsx/.xlsm to `OpenWorkbook`. One workbook at a time.
+- `workbook.*` keeps the file: every part is copied as it was, and only changed cells, rows, styles and strings are written
+  into the sheet's XML. Moving rows, columns, cells and sheet names is followed in formulas, names, charts, tables, conditional
+  formats, checks, comments and links. A change that cannot be followed is refused with a reason, never done halfway.
+- `formula.*` own formula engine (about 150 functions). What it cannot calculate (OFFSET, INDIRECT, array formulas that give
+  several cells, links to other files ...) keeps its last value and is `stale`; saving then sets `fullCalcOnLoad` for Excel.
+- `numfmt.*` number formats and what a typed text means (12,34,567 / 25-12-2026 / 15% / 00123 stays a text). The short date and
+  the grouping of digits come from Windows.
+- `gridacc.*` MSAA for the cells: each cursor move is a new child id with the text as its name, role cell, and a focus event,
+  so NVDA reads it as its own focus and stops at the next key. Texts are kept a while because NVDA asks later. When the cells
+  do not have the focus yet (a dialog is closing), the text waits in `g_onFocus`. Messages go through `SendSpeech`.
+- Undo: cell steps keep the old cells; steps that move things (`Begin(what, true)`) keep the whole workbook state.
+- `sheettest.cpp` self-test with `tests/make_excel_like.py`. The saved files were also checked with the Open XML SDK and
+  LibreOffice, not with Excel itself.
+- Not done: sorting and filtering, new charts, editing comments, printing, .xls, .xlsb, .csv as cells.

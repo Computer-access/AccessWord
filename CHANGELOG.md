@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Excel workbooks (.xlsx, .xlsm): AccessWord opens, changes and saves them in a window of their own. File menu: New
+  Excel Workbook, Open Excel Workbook (Ctrl+Shift+O); Ctrl+F6 goes between the Word document and the workbook.
+  - The arrows read a cell first and then its name: "₹ 625.00  D2, formula". Merged cells, comments, links and lists of
+    values are told. Ctrl+Shift+W says where you are, with the headings of the column and row; F8 tells all about a cell.
+  - Typing, undo and redo, formulas with about 150 functions, copy, cut and paste, fill down and right, find and
+    replace, rows, columns and sheets, merged cells, number formats, bold and alignment.
+  - What AccessWord does not show (charts, pictures, pivot tables, macros) stays in the file. A formula it cannot
+    calculate keeps its value, is told as "value not up to date", and Excel calculates it when it opens the file.
 - Select All (Ctrl+A) asks which text to select: this page only, or all pages. With all pages selected, copy, cut,
   delete, paste, typing, bold and the other formats, font, headings, alignment, lists and sort act on every page.
   Ctrl+Z brings the document back, one step for each command.

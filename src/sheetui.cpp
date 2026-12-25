@@ -49,10 +49,18 @@ static const int kNameBox = 601, kLine = 602, kLines = 603;
 
 // ---------------------------------------------------------------- speech and messages
 static void Status(const std::wstring& s) { if (g_bookStatus) SendMessageW(g_bookStatus, SB_SETTEXTW, 1, (LPARAM)s.c_str()); }
+// During a command the cells can get the focus (a dialog or the edit line closes) before it is known what to
+// read. The focus event then waits until the end of the command, so that one reading says it all.
+static int g_working;
+static bool g_focusWaits;
+static std::wstring g_onFocus, g_said;
+static const UINT_PTR kPlain = 2;
+
 static void Say(const std::wstring& s, bool interrupt = true) {
     KillTimer(g_book, kLater);
     g_later.clear();
     Status(s);
+    if (g_focusWaits) { g_said = g_lastSpoken = s; return; }
     SendSpeech(s, interrupt);
 }
 // After the screen reader has read the cell.
@@ -216,16 +224,33 @@ static void ShowCursor2() {  // everything on the screen that shows where the cu
     SendMessageW(g_bookStatus, SB_SETTEXTW, 0, (LPARAM)s.c_str());
     Title();
 }
-static std::wstring g_onFocus;  // read when the cells get the focus: a dialog is still closing, or the window is not shown yet
+static std::wstring HereWords() { return OneCell() ? CellWords(g_r, g_c) : AreaWords(SheetSelection()) + L" selected"; }
+static void TellFocus(const std::wstring& text) {
+    GridFocus(g_grid, text);
+    // when the screen reader asks again later, only the cell and not the message with it
+    if (text != HereWords()) SetTimer(g_book, kPlain, 1000, nullptr);
+}
 static void Read(const std::wstring& text) {
     g_lastSpoken = text;
-    if (GetFocus() == g_grid) GridFocus(g_grid, text); else g_onFocus = text;
+    if (GetFocus() == g_grid && !g_focusWaits) TellFocus(text); else g_onFocus = text;
 }
+struct Work {
+    Work() { ++g_working; }
+    ~Work() {
+        if (--g_working) return;
+        if (g_focusWaits && g_grid && !g_editing && GetFocus() == g_grid) {
+            std::wstring t = g_onFocus.empty() ? HereWords() : g_onFocus;
+            if (!g_said.empty()) t = g_said + (g_said.back() == L'.' ? L" " : L". ") + t;
+            TellFocus(t);
+            g_onFocus.clear();
+        }
+        g_focusWaits = false;
+        g_said.clear();
+    }
+};
 static void ReadCursor(const std::wstring& before = L"") {
     std::wstring t = before.empty() ? L"" : before + L". ";
-    if (OneCell()) t += CellWords(g_r, g_c);
-    else t += AreaWords(SheetSelection()) + L" selected";
-    Read(t);
+    Read(t + HereWords());
 }
 static void Settle(int& r, int& c) {
     r = std::max(0, std::min(kMaxRow - 1, r));
@@ -362,8 +387,8 @@ static void StartEdit(const std::wstring& text, bool typed) {
 }
 static void StopEdit() {
     g_editing = false;
+    SetFocus(g_grid);  // first, or the screen reader reads the new text of the line
     UseLines(false, g_wb.EditText(g_sheet, g_r, g_c));
-    SetFocus(g_grid);
 }
 
 // Takes what was typed. false: it was refused and the box stays open.
@@ -439,6 +464,7 @@ static bool FinishEdit() {  // before a command
 static LRESULT CALLBACK LineProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS | CallWindowProcW(g_lineProc, h, m, w, l);
     if (m == WM_KEYDOWN && g_editing) {
+        Work work;
         switch (w) {
         case VK_RETURN:
             if (CtrlDown()) FillSelection(); else CommitAndGo(ShiftDown() ? -1 : 1, 0);
@@ -1323,6 +1349,7 @@ void AskWorkbook() {
 // ---------------------------------------------------------------- commands
 void SheetCommand(int id) {
     if (!g_book) return;
+    Work work;
     if (g_editing && id != IDX_KEYS && id != IDX_ABOUT && !FinishEdit()) return;
     switch (id) {
     case IDX_NEW: NewWorkbook(); return;
@@ -1586,7 +1613,8 @@ static LRESULT CALLBACK GridProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE: if (g_book && !g_wb.sheets.empty()) Bars(); return 0;
     case WM_SETFOCUS:
         InvalidateRect(h, nullptr, FALSE);
-        if (!g_wb.sheets.empty()) GridFocus(h, !g_onFocus.empty() ? g_onFocus : OneCell() ? CellWords(g_r, g_c) : AreaWords(SheetSelection()) + L" selected");
+        if (g_working) { g_focusWaits = true; return 0; }
+        if (!g_wb.sheets.empty()) TellFocus(g_onFocus.empty() ? HereWords() : g_onFocus);
         g_onFocus.clear();
         return 0;
     case WM_KEYDOWN: if (GridKey(w)) return 0; break;
@@ -1602,6 +1630,7 @@ static LRESULT CALLBACK GridProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_LBUTTONDOWN: {
+        Work work;
         if (g_editing && !FinishEdit()) return 0;
         SetFocus(h);
         int r, c;
@@ -1699,6 +1728,7 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (LOWORD(w) != WA_INACTIVE) SetFocus(g_editing ? SheetEditBox() : g_grid);
         return 0;
     case WM_TIMER:
+        if (w == kPlain) { KillTimer(h, kPlain); GridText(HereWords()); }
         if (w == kLater) {
             KillTimer(h, kLater);
             std::wstring s;

@@ -50,7 +50,7 @@ public:
     HRESULT STDMETHODCALLTYPE get_accState(VARIANT v, VARIANT* r) override {
         r->vt = VT_I4;
         bool focus = GetFocus() == h_;
-        r->lVal = STATE_SYSTEM_FOCUSABLE | (focus && (v.lVal == CHILDID_SELF || v.lVal == g_id) ? STATE_SYSTEM_FOCUSED : 0);
+        r->lVal = STATE_SYSTEM_FOCUSABLE | (focus && v.lVal == g_id ? STATE_SYSTEM_FOCUSED : 0);  // the cell has it, not the pane around it
         return v.vt == VT_I4 ? S_OK : E_INVALIDARG;
     }
     HRESULT STDMETHODCALLTYPE get_accHelp(VARIANT, BSTR* s) override { *s = nullptr; return S_FALSE; }
@@ -120,4 +120,8 @@ void GridFocus(HWND grid, const std::wstring& text) {
     c.id = g_id;
     c.text = text;
     if (GetFocus() == grid) NotifyWinEvent(EVENT_OBJECT_FOCUS, grid, OBJID_CLIENT, g_id);
+}
+
+void GridText(const std::wstring& text) {
+    if (g_id) g_cells[g_id % kKeep].text = text;
 }
