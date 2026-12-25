@@ -1,4 +1,8 @@
-# AccessWord 2.5.0 – handoff
+# Access Office 2.5.0 – handoff
+
+Access Office is the name of the program; its editors are Access Word (documents) and Access Sheet (workbooks). The
+repository, `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and the version
+information's ProductName (used for signing) keep the first name, AccessWord, so that updates and settings go on working.
 
 Screen-reader friendly Word editor for very large books (1000–2000 pages). Pure Win32 C++17, built with
 MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1.0.0 was a plain RTF editor
@@ -22,7 +26,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `chart.*` DrawingML chart read/write (strLit/numLit, no workbook), text form of data, spoken summary.
 - `render.*` one page → RTF for the Rich Edit; read back via a hidden Rich Edit. Headings are encoded as
   paragraph space-before 241–249; markers `[1]`, `[E1]`, `[Chart 1: …]` are protected text mapped by `RenderMap`.
-- `workbook.*`, `formula.*`, `numfmt.*`, `sheetui.*`, `gridacc.*` Excel workbooks, see the end of this file.
+- `workbook.*`, `formula.*`, `numfmt.*`, `sheetui.*`, `gridacc.*`, `fnlist.*`, `sheetdlg.*` Excel workbooks (Access Sheet), see the end of this file.
 - `main.cpp` UI: window, menus, dialogs, commands, page merge (`MergePage`: unchanged prefix/suffix blocks kept),
   find/replace across pages, navigation, NVDA speech. `selftest.cpp` self-test (dialog answers via `g_testInputs`).
 - Settings: `%APPDATA%\AccessWord\settings.ini` (not read/written in self-test except defaults).
@@ -113,7 +117,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   blocks directly call `DropDocUndo`.
 - Clipboard: RTF from `RenderRtf` with `exportMode` and `onlyHardBreaks` (Word gets real footnotes), and plain text.
   In this window `PasteCopied` puts in the paragraphs themselves (`g_copied`, notes and charts included, split into
-  pages); through the editor 2000 pages took over 3 minutes. Another AccessWord window gets `OwnFormat`: RTF with marks
+  pages); through the editor 2000 pages took over 3 minutes. Another Access Word window gets `OwnFormat`: RTF with marks
   like [1] and the notes at the end, because the Rich Edit drops RTF footnotes silently.
 - Paragraph formats on all pages also go to table cells, as in Word. With one page selected the Rich Edit does not
   give them to the cells.
@@ -139,8 +143,14 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `workbook.*` keeps the file: every part is copied as it was, and only changed cells, rows, styles and strings are written
   into the sheet's XML. Moving rows, columns, cells and sheet names is followed in formulas, names, charts, tables, conditional
   formats, checks, comments and links. A change that cannot be followed is refused with a reason, never done halfway.
-- `formula.*` own formula engine (about 150 functions). What it cannot calculate (OFFSET, INDIRECT, array formulas that give
+- `formula.*` own formula engine (more than 220 functions). What it cannot calculate (OFFSET, INDIRECT, array formulas that give
   several cells, links to other files ...) keeps its last value and is `stale`; saving then sets `fullCalcOnLoad` for Excel.
+- `fnlist.*` the list of Choose a Formula: each function with its group, what it does (English, Kannada) and its boxes;
+  `FnWords` other words to find it by. The self-test fails when a function of the engine is not in the list. `sheetdlg.*`
+  the dialogs; `FormulaPart` turns what is typed in a box into a part of a formula (Ravi -> "Ravi", 25-12-2026 -> DATE).
+- Filter: `Workbook::Filter` hides the rows and writes `<autoFilter>` in the sheet or the table, with `_FilterDatabase`.
+  A filter that came with the file can be taken off (Show All Rows), not changed. Sort refuses rows with comments.
+  Copy, clear, fill and delete pass over hidden rows; cutting them or pasting into them is refused.
 - `numfmt.*` number formats and what a typed text means (12,34,567 / 25-12-2026 / 15% / 00123 stays a text). The short date and
   the grouping of digits come from Windows.
 - `gridacc.*` MSAA for the cells: each cursor move is a new child id with the text as its name, role cell, and a focus event,
@@ -153,4 +163,4 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   while NVDA says "pane" before a cell: the system's own focus event of the window reached it first.
 - `sheettest.cpp` self-test with `tests/make_excel_like.py`. The saved files were also checked with the Open XML SDK and
   LibreOffice, not with Excel itself.
-- Not done: sorting and filtering, new charts, editing comments, printing, .xls, .xlsb, .csv as cells.
+- Not done: new charts, editing comments, printing, .xls, .xlsb, .csv as cells.

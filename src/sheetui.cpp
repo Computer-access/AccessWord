@@ -43,6 +43,7 @@ static struct {
     long book = -1;
     int sheet = 0;
     Area area;
+    std::vector<int> rows;            // the copied rows, without the hidden ones
     bool cut = false;
     std::vector<std::pair<std::pair<int, int>, Cell>> cells;
 } g_clip;
@@ -150,6 +151,7 @@ static std::wstring CellWords(int r, int c) {
     if (!g_wb.LinkAt(g_sheet, r, c).empty()) s += L", link";
     const Validation* v = g_wb.CheckAt(g_sheet, r, c);
     if (v && v->list) s += L", list";
+    if (g_wb.RowHidden(g_sheet, r)) s += L", hidden row";
     return s;
 }
 static std::wstring AreaWords(const Area& a) {
@@ -217,7 +219,7 @@ static void Scroll(int r, int c) {  // brings the cell into view
 static void Title() {
     std::wstring name = L"New workbook";
     if (!g_wb.path.empty()) name = g_wb.path.substr(g_wb.path.find_last_of(L"\\/") + 1);
-    std::wstring t = name + (g_wb.modified ? L" *" : L"") + L" - " + g_wb.sheets[g_sheet].name + L" - AccessWord Excel";
+    std::wstring t = name + (g_wb.modified ? L" *" : L"") + L" - " + g_wb.sheets[g_sheet].name + L" - Access Sheet";
     static std::wstring shown;
     static HWND of;
     if (t == shown && of == g_book) return;
@@ -226,10 +228,26 @@ static void Title() {
     SetWindowTextW(g_book, t.c_str());
 }
 
+// The parts of an area without its hidden rows, and how many rows those are
+static std::vector<Area> Visible(const Area& a, int& hidden) {
+    std::vector<Area> v;
+    int from = a.r1;
+    hidden = 0;
+    for (auto& r : g_wb.sheets[g_sheet].rows) {
+        if (!r.second.hidden || r.first < a.r1 || r.first > a.r2) continue;
+        ++hidden;
+        if (r.first > from) v.push_back({from, a.c1, r.first - 1, a.c2});
+        from = r.first + 1;
+    }
+    if (from <= a.r2) v.push_back({from, a.c1, a.r2, a.c2});
+    return v;
+}
+static std::wstring HiddenWords(int n) { return n ? L". " + Count(n, L"hidden row", L"hidden rows") + (n == 1 ? L" stays as it is" : L" stay as they are") : L""; }
+
 // Sum, average and count of the selection
-static bool Sums(const Area& a, double& sum, double& nums, double& full) {
+static bool Sums(const Area& a, double& sum, double& nums, double& full, bool all = false) {
     sum = nums = full = 0;
-    g_wb.Each(Ref{g_sheet, a.r1, a.c1, a.r2, a.c2}, [&](int, int, const CV& v) { ++full; if (v.t == V_NUM) { ++nums; sum += v.n; } });
+    g_wb.Each(Ref{g_sheet, a.r1, a.c1, a.r2, a.c2}, [&](int r, int, const CV& v) { if (!all && g_wb.RowHidden(g_sheet, r)) return; ++full; if (v.t == V_NUM) { ++nums; sum += v.n; } });
     return nums > 0;
 }
 static std::wstring SumWords(const Area& a) {
@@ -475,7 +493,7 @@ static void FillSelection() {  // Ctrl+Enter: the text goes to every selected ce
     std::wstring no = g_wb.MayChange(g_sheet, a);
     if (no.empty()) no = g_wb.Enter(g_sheet, g_r, g_c, flat, note);
     for (int r = a.r1; r <= a.r2 && no.empty(); ++r) for (int c = a.c1; c <= a.c2 && no.empty(); ++c) {
-        if (r == g_r && c == g_c) continue;
+        if ((r == g_r && c == g_c) || g_wb.RowHidden(g_sheet, r)) continue;
         if (const Area* m = g_wb.MergeAt(g_sheet, r, c)) if (m->r1 != r || m->c1 != c) continue;
         const Cell* x = g_wb.At(g_sheet, g_r, g_c);
         no = g_wb.Put(g_sheet, r, c, x ? *x : Cell(), g_r, g_c, true);
@@ -666,7 +684,14 @@ static void ClearCells() {
     Sums(a, sum, n, full);
     bool any = full > 0;
     if (!any && OneCell()) { Say(L"blank"); return; }
-    if (Change(L"clearing " + CellsWords(a), false, [&] { return g_wb.Clear(g_sheet, a); })) Say(L"Cleared " + CellsWords(a));
+    int hidden;
+    auto parts = OneCell() ? std::vector<Area>{a} : Visible(a, hidden);
+    if (OneCell()) hidden = 0;
+    if (Change(L"clearing " + CellsWords(a), false, [&] {
+            std::wstring no;
+            for (auto& p : parts) if (no.empty()) no = g_wb.Clear(g_sheet, p);
+            return no;
+        })) Say(L"Cleared " + CellsWords(a) + HiddenWords(hidden));
 }
 
 static void FormatCells(StyleWhat what, const wchar_t* name) {
@@ -701,10 +726,24 @@ static void InsertDelete(bool rows, bool insert) {
     Area a = SheetSelection();
     int at = rows ? a.r1 : a.c1, n = rows ? a.r2 - a.r1 + 1 : a.c2 - a.c1 + 1;
     if (n > 100000 || (!rows && n > 5000)) { Refuse(rows ? L"Select fewer rows." : L"Select fewer columns."); return; }
+    int hidden = 0;
+    std::vector<Area> parts{a};
+    if (rows && !insert) {
+        parts = Visible(a, hidden);
+        n -= hidden;
+        if (!n) { Refuse(L"This row is hidden."); return; }
+    }
     std::wstring what = Count(n, rows ? L"row" : L"column", rows ? L"rows" : L"columns");
-    if (!Change((insert ? L"inserting " : L"deleting ") + what, true, [&] { return g_wb.InsertDelete(g_sheet, rows, at, insert ? n : -n); })) return;
+    if (!Change((insert ? L"inserting " : L"deleting ") + what, true, [&] {
+            if (!hidden) return g_wb.InsertDelete(g_sheet, rows, at, insert ? n : -n);
+            std::wstring no;
+            for (size_t i = parts.size(); i-- && no.empty();) no = g_wb.InsertDelete(g_sheet, true, parts[i].r1, parts[i].r1 - parts[i].r2 - 1);
+            return no;
+        })) return;
     g_clip.book = -1;
-    GoTo(rows ? at : g_r, rows ? g_c : at, what + (insert ? L" inserted" : L" deleted"));
+    int to = rows ? at : g_r;
+    if (rows && !insert) while (to < kMaxRow - 1 && g_wb.RowHidden(g_sheet, to)) ++to;
+    GoTo(to, rows ? g_c : at, what + (insert ? L" inserted" : L" deleted") + HiddenWords(hidden));
 }
 static void InsertDeleteAsk(bool insert) {
     Area a = SheetSelection();
@@ -723,7 +762,7 @@ static void MergeCells() {
     Area a = SheetSelection();
     if (OneCell()) { Refuse(L"Select the cells to merge first, with Shift and the arrows."); return; }
     double sum, n, full;
-    Sums(a, sum, n, full);
+    Sums(a, sum, n, full, true);
     if (full > 1) {
         std::wstring v;
         int k = TestInput(v) ? (v == L"yes" ? IDYES : IDNO) : Ask(L"Only the first text of " + AreaWords(a) + L" will stay; the text of the other cells will be cleared. Merge them?", MB_YESNO | MB_ICONQUESTION);
@@ -741,10 +780,10 @@ static void FillFrom(bool down) {
     if (a.r2 - a.r1 > 200000 || a.c2 - a.c1 > 2000) { Refuse(L"Select fewer cells."); return; }
     bool one = down ? a.r1 == a.r2 : a.c1 == a.c2;
     if (one && (down ? a.r1 == 0 : a.c1 == 0)) { Say(down ? L"There is no row above." : L"There is no column to the left."); return; }
-    if (one) { if (down) --a.r1; else --a.c1; }
+    if (one) { if (down) { do --a.r1; while (a.r1 && g_wb.RowHidden(g_sheet, a.r1)); } else --a.c1; }
     bool ok = Change(down ? L"filling down" : L"filling right", false, [&]() -> std::wstring {
         for (int r = a.r1 + (down ? 1 : 0); r <= a.r2; ++r)
-            for (int c = a.c1 + (down ? 0 : 1); c <= a.c2; ++c) {
+            if (!g_wb.RowHidden(g_sheet, r)) for (int c = a.c1 + (down ? 0 : 1); c <= a.c2; ++c) {
                 int fr = down ? a.r1 : r, fc = down ? c : a.c1;
                 const Cell* x = g_wb.At(g_sheet, fr, fc);
                 if (!x && !g_wb.At(g_sheet, r, c)) continue;
@@ -902,6 +941,7 @@ static void Today() {
 static std::wstring Tsv(const Area& a) {
     std::wstring o;
     for (int r = a.r1; r <= a.r2; ++r) {
+        if (r != g_r && g_wb.RowHidden(g_sheet, r)) continue;
         for (int c = a.c1; c <= a.c2; ++c) {
             std::wstring t = g_wb.Shown(g_sheet, r, c);
             if (t.find_first_of(L"\t\n\"") != std::wstring::npos) {
@@ -925,6 +965,11 @@ static Area Used(Area a) {  // whole columns and rows only as far as there are c
 }
 static void Copy(bool cut) {
     Area a = Used(SheetSelection());
+    std::vector<int> rows;
+    for (int r = a.r1; r <= a.r2; ++r) if (r == g_r || !g_wb.RowHidden(g_sheet, r)) rows.push_back(r);
+    if (rows.empty()) rows.push_back(a.r1);
+    int hidden = a.r2 - a.r1 + 1 - (int)rows.size();
+    if (cut && hidden) { Refuse(L"There are hidden rows between these cells. Show all rows first, or copy them."); return; }
     std::wstring t = Tsv(a);
     if (!OpenClipboard(g_book)) { Say(L"The clipboard is in use by another program."); return; }
     EmptyClipboard();
@@ -940,11 +985,12 @@ static void Copy(bool cut) {
     g_clip.book = g_bookId;
     g_clip.sheet = g_sheet;
     g_clip.area = a;
+    g_clip.rows = rows;
     g_clip.cut = cut;
-    for (int r = a.r1; r <= a.r2; ++r) for (int c = a.c1; c <= a.c2; ++c) if (const Cell* x = g_wb.At(g_sheet, r, c)) g_clip.cells.push_back({{r, c}, *x});
+    for (int r : rows) for (int c = a.c1; c <= a.c2; ++c) if (const Cell* x = g_wb.At(g_sheet, r, c)) g_clip.cells.push_back({{r, c}, *x});
     std::wstring what = OneCell() ? CellText(g_sheet, g_r, g_c) : AreaWords(SheetSelection());
     if (what.empty()) what = L"blank cell";
-    Say((cut ? L"Cut " : L"Copied ") + what);
+    Say((cut ? L"Cut " : L"Copied ") + what + (hidden ? L", " + Count((int)rows.size(), L"row", L"rows") + L" without the hidden ones" : L""));
 }
 
 static std::vector<std::vector<std::wstring>> FromTsv(const std::wstring& t) {
@@ -975,11 +1021,15 @@ static std::vector<std::vector<std::wstring>> FromTsv(const std::wstring& t) {
     return rows;
 }
 
+static bool HiddenThere(int r, int n) {  // pasted cells would go into rows that nobody sees
+    for (int i = r; i < r + n; ++i) if (g_wb.RowHidden(g_sheet, i)) { Refuse(L"There are hidden rows where these cells would go. Show all rows first."); return true; }
+    return false;
+}
 static void Paste(bool valuesOnly) {
     Area to = SheetSelection();
     if (g_clip.book == g_bookId && g_clip.seq == GetClipboardSequenceNumber() && g_clip.seq) {
         Area a = g_clip.area;
-        int h = a.r2 - a.r1 + 1, w = a.c2 - a.c1 + 1;
+        int h = (int)g_clip.rows.size(), w = a.c2 - a.c1 + 1;
         if (g_clip.cut && !valuesOnly) {
             if (g_clip.sheet != g_sheet) { Refuse(L"Cut cells can only be put on the same sheet, because formulas that use them must follow. Copy them instead."); return; }
             int r = to.r1, c = to.c1;
@@ -995,6 +1045,7 @@ static void Paste(bool valuesOnly) {
         int nh = (t.r2 - t.r1 + 1) % h ? 1 : (t.r2 - t.r1 + 1) / h, nw = (t.c2 - t.c1 + 1) % w ? 1 : (t.c2 - t.c1 + 1) / w;
         if (to.r1 + nh * h > kMaxRow || to.c1 + nw * w > kMaxCol) { Refuse(L"The copied cells do not fit there."); return; }
         if ((double)nh * h * nw * w > 500000) { Refuse(L"That is too many cells at once."); return; }
+        if (nh * h > 1 && HiddenThere(to.r1, nh * h)) return;
         bool ok = Change(L"pasting", false, [&]() -> std::wstring {
             // cells that the copied range has empty become empty
             Area all{to.r1, to.c1, to.r1 + nh * h - 1, to.c1 + nw * w - 1};
@@ -1004,14 +1055,15 @@ static void Paste(bool valuesOnly) {
                 int dr = to.r1 + i * h, dc = to.c1 + j * w;
                 size_t k = 0;
                 for (int r = 0; r < h; ++r) for (int c = 0; c < w; ++c) {
-                    while (k < g_clip.cells.size() && g_clip.cells[k].first < std::make_pair(a.r1 + r, a.c1 + c)) ++k;
-                    bool has = k < g_clip.cells.size() && g_clip.cells[k].first == std::make_pair(a.r1 + r, a.c1 + c);
+                    std::pair<int, int> from{g_clip.rows[r], a.c1 + c};
+                    while (k < g_clip.cells.size() && g_clip.cells[k].first < from) ++k;
+                    bool has = k < g_clip.cells.size() && g_clip.cells[k].first == from;
                     if (!has && !g_wb.At(g_sheet, dr + r, dc + c)) continue;
                     if (const Area* m = g_wb.MergeAt(g_sheet, dr + r, dc + c)) if (m->r1 != dr + r || m->c1 != dc + c) continue;
                     Cell x = has ? g_clip.cells[k].second : Cell();
                     if (valuesOnly) { x.f = nullptr; x.style = g_wb.StyleAt(g_sheet, dr + r, dc + c); }
                     if (x.f && x.f->kind == F_ARRAY && !x.f->area.One()) x.f = nullptr;
-                    no = g_wb.Put(g_sheet, dr + r, dc + c, x, a.r1 + r, a.c1 + c, true);
+                    no = g_wb.Put(g_sheet, dr + r, dc + c, x, from.first, from.second, true);
                     if (!no.empty()) return no;
                 }
             }
@@ -1033,6 +1085,7 @@ static void Paste(bool valuesOnly) {
     size_t w = 1;
     for (auto& r : rows) w = std::max(w, r.size());
     if (to.r1 + (int)rows.size() > kMaxRow || to.c1 + (int)w > kMaxCol) { Refuse(L"The text does not fit there."); return; }
+    if (rows.size() > 1 && HiddenThere(to.r1, (int)rows.size())) return;
     std::wstring note;
     int odd = 0;
     bool ok = Change(L"pasting", false, [&]() -> std::wstring {
@@ -1282,8 +1335,8 @@ static void Details() {
     if (x && x->f) {
         o += L"Formula: =" + ShownFormula(x->f->text) + L"\r\n";
         std::wstring no = g_wb.CannotAt(g_sheet, r, c);
-        if (!no.empty()) o += L"AccessWord cannot calculate " + no + L". The value is the one saved in the file; Excel calculates it when it opens the file.\r\n";
-        else if (x->stale) o += L"The value is not up to date: the formula uses a cell that AccessWord cannot calculate, or it depends on itself.\r\n";
+        if (!no.empty()) o += L"Access Sheet cannot calculate " + no + L". The value is the one saved in the file; Excel calculates it when it opens the file.\r\n";
+        else if (x->stale) o += L"The value is not up to date: the formula uses a cell that Access Sheet cannot calculate, or it depends on itself.\r\n";
     } else if (x && x->t == V_NUM && g_wb.EditText(g_sheet, r, c) != t) o += L"Value: " + g_wb.EditText(g_sheet, r, c) + L"\r\n";
     std::wstring ch = Heading(r, c, true), rh = Heading(r, c, false);
     if (!ch.empty()) o += L"Column heading: " + ch + L"\r\n";
@@ -1965,7 +2018,7 @@ static bool MakeWindow() {
             if (GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SGROUPING, b, 80) > 1) g_numLocale.indianGroups = std::wstring(b).compare(0, 3, L"3;2") == 0;
         }
     }
-    CreateWindowExW(0, L"AccessWordBook", L"AccessWord Excel", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1040, 760, nullptr, nullptr, g_inst, nullptr);
+    CreateWindowExW(0, L"AccessWordBook", L"Access Sheet", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1040, 760, nullptr, nullptr, g_inst, nullptr);
     return g_book != nullptr;
 }
 

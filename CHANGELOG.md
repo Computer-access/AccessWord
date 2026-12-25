@@ -1,18 +1,25 @@
 # Changelog
 
 ## Unreleased
-- Excel workbooks (.xlsx, .xlsm): AccessWord opens, changes and saves them in a window of their own. File menu: New
+- The program is called Access Office now, with two editors: Access Word for documents and Access Sheet for Excel
+  workbooks. The program file, its folder and its settings keep their old name, so an update keeps everything.
+- Excel workbooks (.xlsx, .xlsm): Access Sheet opens, changes and saves them in a window of their own. File menu: New
   Excel Workbook, Open Excel Workbook (Ctrl+Shift+O); Ctrl+F6 goes between the Word document and the workbook.
   - The arrows read a cell first and then its name: "₹ 625.00  D2, formula". Merged cells, comments, links and lists of
     values are told. Ctrl+Shift+W says where you are, with the headings of the column and row; F8 tells all about a cell.
-  - Typing, undo and redo, formulas with about 150 functions, copy, cut and paste, fill down and right, find and
+  - Typing, undo and redo, formulas with more than 220 functions, copy, cut and paste, fill down and right, find and
     replace, rows, columns and sheets, merged cells, number formats, bold and alignment.
-  - What AccessWord does not show (charts, pictures, pivot tables, macros) stays in the file. A formula it cannot
+  - Choose a Formula (Shift+F3): find it by its name or by what it does, in English or Kannada, fill it in box by box and
+    hear the result before it is put in. Selected cells are filled in, and the result goes under them. Also while typing.
+  - Sort Rows (F9) by a column, in the order of the script's alphabet. Filter Rows (Ctrl+Shift+L) shows only the rows whose
+    column is, contains, or is more or less than a value; Show All Rows brings the others back. Hidden rows are not
+    copied, cleared or deleted.
+  - What it does not show (charts, pictures, pivot tables, macros) stays in the file. A formula it cannot
     calculate keeps its value, is told as "value not up to date", and Excel calculates it when it opens the file.
 - Select All (Ctrl+A) asks which text to select: this page only, or all pages. With all pages selected, copy, cut,
   delete, paste, typing, bold and the other formats, font, headings, alignment, lists and sort act on every page.
   Ctrl+Z brings the document back, one step for each command.
-- All pages copied in AccessWord can be pasted in another document with their footnotes, charts and pages.
+- All pages copied in Access Word can be pasted in another document with their footnotes, charts and pages.
 - A format given to all pages keeps what AccessWord does not show in a Word file: merged cells, bookmarks, links.
 - Editing a table of a Word file keeps its merged cells, column widths, shading and heading rows. Before, the whole
   table was written again with plain cells.

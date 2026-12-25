@@ -96,7 +96,7 @@ BEGIN
     POPUP "&Help"
     BEGIN
         MENUITEM "&Keyboard Shortcuts\tF1",          IDX_KEYS
-        MENUITEM "&About AccessWord",                IDX_ABOUT
+        MENUITEM "&About Access Office",             IDX_ABOUT
     END
 END
 

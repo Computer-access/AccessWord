@@ -393,6 +393,18 @@ static void TestLists(const std::wstring& dir) {
     Is(g_lastSpoken.substr(0, 9), L"blank  B6", L"arrows pass over hidden rows");
     std::wstring w = Heard(IDX_WHERE);
     Check(w.find(L"1 row hidden") != std::wstring::npos, L"where am I tells of hidden rows: " + w);
+    // hidden rows are not touched
+    Go(L"B2:B5");
+    Check(Heard(IDX_WHERE).find(L"Sum 247") != std::wstring::npos, L"the sum of the selection is of the rows that are shown: " + g_lastSpoken);
+    SheetCommand(IDX_COPY);
+    Go(L"H1");
+    SheetCommand(IDX_PASTE);
+    Check(At(0, L"H1") + At(0, L"H2") + At(0, L"H3") + At(0, L"H4") == L"957280", L"only the shown rows are copied: " + At(0, L"H1") + At(0, L"H2") + At(0, L"H3") + At(0, L"H4"));
+    SheetCommand(IDX_UNDO);
+    Go(L"B2:B5");
+    SheetCommand(IDX_CLEAR);
+    Check(At(0, L"B2").empty() && At(0, L"B5") == L"60" && g_lastSpoken.find(L"1 hidden row stays as it is") != std::wstring::npos, L"clearing leaves hidden rows: " + g_lastSpoken);
+    SheetCommand(IDX_UNDO);
     std::wstring file = dir + L"\\excel_filter.xlsx";
     Check(SaveWorkbookTo(file) && OpenPath(file, true), L"saving with a filter");
     Check(g_wb.RowHidden(0, 4) && At(0, L"B9") == L"247", L"the filter is in the file");

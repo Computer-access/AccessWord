@@ -1,4 +1,4 @@
-// The Excel workbook window of AccessWord. The Word window stays the main one; a workbook has a
+// The Excel workbook window: Access Sheet, part of Access Office. The Word window stays the main one; a workbook has a
 // window of its own next to it.
 #pragma once
 #include <windows.h>

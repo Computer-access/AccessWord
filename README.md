@@ -1,6 +1,10 @@
-# AccessWord
+# Access Office
 
-A Word (.docx) editor for screen reader users, made for very large books of 1000 to 2000 pages.
+Office programs for screen reader users, in one small program (`AccessWord.exe`, its name in earlier versions):
+- **Access Word**: Word documents (.docx), made for very large books of 1000 to 2000 pages.
+- **Access Sheet**: Excel workbooks (.xlsx, .xlsm), with more than 200 formulas to choose from a list.
+
+## Access Word
 One page at a time is in the editor, so even the biggest book opens at once and every key answers
 immediately. Footnotes, endnotes and charts stay real Word objects, and the parts you do not change are
 saved exactly as they were.
@@ -9,8 +13,6 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 
 ## What it does
 - Opens and saves .docx; also opens .rtf and .txt.
-- Excel workbooks (.xlsx, .xlsm) in a window of their own (Ctrl+Shift+O): cells, formulas, sheets, formats, find and
-  replace. Charts and everything else it does not show stay in the file.
 - Page by page: Ctrl+Page Down / Ctrl+Page Up, or the arrows at the end of a page. A page turn says only
   "Page 2"; the title has "Page 2 of 10".
 - Footnotes, endnotes and charts: insert (Ctrl+Shift+F / E / C), read (F8), edit (Shift+F8), list (Ctrl+F8).
@@ -24,6 +26,14 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - Jump by headings, notes, charts, tables and pictures; elements list (F7); find and replace in all pages.
 - No shortcut uses Ctrl+Alt (NVDA's keys), except the table arrows.
 - F1 lists every shortcut. The full guide (in Kannada) is [Instruction.txt](Instruction.txt).
+
+## Access Sheet
+Ctrl+Shift+O opens a workbook in a window of its own; F1 there lists its keys.
+- The arrows read the cell and then its name: "₹ 625.00  D2, formula". Comments, links, lists and merged cells are told.
+- Shift+F3 chooses a formula: find it by its name or by what it does, in English or Kannada, and fill it in box by box.
+- Sort rows (F9) in the order of the script's alphabet, and show only some rows (Ctrl+Shift+L).
+- Sheets, rows and columns, copy and fill, number formats, find and replace, undo.
+- Charts, pictures, pivot tables, macros and everything else it does not show stay in the file.
 
 ## Install
 Download `AccessWord-Setup-<version>.exe` from the [releases](../../releases) and run it.
@@ -49,7 +59,7 @@ Committers and reviewers: members of the [Computer-access](https://github.com/Co
 Approvers: owners of the organization.
 
 ## Privacy
-AccessWord sends nothing over the network. It keeps its settings and the last read page of each document in
+Access Office sends nothing over the network. It keeps its settings and the last read page of each document in
 `%APPDATA%\AccessWord\settings.ini` on your computer.
 
 ## Licence

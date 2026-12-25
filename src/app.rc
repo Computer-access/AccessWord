@@ -16,7 +16,7 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "Computer Access group"
-            VALUE "FileDescription", "AccessWord document editor"
+            VALUE "FileDescription", "Access Office"
             VALUE "FileVersion", APP_VERSION_STR
             VALUE "ProductName", "AccessWord"
             VALUE "ProductVersion", APP_VERSION_STR
@@ -184,7 +184,7 @@ BEGIN
     POPUP "&Help"
     BEGIN
         MENUITEM "&Keyboard Shortcuts\tF1",      IDM_HELP_KEYS
-        MENUITEM "&About AccessWord",            IDM_HELP_ABOUT
+        MENUITEM "&About Access Office",          IDM_HELP_ABOUT
     END
 END
 

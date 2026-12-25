@@ -353,7 +353,7 @@ bool Workbook::LoadAll(std::wstring& err) {
                 names_.push_back(std::move(d));
             }
         }
-        if (!spread || sheets.empty()) { err = L"It is not an Excel workbook that AccessWord can read."; return false; }
+        if (!spread || sheets.empty()) { err = L"It is not an Excel workbook that Access Sheet can read."; return false; }
     }
     for (auto& r : rels) {
         if (EndsWith(r.second.first, "/styles")) stylesPart_ = r.second.second;
@@ -1412,7 +1412,7 @@ std::wstring Workbook::Enter(int s, int r, int c, const std::wstring& typedIn, s
             std::wstring w = ResultFormat(*k, [&](int ss, int rr, int cc) { return FormatCode(StyleAt(ss, rr, cc)); });
             if (!w.empty()) x.style = XfWithFormat(x.style, w);
         }
-        if (!k->cannot.empty()) note = L"AccessWord cannot calculate " + k->cannot + L". Excel will do it when it opens the file.";
+        if (!k->cannot.empty()) note = L"Access Sheet cannot calculate " + k->cannot + L". Excel will do it when it opens the file.";
         SetCell(s, r, c, x);
         return L"";
     }
@@ -2877,7 +2877,7 @@ std::wstring Workbook::Sort(int s, const Area& a, int c, bool down, const std::f
     std::wstring no = MayChange(s, a);
     if (!no.empty()) return no;
     for (auto& m : sheets[s].merges) if (m.Meets(a)) return L"There are merged cells here, " + RangeName(m.r1, m.c1, m.r2, m.c2) + L". Split them first.";
-    for (auto& k : sheets[s].comments) if (a.Has(k.first.first, k.first.second)) return Addr(k.first.first, k.first.second) + L" has a comment, and AccessWord cannot move comments with their rows. Sort in Excel.";
+    for (auto& k : sheets[s].comments) if (a.Has(k.first.first, k.first.second)) return Addr(k.first.first, k.first.second) + L" has a comment, and Access Sheet cannot move comments with their rows. Sort in Excel.";
     for (int r = a.r1; r <= a.r2; ++r) if (RowHidden(s, r)) return L"Some rows are hidden. Show all rows first.";
     if ((double)(a.r2 - a.r1 + 1) * (a.c2 - a.c1 + 1) > 2000000) return L"That is too many cells at once.";
     struct K { int r, rank; double n; std::wstring t; };

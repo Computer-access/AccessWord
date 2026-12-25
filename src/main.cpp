@@ -1,4 +1,4 @@
-// AccessWord: a screen-reader friendly document editor for large Word documents.
+// Access Office (AccessWord.exe): Access Word, a screen-reader friendly document editor for large Word documents.
 // One page at a time is shown in a Rich Edit control (fast for books of thousands of pages);
 // footnotes, endnotes and charts are kept as real Word objects and can be read and edited.
 // Build with GCC (MinGW-w64): see build.cmd.
@@ -234,7 +234,7 @@ int Msg(const std::wstring& text, UINT flags, HWND owner) {
         if ((flags & 0xF) == MB_YESNOCANCEL || (flags & 0xF) == MB_YESNO) return IDNO;
         return IDOK;
     }
-    return MessageBoxW(owner ? owner : g_main, text.c_str(), L"AccessWord", flags);
+    return MessageBoxW(owner ? owner : g_main, text.c_str(), L"Access Office", flags);
 }
 
 // ---------------------------------------------------------------- editor helpers
@@ -372,7 +372,7 @@ static void UpdateTitle() {
         name = g_doc.path.substr(p == std::wstring::npos ? 0 : p + 1);
     }
     bool dirty = g_doc.modified || EditorModified();
-    std::wstring title = name + (dirty ? L" *" : L"") + L" - " + PageOf(g_page) + L" - AccessWord";
+    std::wstring title = name + (dirty ? L" *" : L"") + L" - " + PageOf(g_page) + L" - Access Word";
     static std::wstring shown;
     if (title == shown) return;
     shown = title;
@@ -3234,9 +3234,9 @@ static bool KeepsAllPages(int id) {
 }
 
 void ShowAbout(HWND owner) {
-    Msg(L"AccessWord " APP_VERSION_W L"\nA document editor for screen reader users.\n"
-        L"Opens large Word documents page by page, with footnotes, endnotes and charts you can read and edit. "
-        L"Excel workbooks open in a window of their own.",
+    Msg(L"Access Office " APP_VERSION_W L"\nOffice programs for screen reader users.\n"
+        L"Access Word: large Word documents page by page, with footnotes, endnotes and charts you can read and edit.\n"
+        L"Access Sheet: Excel workbooks in a window of their own, with formulas you choose from a list.",
         MB_ICONINFORMATION, owner);
 }
 
@@ -4043,7 +4043,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     wc.lpszClassName = L"AccessWordMain";
     wc.lpszMenuName = MAKEINTRESOURCEW(IDR_MAINMENU);
     RegisterClassExW(&wc);
-    HWND hwnd = CreateWindowExW(0, L"AccessWordMain", L"AccessWord", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
+    HWND hwnd = CreateWindowExW(0, L"AccessWordMain", L"Access Word", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
                                 1000, 760, nullptr, nullptr, inst, nullptr);
     if (!hwnd) return 1;
     if (g_autoTest) {
