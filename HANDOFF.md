@@ -147,6 +147,10 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   so NVDA reads it as its own focus and stops at the next key. Texts are kept a while because NVDA asks later. When the cells
   do not have the focus yet (a dialog is closing), the text waits in `g_onFocus`. Messages go through `SendSpeech`.
 - Undo: cell steps keep the old cells; steps that move things (`Begin(what, true)`) keep the whole workbook state.
+- `Work` (sheetui.cpp) is around every command: when a dialog or the edit line closes, the cells get the focus only at the end
+  of the command, with the whole text, so the cell is read once. A command from the menu says its message half a second later,
+  because a closing menu stops the speech. Checked with the real NVDA (its log, 2026-12-25, synthesizer "silence"). Once in a
+  while NVDA says "pane" before a cell: the system's own focus event of the window reached it first.
 - `sheettest.cpp` self-test with `tests/make_excel_like.py`. The saved files were also checked with the Open XML SDK and
   LibreOffice, not with Excel itself.
 - Not done: sorting and filtering, new charts, editing comments, printing, .xls, .xlsb, .csv as cells.

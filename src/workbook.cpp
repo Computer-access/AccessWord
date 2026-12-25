@@ -490,8 +490,8 @@ bool Workbook::LoadSheet(Sheet& s, std::wstring& err) {
         else if (n == "sheetFormatPr" && t.Has("defaultColWidth")) s.defWidth = strtod(std::string(t.Attr("defaultColWidth")).c_str(), nullptr);
         else if (n == "col") {
             ColInfo c;
-            c.min = ToInt(t.Attr("min"), 1) - 1;
-            c.max = ToInt(t.Attr("max"), 1) - 1;
+            c.min = std::max(0, ToInt(t.Attr("min"), 1)) - 1;
+            c.max = std::max(0, ToInt(t.Attr("max"), 1)) - 1;
             c.width = t.Has("width") ? strtod(std::string(t.Attr("width")).c_str(), nullptr) : -1;
             c.style = ToInt(t.Attr("style"), 0);
             c.hidden = On(t.Attr("hidden"));
@@ -513,7 +513,7 @@ bool Workbook::LoadSheet(Sheet& s, std::wstring& err) {
             if (t.type == XTok::END && Local(t.name) == "sheetData") { closed = true; break; }
             if (t.type != XTok::START || Local(t.name) != "row") continue;
             Row w;
-            row = t.Has("r") ? ToInt(t.Attr("r")) - 1 : row + 1;
+            row = t.Has("r") ? std::max(0, ToInt(t.Attr("r"))) - 1 : row + 1;
             if (row < 0 || row >= kMaxRow) { err = L"The sheet " + s.name + L" has a row that Excel does not allow."; return false; }
             bool custom = On(t.Attr("customFormat"));
             w.hidden = On(t.Attr("hidden"));
