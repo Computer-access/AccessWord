@@ -52,7 +52,7 @@ static void Status(const std::wstring& s) { if (g_bookStatus) SendMessageW(g_boo
 // A command can close a dialog or the edit line. The cells get the focus at the end of the command, when it is
 // known what to read, so that one reading says it all.
 static int g_working;
-static bool g_focusWaits, g_fromMenu;
+static bool g_focusWaits, g_fromMenu, g_told;
 static std::wstring g_onFocus, g_said;
 static const UINT_PTR kPlain = 2, kLineText = 3;
 
@@ -246,8 +246,10 @@ struct Work {
         if (waits && g_grid && !g_editing) {
             if (g_onFocus.empty()) g_onFocus = HereWords();
             if (!g_said.empty()) g_onFocus = g_said + (g_said.back() == L'.' ? L" " : L". ") + g_onFocus;
-            if (GetFocus() != g_grid) SetFocus(g_grid);
-            else { TellFocus(g_onFocus); g_onFocus.clear(); }
+            std::wstring t;
+            t.swap(g_onFocus);
+            TellFocus(t);  // before the focus moves: a screen reader may ask at once
+            if (GetFocus() != g_grid) { g_told = true; SetFocus(g_grid); g_told = false; }
         }
         g_said.clear();
     }
@@ -1275,12 +1277,18 @@ static bool AskBookPath(std::wstring& out, bool save) {
     if (save && Extension(out) != std::wstring(L".") + ext) out += std::wstring(L".") + ext;
     return true;
 }
+static ULONGLONG g_fileTime;  // of the file when it was opened or saved here
+static ULONGLONG FileTimeOf(const std::wstring& p) {
+    WIN32_FILE_ATTRIBUTE_DATA d;
+    return !p.empty() && GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &d) ? ((ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime : 0;
+}
 bool SaveWorkbookTo(const std::wstring& path) {
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     std::wstring err;
     bool ok = g_wb.Save(path, err);
     SetCursor(old);
     if (!ok) { Ask(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
+    g_fileTime = FileTimeOf(path);
     AddRecent(path);
     RefreshRecentMenu();
     Refresh();
@@ -1289,7 +1297,10 @@ bool SaveWorkbookTo(const std::wstring& path) {
 static bool SaveBook(bool ask) {
     if (!FinishEdit()) return false;
     std::wstring p = g_wb.path;
-    if (ask || p.empty()) if (!AskBookPath(p, true)) return false;
+    if (ask || p.empty()) { if (!AskBookPath(p, true)) return false; }
+    else if (ULONGLONG t = FileTimeOf(p); t && t != g_fileTime &&
+             Ask(L"Another program has changed this file since it was opened here. Save over it? What was changed there will be lost. With No, Save As keeps both.",
+                 MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2) != IDYES) return false;
     if (!SaveWorkbookTo(p)) return false;
     int n = g_wb.StaleCount();
     Say(n ? L"Saved. Excel will calculate " + Count(n, L"formula", L"formulas") + L" when it opens the file." : L"Saved.");
@@ -1335,6 +1346,7 @@ bool OpenWorkbook(const std::wstring& path, bool quiet) {
     SetCursor(old);
     if (!ok) { Msg(L"Could not open " + path + L".\n" + err, MB_ICONERROR, g_book); return false; }
     g_wb = std::move(w);
+    g_fileTime = FileTimeOf(path);
     AddRecent(path);
     RefreshRecentMenu();
     std::wstring say, n = g_wb.NotShown();
@@ -1617,6 +1629,7 @@ static LRESULT CALLBACK GridProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE: if (g_book && !g_wb.sheets.empty()) Bars(); return 0;
     case WM_SETFOCUS:
         InvalidateRect(h, nullptr, FALSE);
+        if (g_told) { GridTell(h); return 0; }
         if (!g_wb.sheets.empty()) TellFocus(g_onFocus.empty() ? HereWords() : g_onFocus);
         g_onFocus.clear();
         return 0;
@@ -1733,7 +1746,7 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         else SetFocus(g_editing ? SheetEditBox() : g_grid);
         return 0;
     case WM_TIMER:
-        if (w == kLineText) { KillTimer(h, kLineText); if (!g_editing) UseLines(false, g_wb.EditText(g_sheet, g_r, g_c)); }
+        if (w == kLineText) { KillTimer(h, kLineText); if (!g_editing) { if (SheetEditBox() == g_lines) UseLines(false, L""); SetWindowTextW(g_line, g_wb.EditText(g_sheet, g_r, g_c).c_str()); } }
         if (w == kPlain) { KillTimer(h, kPlain); GridText(HereWords()); }
         if (w == kLater) {
             KillTimer(h, kLater);

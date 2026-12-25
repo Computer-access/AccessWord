@@ -120,6 +120,10 @@ void GridFocus(HWND grid, const std::wstring& text) {
     auto& c = g_cells[g_id % kKeep];
     c.id = g_id;
     c.text = text;
+    GridTell(grid);
+}
+
+void GridTell(HWND grid) {
     if (GetFocus() == grid) NotifyWinEvent(EVENT_OBJECT_FOCUS, grid, OBJID_CLIENT, g_id);
 }
 

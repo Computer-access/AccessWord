@@ -313,6 +313,19 @@ static void TestBig(const std::wstring& dir) {
 }
 
 static void TestTrouble(const std::wstring& dir) {
+    // another program writes the file while it is open here (the self-test answers No)
+    std::wstring shared = dir + L"\\excel_shared.xlsx";
+    CopyFileW((dir + L"\\excel_sample.xlsx").c_str(), shared.c_str(), FALSE);
+    OpenPath(shared, true);
+    Put(L"A1", L"mine");
+    Sleep(20);
+    HANDLE h = CreateFileW(shared.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    SetFileTime(h, nullptr, nullptr, &now);
+    CloseHandle(h);
+    SheetCommand(IDX_SAVE);
+    Check(g_wb.modified && g_lastSpoken.find(L"Another program has changed this file") == 0, L"a file that another program changed is not written over without asking");
     std::wstring bad = dir + L"\\broken.xlsx";
     if (FILE* f = _wfopen(bad.c_str(), L"wb")) { fputs("this is not a workbook", f); fclose(f); }
     bool no = !OpenPath(bad, true);
