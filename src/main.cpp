@@ -2037,6 +2037,15 @@ static bool PutOnClipboard(UINT format, const void* data, size_t bytes) {
     return true;
 }
 
+// This editor cannot take in a rich text footnote: it would be lost without a word. So for pasting
+// in AccessWord there is a format of its own, with marks like [1] and the notes after the text.
+static UINT OwnFormat() {
+    static UINT f = RegisterClipboardFormatW(L"AccessWord Document Text");
+    return f;
+}
+
+static std::string RtfEsc(const std::wstring& s);
+
 // The whole document as rich text (footnotes as real footnotes, for Word) and as plain text.
 static bool CopyAllPages() {
     CommitPage();
@@ -2052,6 +2061,15 @@ static bool CopyAllPages() {
     o.onlyHardBreaks = true;
     RenderMap m;
     std::string rtf = RenderRtf(g_doc, 0, (int)g_doc.blocks.size(), n, o, m);
+    o.noteMarks = true;
+    std::string own = RenderRtf(g_doc, 0, (int)g_doc.blocks.size(), n, o, m), notes;
+    for (size_t i = 0; i < g_doc.notes.size(); ++i)
+        if (n.note[i]) {
+            std::wstring t = g_doc.notes[i].Text();
+            for (auto& c : t) if (c == L'\r' || c == L'\n') c = L' ';
+            notes += "[" + RtfEsc(NoteLabel(g_doc, n.note[i], g_doc.notes[i].endnote)) + "] " + RtfEsc(t) + "\\par\r\n";
+        }
+    if (!notes.empty()) own.insert(own.size() - 1, "\\pard\\plain\\f0\\fs" + std::to_string(g_opt.halfPts) + " Notes\\par\r\n" + notes);
     bool open = false;
     for (int i = 0; i < 10 && !(open = OpenClipboard(g_main) != 0); ++i) Sleep(30);
     bool ok = false;
@@ -2059,6 +2077,7 @@ static bool CopyAllPages() {
         EmptyClipboard();
         ok = PutOnClipboard(CF_UNICODETEXT, text.c_str(), (text.size() + 1) * sizeof(wchar_t));
         ok = PutOnClipboard(RegisterClipboardFormatW(L"Rich Text Format"), rtf.c_str(), rtf.size() + 1) && ok;
+        ok = PutOnClipboard(OwnFormat(), own.c_str(), own.size() + 1) && ok;
         CloseClipboard();
     }
     SetCursor(old);
@@ -2090,6 +2109,41 @@ static void ReplaceAllPages() {
     std::wstring what = Capital(AllPagesWord());
     ClearAllPages();
     Speak(what + L" replaced. Ctrl+Z brings them back.", false);
+}
+
+// Paste all pages copied in AccessWord. In a document of one page they are split into pages again.
+static bool PasteOwn() {
+    if (!IsClipboardFormatAvailable(OwnFormat()) || !OpenClipboard(g_main)) return false;
+    std::string rtf;
+    if (HANDLE h = GetClipboardData(OwnFormat())) {
+        if (const char* p = (const char*)GlobalLock(h)) { rtf.assign(p, strnlen(p, GlobalSize(h))); GlobalUnlock(h); }
+    }
+    CloseClipboard();
+    if (rtf.empty()) return false;
+    HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+    CommitPage();
+    KeepForUndo(Caret(), L"Paste undone.");
+    StreamInRtf(g_edit, rtf, true);
+    SendMessageW(g_edit, EM_SETMODIFY, TRUE, 0);
+    LONG caret = Caret();
+    CommitPage();
+    g_docUndoStale = false;  // this edit is the paste itself
+    int bi = BlockAt(Layout(g_page), caret);
+    for (int i = g_doc.PageBegin(g_page); i < g_doc.PageEnd(g_page); ++i) {
+        // the editor shows a page break as the character U+000C
+        Block& b = g_doc.blocks[i];
+        if (b.isTable || b.p.runs.empty() || b.p.runs[0].kind != RK_TEXT || b.p.runs[0].text[0] != L'\f') continue;
+        b.p.runs[0].text.erase(0, 1);
+        if (b.p.runs[0].text.empty()) b.p.runs.erase(b.p.runs.begin());
+        b.p.brBefore = true;
+        b.dirty = true;
+    }
+    if (g_doc.PageCount() == 1) Paginate(g_doc, false);
+    ShowPage(g_doc.PageOfBlock(bi), 0, 0);
+    SetCaret(Layout(g_page).blockStart[bi - g_doc.PageBegin(g_page)]);
+    SetCursor(old);
+    Speak(L"Pasted. " + PageOf(g_page) + L".");
+    return true;
 }
 
 // A message to the editor while all pages are selected. Returns true when it is done here.
@@ -3477,6 +3531,10 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l);
 // line is a heading. The app adds the level when the caret comes into another paragraph.
 static LRESULT CALLBACK EditSubclass(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (g_all.on && AllPagesMessage(m, w)) return 0;
+    if (m == WM_PASTE || (m == WM_KEYDOWN && (w == 'V' || w == VK_INSERT) && GetKeyState(VK_MENU) >= 0 &&
+                          (GetKeyState(VK_CONTROL) < 0) == (w == 'V') && (GetKeyState(VK_SHIFT) < 0) == (w == VK_INSERT))) {
+        if (PasteOwn()) return 0;
+    }
     if (m == WM_TIMER && w == kSayTimer) {
         KillTimer(h, kSayTimer);
         if (!g_sayLater.empty()) Speak(std::wstring(g_sayLater));

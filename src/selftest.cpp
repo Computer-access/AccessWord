@@ -275,6 +275,19 @@ static void TestSort() {
 }
 
 // ---------------------------------------------------------------- Ctrl+A: this page or all pages
+static std::wstring ParaInfo(const Para& p) {
+    return L"(h" + std::to_wstring(p.heading) + L" a" + std::to_wstring(p.align) + L" l" + std::to_wstring(p.list) + L"/" +
+           std::to_wstring(p.listLevel) + L" i" + std::to_wstring(p.indLeft) + L"/" + std::to_wstring(p.indFirst) + L" s" +
+           std::to_wstring(p.line) + L" r" + std::to_wstring(p.runs.size()) + L")";
+}
+
+static std::wstring BlockInfo(const Block& b) {
+    if (!b.isTable) return ParaInfo(b.p);
+    std::wstring s;
+    for (auto& r : b.t.rows) for (auto& c : r) for (auto& p : c) s += ParaInfo(p);
+    return s;
+}
+
 static void Keys(bool ctrl, bool shift, WPARAM vk) {
     BYTE old[256], st[256];
     GetKeyboardState(old);
@@ -318,7 +331,9 @@ static int DifferentBlocks(const std::vector<Block>& a, const std::vector<Block>
     if (a.size() != b.size()) { first = std::to_wstring(a.size()) + L" and " + std::to_wstring(b.size()) + L" blocks"; return 1; }
     int bad = 0;
     for (size_t i = 0; i < a.size(); ++i)
-        if (!SameBlock(a[i], b[i], g_opt.halfPts)) { if (!bad++) first = L"block " + std::to_wstring(i) + L" " + a[i].First().Text().substr(0, 40); }
+        if (!SameBlock(a[i], b[i], g_opt.halfPts)) {
+            if (!bad++) first = L"block " + std::to_wstring(i) + L" " + a[i].First().Text().substr(0, 20) + L" " + BlockInfo(a[i]) + L" and " + BlockInfo(b[i]);
+        }
     return bad;
 }
 
@@ -433,6 +448,17 @@ static void TestSelectAll(const std::wstring& dir) {
     HandleCommand(IDM_EDIT_PASTE);
     CommitPage();
     std::wstring pasted = BlockTexts();
+    Check(pasted.find(L"With a note[3]") != std::wstring::npos && pasted.find(L"[3] Note of page 3") != std::wstring::npos,
+          L"with the footnotes as marks and their text at the end");
+    Check(g_doc.PageCount() == 4, L"in pages again: " + std::to_wstring(g_doc.PageCount()) + L", says: " + g_lastSpoken);
+    bool head = false;
+    for (auto& b : g_doc.blocks) if (!b.isTable && b.p.heading == 2 && b.p.Text() == L"Chapter 3") head = true;
+    Check(head, L"with the headings");
+    HandleCommand(IDM_EDIT_UNDO);
+    CommitPage();
+    Check(BlockTexts() == L"|" && g_doc.PageCount() == 1, L"Ctrl+Z takes the paste away: " + g_lastSpoken);
+    HandleCommand(IDM_EDIT_PASTE);
+    CommitPage();
     Check(pasted.find(L"Plain start of page 1") != std::wstring::npos && pasted.find(L"End of page 4.") != std::wstring::npos,
           L"pasting in a new document brings all pages");
     Log(L"  pasted: " + pasted);
@@ -612,6 +638,17 @@ static void TestSelectAll(const std::wstring& dir) {
         ULONGLONG t4 = Now();
         Check(t4 - t0 < 15000, L"2000 pages: select " + std::to_wstring(t1 - t0) + L" ms, copy " + std::to_wstring(t2 - t1) +
                                    L" ms, bold " + std::to_wstring(t3 - t2) + L" ms, undo " + std::to_wstring(t4 - t3) + L" ms");
+    }
+    if (OpenPath(big, true)) {
+        SelectAllAs(L"all");
+        HandleCommand(IDM_EDIT_COPY);
+        ResetDocument();
+        ULONGLONG t0 = Now();
+        HandleCommand(IDM_EDIT_PASTE);
+        ULONGLONG t1 = Now();
+        size_t blocks = g_doc.blocks.size();
+        Check(blocks > 24000, L"2000 pages pasted in a new document in " + std::to_wstring(t1 - t0) + L" ms: " + std::to_wstring(blocks) +
+                                  L" paragraphs, " + g_lastSpoken);
     }
     // a document of one page is selected without a question
     ResetDocument();

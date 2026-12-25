@@ -103,6 +103,10 @@ struct Writer {
     void Runs(const Para& p) {
         for (const Run& r : p.runs) {
             if (r.kind == RK_NOTE) {
+                if (o.exportMode && o.noteMarks) {
+                    out += "{\\super " + RtfText(MarkerText(d, r, nums)) + "}";
+                    continue;
+                }
                 if (o.exportMode) {
                     bool en = r.ref >= 0 && r.ref < (int)d.notes.size() && d.notes[r.ref].endnote;
                     out += "{\\super\\chftn}{\\footnote" + std::string(en ? "\\ftnalt" : "") +

@@ -28,6 +28,7 @@ struct RenderOptions {
     std::wstring font = L"Nirmala UI";
     int halfPts = 24;
     bool exportMode = false;  // real RTF footnotes, no protected markers
+    bool noteMarks = false;   // export: notes as marks like [1], for pasting in AccessWord
     bool onlyHardBreaks = false;  // export: page breaks only where the author put them (for the clipboard)
 };
 

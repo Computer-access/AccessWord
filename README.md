@@ -15,6 +15,8 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - Tables read by the app itself: Ctrl+Alt+arrows move from cell to cell and read only that cell.
 - Whole letters in Indian scripts: Left and Right move over ಕಾ, ರ್ಯ, क्ष as one letter, and Backspace says
   the sign it removed.
+- Ctrl+A asks: this page only, or all pages. Copy, delete, formats and sort then act on what was chosen.
+- Says what a format key did ("Selected text is bold", "Font size 14") and the level of a heading on the arrows.
 - Sort paragraphs in alphabetical order for dictionaries and word lists (F9), in the order of the script's
   alphabet.
 - Jump by headings, notes, charts, tables and pictures; elements list (F7); find and replace in all pages.
