@@ -54,7 +54,7 @@ static void Status(const std::wstring& s) { if (g_bookStatus) SendMessageW(g_boo
 static int g_working;
 static bool g_focusWaits;
 static std::wstring g_onFocus, g_said;
-static const UINT_PTR kPlain = 2;
+static const UINT_PTR kPlain = 2, kLineText = 3;
 
 static void Say(const std::wstring& s, bool interrupt = true) {
     KillTimer(g_book, kLater);
@@ -218,7 +218,8 @@ static void ShowCursor2() {  // everything on the screen that shows where the cu
     Scroll(g_r, g_c);
     InvalidateRect(g_grid, nullptr, FALSE);
     SetWindowTextW(g_nameBox, Addr(g_r, g_c).c_str());
-    if (!g_editing) SetWindowTextW(g_line, g_wb.EditText(g_sheet, g_r, g_c).c_str());
+    // a moment later, or NVDA reads a letter of the new text when an arrow has just left the line
+    if (!g_editing) SetTimer(g_book, kLineText, 200, nullptr);
     std::wstring s = g_wb.sheets[g_sheet].name + L"   " + AreaWords(SheetSelection());
     if (!OneCell()) { std::wstring m = SumWords(SheetSelection()); if (!m.empty()) s += L"   " + m; }
     SendMessageW(g_bookStatus, SB_SETTEXTW, 0, (LPARAM)s.c_str());
@@ -387,8 +388,9 @@ static void StartEdit(const std::wstring& text, bool typed) {
 }
 static void StopEdit() {
     g_editing = false;
-    SetFocus(g_grid);  // first, or the screen reader reads the new text of the line
-    UseLines(false, g_wb.EditText(g_sheet, g_r, g_c));
+    SetFocus(g_grid);
+    if (SheetEditBox() == g_lines) UseLines(false, L"");
+    SetTimer(g_book, kLineText, 200, nullptr);
 }
 
 // Takes what was typed. false: it was refused and the box stays open.
@@ -1728,6 +1730,7 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (LOWORD(w) != WA_INACTIVE) SetFocus(g_editing ? SheetEditBox() : g_grid);
         return 0;
     case WM_TIMER:
+        if (w == kLineText) { KillTimer(h, kLineText); if (!g_editing) SetWindowTextW(g_line, g_wb.EditText(g_sheet, g_r, g_c).c_str()); }
         if (w == kPlain) { KillTimer(h, kPlain); GridText(HereWords()); }
         if (w == kLater) {
             KillTimer(h, kLater);

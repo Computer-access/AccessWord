@@ -34,8 +34,9 @@ public:
     HRESULT STDMETHODCALLTYPE Invoke(DISPID, REFIID, LCID, WORD, DISPPARAMS*, VARIANT*, EXCEPINFO*, UINT*) override { return E_NOTIMPL; }
 
     HRESULT STDMETHODCALLTYPE get_accParent(IDispatch** p) override {
+        // The workbook window, not this window's frame: NVDA would see the focus there and read "pane" before the cell.
         *p = nullptr;
-        return AccessibleObjectFromWindow(h_, (DWORD)OBJID_WINDOW, kIID_IAccessible, (void**)p) == S_OK ? S_OK : S_FALSE;
+        return AccessibleObjectFromWindow(GetParent(h_), (DWORD)OBJID_CLIENT, kIID_IAccessible, (void**)p) == S_OK ? S_OK : S_FALSE;
     }
     HRESULT STDMETHODCALLTYPE get_accChildCount(LONG* n) override { *n = 0; return S_OK; }
     HRESULT STDMETHODCALLTYPE get_accChild(VARIANT v, IDispatch** p) override { *p = nullptr; return v.vt == VT_I4 ? S_FALSE : E_INVALIDARG; }
