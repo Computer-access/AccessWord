@@ -1,0 +1,125 @@
+AccessWord 2.5.0 self-test
+== ZIP
+PASS deflate and inflate give back the same 3644115 bytes (packed 562240)
+== Shortcuts
+PASS shortcuts: 71, with Ctrl+Alt other than the table arrows: 0
+== Whole letters of Indian scripts
+  letters: ಕಾ|ರ್ಯ| |ಮಾ|ಡು   अ|द्|ऋ|ष्टा|धी|न|क|र्मा|णि| |क्ष|त्रि|य
+PASS Right goes over ಕಾ and says the whole next letter: ರ್ಯ
+PASS Right goes over the whole conjunct ರ್ಯ
+PASS Right says ಮಾ whole: ಮಾ
+PASS Right says ಡು whole: ಡು
+PASS Left says ಮಾ whole: ಮಾ
+PASS a one code point letter (the space) is left to the screen reader
+PASS Left says ರ್ಯ whole: ರ್ಯ
+PASS Left says ಕಾ whole: ಕಾ
+PASS Left at the start of the page does nothing new
+PASS Backspace after ಕಾ leaves ಕ and says only the removed sign: ಆ
+PASS Backspace after ರ್ಯ: ಯ
+PASS signs are said as their vowels: ಿ ಇ, ೌ ಔ, ಂ ಅಂ, ಾ ಆ, ा आ, ு உ
+PASS Backspace over a one code point letter is left to the screen reader
+PASS NVDA reading letters: Right goes over ಕಾ and the app says nothing
+PASS NVDA reading letters: Backspace waits for NVDA's caret timeout
+PASS NVDA reading letters: the sign goes after 187 ms and ಆ is said: ಆ
+PASS NVDA reading letters: the next key removes the waiting sign first
+== Sorting paragraphs
+PASS whole document A to Z: ಕನ್ನಡ ಶಬ್ದಕೋಶ|ಅಮ್ಮ|ಆನೆ||ಕಂಬ|ಕಾಲ|ಳ|  said: Sorted 5 paragraphs in Kannada order. Ctrl+Z brings back the old order.
+PASS the heading stays a heading at the top
+PASS says the order used: Sorted 5 paragraphs in Kannada order. Ctrl+Z brings back the old order.
+PASS Ctrl+Z brings back the old order
+PASS this page Z to A: ಕನ್ನಡ ಶಬ್ದಕೋಶ|ಳ|ಕಾಲ||ಕಂಬ|ಆನೆ|ಅಮ್ಮ|
+PASS selected paragraphs only (the last, not selected, stays last): ಕನ್ನಡ ಶಬ್ದಕೋಶ|ಅಮ್ಮ|ಕಂಬ||ಕಾಲ|ಳ|ಆನೆ|
+== New document
+PASS new document has one page
+PASS typed text reaches the document
+PASS footnote inserted
+PASS footnote marker [1] shown
+PASS F8 reads the footnote: Footnote 1: First note text
+PASS Heading 1 applied
+PASS chart inserted: Chart inserted. Column chart. 3 categories, 2 series.
+PASS F8 on chart: Chart 1. Column chart. 3 categories, 2 series. Sales: January 5, February 8, March 2. Highest February 8, lowest March 2, total 15. Costs: January 3, February 4, March 1. Highest February 4, lowest March 1, total 8.
+PASS table inserted
+PASS table has 2 rows and 3 columns
+PASS page break makes page 2 and moves there
+PASS endnote inserted
+PASS Ctrl+Page Up goes to page 1
+PASS Ctrl+Page Down goes to page 2
+PASS saved D:\GeneralProjects\GithubProjects\AccessWord\build\test\test_new.docx
+PASS opened it again
+PASS 2 pages after reopening (got 2)
+PASS footnote and endnote kept
+PASS footnote text kept
+PASS chart kept
+PASS chart data kept (3 months, 2 series)
+PASS heading kept
+PASS table kept
+PASS text of page 2 kept
+PASS Backspace at the top of a page joins the pages
+PASS saved as RTF with real footnotes
+PASS saved as text with notes at the end
+PASS RTF opens (notes come in as text)
+PASS text file opens
+== Big document
+PASS built and saved 2000 pages in 172 ms 
+PASS opened the big document in 78 ms
+PASS opening took less than 15 seconds
+PASS page count 2000
+PASS footnotes 2000
+PASS page 1001 shown in 16 ms
+PASS a page turn says only the page number: Page 1011. Chapter 102
+PASS the title has the page and the count: test_big.docx - Page 1011 of 2000 - AccessWord
+PASS page turns on screen: average 20 ms, slowest 21 ms
+PASS page turn after an edit on screen: 92 ms
+PASS typing on screen: 120 keys, average 1.76 ms, slowest 11.0 ms
+PASS pages read back unchanged: 55 of 55 (4313 ms) 
+PASS next footnote: Footnote 1: Footnote on page 1.
+PASS next footnote on the next page: Page 2. Footnote 2: Footnote on page 2.
+PASS previous footnote goes back to page 1
+PASS next heading: Page 11. Heading level 2: Chapter 2
+PASS next table: Page 26. Table, 3 rows, 3 columns. Head 1
+PASS Ctrl+Alt+Right says only the new column and its cell: Column 2, Head 2
+PASS Ctrl+Alt+Down says only the new row and its cell: Row 2, 11
+PASS where am I in a table: Page 26 of 2000. Line 26. Table, 3 rows, 3 columns. Row 2, column 2. Heading: Chapter 3.
+PASS leaving a table is spoken: Out of table.
+PASS going into a table is spoken: Table, 3 rows, 3 columns. Row 1, column 1. Head 1
+PASS another cell is spoken: Row 1, column 2. Head 2
+PASS moving inside a cell says nothing new
+  editor line in cell 2 (what a screen reader reads as the line): ||Head 1|Head 2|Head 3|||
+PASS Left at the start of a cell: blank
+PASS Left again goes into the cell and says its text: Head 1
+PASS Right at the end of the text: blank
+PASS Right again goes into the next cell: Column 2, Head 2
+PASS Down arrow goes to the cell below only: Row 2, 11
+PASS Up arrow goes to the cell above only: Row 1, Head 2
+PASS Alt+Down goes to the next table: Page 76. Table, 3 rows, 3 columns. Head 1
+PASS Alt+Up goes back to the table: Page 26. Table, 3 rows, 3 columns. Head 1
+PASS Alt+Up after a footnote jump goes to a footnote: Page 26. Footnote 26: Footnote on page 26.
+PASS last page
+PASS first page
+PASS Down arrow on the last line goes to the next page
+PASS Up arrow on the first line goes to the previous page
+PASS find on another page: Page 1500. Page 1500, paragraph 2. ಕನ್ನಡ ಪುಸ್ತಕದ ಒಂದು ಸಾಲು, ಅಂಧ ಓದುಗರಿಗಾಗಿ ಸುಲಭ ಸಂಪಾದಕ. This is a line 
+PASS saved edited big document in 0 ms
+PASS same block count after the edit
+PASS blocks whose XML changed (not counting Word's page marks): 1
+PASS the edit is on page 501 after reopening
+PASS all footnotes still there
+PASS replace all: 2000 replaced.
+== Word sample
+PASS opened a document made by Word in 0 ms
+pages 4, footnotes 2, endnotes 1, charts 1, tables 1
+PASS Word footnotes found
+PASS Word chart found
+chart: Column chart: Sales by month. 3 categories, 2 series.
+next chart says: Chart 1. Column chart: Sales by month. 3 categories, 2 series. Sales: January 4.3, February 2.5, March 3.5. Highest January 4.3, lowest February 2.5, total 10.3. Costs: January 2.4, February 4.4, March 1.8. Highest February 4.4, lowest March 1.8, total 8.6.
+PASS all pages of the Word document read back unchanged 
+PASS saved the Word document with a new footnote
+== Every command in every state
+PASS all commands with a new empty document (1609 ms) 
+PASS all commands with the cursor in text of a small document (3329 ms) 
+PASS all commands with the cursor on a footnote marker (4156 ms) 
+PASS all commands with the cursor on a chart (4187 ms) 
+PASS all commands with the cursor in a table (4063 ms) 
+PASS all commands with the last page of a small document (5156 ms) 
+PASS all commands with the middle of the big document (16453 ms) 
+== Done in 46219 ms: 110 passed, 0 failed

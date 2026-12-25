@@ -1,0 +1,14 @@
+﻿Hello world[1]
+Sales table follows.
+[Chart 1: Column chart]
+A table:
+		
+		
+
+
+End of page one.
+Second page text.[E1]
+
+Notes
+[1] First note text
+[E1] An endnote

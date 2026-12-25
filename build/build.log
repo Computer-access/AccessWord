@@ -1,0 +1,13 @@
+[1/4] Looking for GCC...
+[2/4] Compiling resources...
+[3/4] Compiling source files...
+    chart.cpp
+    docx.cpp
+    main.cpp
+    model.cpp
+    render.cpp
+    selftest.cpp
+    xml.cpp
+    zip.cpp
+[4/4] Linking...
+[OK] Build succeeded: D:\GeneralProjects\GithubProjects\AccessWord\build\AccessWord.exe

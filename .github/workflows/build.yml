@@ -1,0 +1,119 @@
+# Builds AccessWord and its installer on Windows.
+# Code signing (optional, free for open source): SignPath Foundation, see docs/SIGNING.md.
+# It runs only when the repository variable SIGNPATH_ORGANIZATION_ID is set.
+# Publishing a release with a tag v* (for example v2.5.0) attaches the installer to it.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*', 'V*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # release upload on tags
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The version is in src/resource.h and installer.nsi; a release tag must say the same.
+      - name: Versions agree
+        shell: pwsh
+        run: |
+          $rc = (Select-String -Path src/resource.h -Pattern 'APP_VERSION_STR\s+"([^"]+)"').Matches[0].Groups[1].Value
+          $nsi = (Select-String -Path installer.nsi -Pattern '!define APP_VERSION "([^"]+)"').Matches[0].Groups[1].Value
+          if ($rc -ne $nsi) { throw "src/resource.h says $rc but installer.nsi says $nsi." }
+          if ("${{ github.ref }}".StartsWith('refs/tags/')) {
+            $tag = "${{ github.ref_name }}" -replace '^[vV]', ''
+            if ($tag -ne $rc) { throw "The tag says $tag but the program is $rc. Change the version, push, and tag again." }
+          }
+          "Version $rc"
+          "VERSION=$rc" >> $env:GITHUB_ENV
+
+      - name: MSYS2 with MinGW GCC
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils
+
+      - name: Build
+        shell: cmd
+        run: |
+          set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
+          call build.cmd
+
+      - name: Upload unsigned program
+        id: binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: build/AccessWord.exe
+
+      - name: Sign program (SignPath)
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: binaries
+          github-artifact-id: ${{ steps.binaries.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: build
+
+      - name: NSIS
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+
+      - name: Build installer
+        shell: cmd
+        run: call installer.cmd --no-build
+
+      - name: Upload installer
+        id: installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: build/AccessWord-Setup-*.exe
+
+      - name: Sign installer (SignPath)
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: build
+
+      # The release notes are this version's section of CHANGELOG.md.
+      - name: Release notes
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $out = @(); $on = $false
+          foreach ($l in $lines) {
+            if ($l -match '^## ') { if ($on) { break }; $on = ($l -eq "## $env:VERSION"); continue }
+            if ($on) { $out += $l }
+          }
+          if (-not $out) { throw "CHANGELOG.md has no section '## $env:VERSION'." }
+          ($out -join "`n").Trim() | Set-Content release_notes.md -Encoding utf8
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/AccessWord-Setup-*.exe
+          body_path: release_notes.md

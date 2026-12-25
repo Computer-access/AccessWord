@@ -1,0 +1,404 @@
+#include <windows.h>
+#include "resource.h"
+
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
+IDI_APP ICON "app.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION APP_VERSION_NUM
+PRODUCTVERSION APP_VERSION_NUM
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Computer Access group"
+            VALUE "FileDescription", "AccessWord document editor"
+            VALUE "FileVersion", APP_VERSION_STR
+            VALUE "ProductName", "AccessWord"
+            VALUE "ProductVersion", APP_VERSION_STR
+            VALUE "OriginalFilename", "AccessWord.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
+
+IDR_MAINMENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New\tCtrl+N",                 IDM_FILE_NEW
+        MENUITEM "&Open...\tCtrl+O",             IDM_FILE_OPEN
+        MENUITEM "&Save\tCtrl+S",                IDM_FILE_SAVE
+        MENUITEM "Save &As...\tCtrl+Shift+S",    IDM_FILE_SAVEAS
+        MENUITEM SEPARATOR
+        MENUITEM "Page Set&up...",               IDM_FILE_PAGESETUP
+        MENUITEM SEPARATOR
+        POPUP "&Recent Files"
+        BEGIN
+            MENUITEM "(none)",                   IDM_FILE_RECENT, GRAYED
+        END
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4",                IDM_FILE_EXIT
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z",                IDM_EDIT_UNDO
+        MENUITEM "&Redo\tCtrl+Y",                IDM_EDIT_REDO
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t\tCtrl+X",                 IDM_EDIT_CUT
+        MENUITEM "&Copy\tCtrl+C",                IDM_EDIT_COPY
+        MENUITEM "&Paste\tCtrl+V",               IDM_EDIT_PASTE
+        MENUITEM "Paste as P&lain Text\tCtrl+Shift+V", IDM_EDIT_PASTEPLAIN
+        MENUITEM "Select &All\tCtrl+A",          IDM_EDIT_SELALL
+        MENUITEM SEPARATOR
+        MENUITEM "&Find...\tCtrl+F",             IDM_EDIT_FIND
+        MENUITEM "Find &Next\tF3",               IDM_EDIT_FINDNEXT
+        MENUITEM "Find Pre&vious\tShift+F3",     IDM_EDIT_FINDPREV
+        MENUITEM "R&eplace...\tCtrl+H",          IDM_EDIT_REPLACE
+        MENUITEM "&Go to Line...\tCtrl+G",       IDM_EDIT_GOTOLINE
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Status Bar",                  IDM_VIEW_STATUS
+        MENUITEM SEPARATOR
+        MENUITEM "Zoom &In",                     IDM_VIEW_ZOOMIN
+        MENUITEM "Zoom &Out",                    IDM_VIEW_ZOOMOUT
+        MENUITEM "&Actual Size",                 IDM_VIEW_ZOOMRESET
+    END
+    POPUP "&Insert"
+    BEGIN
+        MENUITEM "&Footnote...\tCtrl+Shift+F",   IDM_INS_FOOTNOTE
+        MENUITEM "&Endnote...\tCtrl+Shift+E",    IDM_INS_ENDNOTE
+        MENUITEM "&Chart...\tCtrl+Shift+C",      IDM_INS_CHART
+        MENUITEM "&Table...\tCtrl+Shift+T",     IDM_INS_TABLE
+        MENUITEM "&Hyperlink...\tCtrl+K",        IDM_INS_LINK
+        MENUITEM "&Page Break\tCtrl+Enter",      IDM_INS_PAGEBREAK
+        MENUITEM "&Date and Time",               IDM_INS_DATETIME
+        MENUITEM "Table of C&ontents",           IDM_INS_TOC
+    END
+    POPUP "F&ormat"
+    BEGIN
+        MENUITEM "&Font...\tCtrl+D",             IDM_FMT_FONT
+        MENUITEM "&Bold\tCtrl+B",                IDM_FMT_BOLD
+        MENUITEM "&Italic\tCtrl+I",              IDM_FMT_ITALIC
+        MENUITEM "&Underline\tCtrl+U",           IDM_FMT_UNDERLINE
+        MENUITEM "S&trikethrough",               IDM_FMT_STRIKE
+        MENUITEM "Su&perscript\tCtrl+Shift+=",   IDM_FMT_SUPER
+        MENUITEM "Subs&cript\tCtrl+=",           IDM_FMT_SUB
+        MENUITEM SEPARATOR
+        MENUITEM "&Normal Text\tCtrl+0",         IDM_FMT_NORMAL
+        MENUITEM "Heading &1\tCtrl+1",           IDM_FMT_H1
+        MENUITEM "Heading &2\tCtrl+2",           IDM_FMT_H1+1
+        MENUITEM "Heading &3\tCtrl+3",           IDM_FMT_H1+2
+        MENUITEM "Heading &4\tCtrl+4",           IDM_FMT_H1+3
+        MENUITEM "Heading &5\tCtrl+5",           IDM_FMT_H1+4
+        MENUITEM "Heading &6\tCtrl+6",           IDM_FMT_H1+5
+        MENUITEM SEPARATOR
+        MENUITEM "Align &Left\tCtrl+L",          IDM_FMT_ALIGN_L
+        MENUITEM "C&enter\tCtrl+E",              IDM_FMT_ALIGN_C
+        MENUITEM "Align &Right\tCtrl+R",         IDM_FMT_ALIGN_R
+        MENUITEM "&Justify\tCtrl+J",             IDM_FMT_ALIGN_J
+        MENUITEM SEPARATOR
+        MENUITEM "Bullet&s\tCtrl+Shift+L",       IDM_FMT_BULLETS
+        MENUITEM "Numberin&g\tCtrl+Shift+N",     IDM_FMT_NUMBERING
+        MENUITEM "Increase In&dent\tCtrl+M",     IDM_FMT_INDENT
+        MENUITEM "Decrease Inde&nt\tCtrl+Shift+M", IDM_FMT_OUTDENT
+        POPUP "Line Spacin&g"
+        BEGIN
+            MENUITEM "&Single",                  IDM_FMT_LS_1
+            MENUITEM "1.1&5",                    IDM_FMT_LS_115
+            MENUITEM "1.&5",                     IDM_FMT_LS_15
+            MENUITEM "&Double",                  IDM_FMT_LS_2
+        END
+    END
+    POPUP "&References"
+    BEGIN
+        MENUITEM "&Read Note or Object\tF8",     IDM_REF_READ
+        MENUITEM "&Edit Note or Object...\tShift+F8", IDM_REF_EDIT
+        MENUITEM "&List of Notes...\tCtrl+F8",   IDM_REF_LIST
+        MENUITEM "Chart &Data...\tCtrl+Shift+F8", IDM_REF_CHARTDATA
+        MENUITEM SEPARATOR
+        MENUITEM "Footnote &Options...",         IDM_REF_OPTIONS
+        MENUITEM "Convert Footnotes to E&ndnotes", IDM_REF_TOENDNOTES
+        MENUITEM "Convert Endnotes to &Footnotes", IDM_REF_TOFOOTNOTES
+    END
+    POPUP "&Navigate"
+    BEGIN
+        MENUITEM "&Next Page\tCtrl+PgDn",        IDM_NAV_NEXTPAGE
+        MENUITEM "&Previous Page\tCtrl+PgUp",    IDM_NAV_PREVPAGE
+        MENUITEM "&First Page\tAlt+Home",        IDM_NAV_FIRSTPAGE
+        MENUITEM "&Last Page\tAlt+End",          IDM_NAV_LASTPAGE
+        MENUITEM "&Go to Page...\tCtrl+Shift+G", IDM_NAV_GOTOPAGE
+        MENUITEM SEPARATOR
+        MENUITEM "Next &Heading\tAlt+Shift+H",    IDM_NAV_NEXTHEAD
+        MENUITEM "Previous Heading", IDM_NAV_PREVHEAD
+        MENUITEM "Next Heading Level &1\tAlt+Shift+1", IDM_NAV_HEAD1
+        MENUITEM "Next Heading Level &2\tAlt+Shift+2", IDM_NAV_HEAD2
+        MENUITEM "Next Heading Level &3\tAlt+Shift+3", IDM_NAV_HEAD3
+        MENUITEM SEPARATOR
+        MENUITEM "Next &Table\tAlt+Shift+T",      IDM_NAV_NEXTTABLE
+        MENUITEM "Previous Table", IDM_NAV_PREVTABLE
+        MENUITEM "Next Cell in the Row\tCtrl+Alt+Right", IDM_NAV_CELLRIGHT
+        MENUITEM "Previous Cell in the Row\tCtrl+Alt+Left", IDM_NAV_CELLLEFT
+        MENUITEM "Cell Below\tCtrl+Alt+Down",    IDM_NAV_CELLDOWN
+        MENUITEM "Cell Above\tCtrl+Alt+Up",      IDM_NAV_CELLUP
+        MENUITEM SEPARATOR
+        MENUITEM "Next F&ootnote or Endnote\tAlt+Shift+F",   IDM_NAV_NEXTNOTE
+        MENUITEM "Previous Footnote or Endnote", IDM_NAV_PREVNOTE
+        MENUITEM "Next &Chart\tAlt+Shift+C",      IDM_NAV_NEXTCHART
+        MENUITEM "Previous Chart", IDM_NAV_PREVCHART
+        MENUITEM "Next P&icture\tAlt+Shift+P",    IDM_NAV_NEXTPIC
+        MENUITEM "Previous Picture", IDM_NAV_PREVPIC
+        MENUITEM SEPARATOR
+        MENUITEM "Next of the Same &Kind\tAlt+Down", IDM_NAV_NEXTKIND
+        MENUITEM "Previous of the Same Kin&d\tAlt+Up", IDM_NAV_PREVKIND
+        MENUITEM SEPARATOR
+        MENUITEM "&Elements List...\tF7",        IDM_NAV_ELEMENTS
+        MENUITEM "&Where Am I\tCtrl+Shift+W",    IDM_NAV_WHERE
+    END
+    POPUP "&Tools"
+    BEGIN
+        MENUITEM "&Sort Paragraphs...	F9",      IDM_TOOLS_SORT
+        MENUITEM "&Word Count...",               IDM_TOOLS_WORDCOUNT
+        MENUITEM "&Repaginate",                  IDM_TOOLS_REPAGINATE
+        MENUITEM "&Preferences...",              IDM_TOOLS_PREFS
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Keyboard Shortcuts\tF1",      IDM_HELP_KEYS
+        MENUITEM "&About AccessWord",            IDM_HELP_ABOUT
+    END
+END
+
+IDR_ACCEL ACCELERATORS
+BEGIN
+    "N",        IDM_FILE_NEW,        VIRTKEY, CONTROL
+    "O",        IDM_FILE_OPEN,       VIRTKEY, CONTROL
+    "S",        IDM_FILE_SAVE,       VIRTKEY, CONTROL
+    "S",        IDM_FILE_SAVEAS,     VIRTKEY, CONTROL, SHIFT
+    "Z",        IDM_EDIT_UNDO,       VIRTKEY, CONTROL
+    "Y",        IDM_EDIT_REDO,       VIRTKEY, CONTROL
+    "V",        IDM_EDIT_PASTEPLAIN, VIRTKEY, CONTROL, SHIFT
+    "A",        IDM_EDIT_SELALL,     VIRTKEY, CONTROL
+    "F",        IDM_EDIT_FIND,       VIRTKEY, CONTROL
+    VK_F3,      IDM_EDIT_FINDNEXT,   VIRTKEY
+    VK_F3,      IDM_EDIT_FINDPREV,   VIRTKEY, SHIFT
+    "H",        IDM_EDIT_REPLACE,    VIRTKEY, CONTROL
+    "G",        IDM_EDIT_GOTOLINE,   VIRTKEY, CONTROL
+    "K",        IDM_INS_LINK,        VIRTKEY, CONTROL
+    VK_RETURN,  IDM_INS_PAGEBREAK,   VIRTKEY, CONTROL
+    "D",        IDM_FMT_FONT,        VIRTKEY, CONTROL
+    "B",        IDM_FMT_BOLD,        VIRTKEY, CONTROL
+    "I",        IDM_FMT_ITALIC,      VIRTKEY, CONTROL
+    "U",        IDM_FMT_UNDERLINE,   VIRTKEY, CONTROL
+    VK_OEM_PLUS, IDM_FMT_SUPER,      VIRTKEY, CONTROL, SHIFT
+    VK_OEM_PLUS, IDM_FMT_SUB,        VIRTKEY, CONTROL
+    "0",        IDM_FMT_NORMAL,      VIRTKEY, CONTROL
+    "1",        IDM_FMT_H1,          VIRTKEY, CONTROL
+    "2",        IDM_FMT_H1+1,        VIRTKEY, CONTROL
+    "3",        IDM_FMT_H1+2,        VIRTKEY, CONTROL
+    "4",        IDM_FMT_H1+3,        VIRTKEY, CONTROL
+    "5",        IDM_FMT_H1+4,        VIRTKEY, CONTROL
+    "6",        IDM_FMT_H1+5,        VIRTKEY, CONTROL
+    "L",        IDM_FMT_ALIGN_L,     VIRTKEY, CONTROL
+    "E",        IDM_FMT_ALIGN_C,     VIRTKEY, CONTROL
+    "R",        IDM_FMT_ALIGN_R,     VIRTKEY, CONTROL
+    "J",        IDM_FMT_ALIGN_J,     VIRTKEY, CONTROL
+    "L",        IDM_FMT_BULLETS,     VIRTKEY, CONTROL, SHIFT
+    "N",        IDM_FMT_NUMBERING,   VIRTKEY, CONTROL, SHIFT
+    "M",        IDM_FMT_INDENT,      VIRTKEY, CONTROL
+    "M",        IDM_FMT_OUTDENT,     VIRTKEY, CONTROL, SHIFT
+    VK_F8,      IDM_REF_READ,        VIRTKEY
+    VK_F8,      IDM_REF_EDIT,        VIRTKEY, SHIFT
+    VK_F8,      IDM_REF_LIST,        VIRTKEY, CONTROL
+    VK_F8,      IDM_REF_CHARTDATA,   VIRTKEY, CONTROL, SHIFT
+    VK_NEXT,    IDM_NAV_NEXTPAGE,    VIRTKEY, CONTROL
+    VK_PRIOR,   IDM_NAV_PREVPAGE,    VIRTKEY, CONTROL
+    VK_HOME,    IDM_NAV_FIRSTPAGE,   VIRTKEY, ALT
+    VK_END,     IDM_NAV_LASTPAGE,    VIRTKEY, ALT
+    "G",        IDM_NAV_GOTOPAGE,    VIRTKEY, CONTROL, SHIFT
+    "F",        IDM_INS_FOOTNOTE,    VIRTKEY, CONTROL, SHIFT
+    "E",        IDM_INS_ENDNOTE,     VIRTKEY, CONTROL, SHIFT
+    "C",        IDM_INS_CHART,       VIRTKEY, CONTROL, SHIFT
+    "T",        IDM_INS_TABLE,       VIRTKEY, CONTROL, SHIFT
+    "H",        IDM_NAV_NEXTHEAD,    VIRTKEY, ALT, SHIFT
+    "1",        IDM_NAV_HEAD1,       VIRTKEY, ALT, SHIFT
+    "2",        IDM_NAV_HEAD2,       VIRTKEY, ALT, SHIFT
+    "3",        IDM_NAV_HEAD3,       VIRTKEY, ALT, SHIFT
+    "T",        IDM_NAV_NEXTTABLE,   VIRTKEY, ALT, SHIFT
+    "F",        IDM_NAV_NEXTNOTE,    VIRTKEY, ALT, SHIFT
+    "C",        IDM_NAV_NEXTCHART,   VIRTKEY, ALT, SHIFT
+    "P",        IDM_NAV_NEXTPIC,     VIRTKEY, ALT, SHIFT
+    VK_DOWN,    IDM_NAV_NEXTKIND,    VIRTKEY, ALT
+    VK_UP,      IDM_NAV_PREVKIND,    VIRTKEY, ALT
+    VK_RIGHT,   IDM_NAV_CELLRIGHT,   VIRTKEY, ALT, SHIFT
+    VK_LEFT,    IDM_NAV_CELLLEFT,    VIRTKEY, ALT, SHIFT
+    VK_DOWN,    IDM_NAV_CELLDOWN,    VIRTKEY, ALT, SHIFT
+    VK_UP,      IDM_NAV_CELLUP,      VIRTKEY, ALT, SHIFT
+    VK_RIGHT,   IDM_NAV_CELLRIGHT,   VIRTKEY, CONTROL, ALT
+    VK_LEFT,    IDM_NAV_CELLLEFT,    VIRTKEY, CONTROL, ALT
+    VK_DOWN,    IDM_NAV_CELLDOWN,    VIRTKEY, CONTROL, ALT
+    VK_UP,      IDM_NAV_CELLUP,      VIRTKEY, CONTROL, ALT
+    VK_F7,      IDM_NAV_ELEMENTS,    VIRTKEY
+    VK_F9,      IDM_TOOLS_SORT,      VIRTKEY
+    "W",        IDM_NAV_WHERE,       VIRTKEY, CONTROL, SHIFT
+    VK_F1,      IDM_HELP_KEYS,       VIRTKEY
+END
+
+IDD_PROMPT DIALOGEX 0, 0, 262, 70
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Input"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "", IDC_PROMPT_LABEL, 7, 7, 248, 12
+    EDITTEXT        IDC_PROMPT_EDIT, 7, 21, 248, 14, ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "OK", IDOK, 146, 48, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 205, 48, 50, 14
+END
+
+IDD_PAGESETUP DIALOGEX 0, 0, 230, 222
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Page Setup"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "&Paper size:", -1, 7, 9, 90, 10
+    COMBOBOX        IDC_PS_PAPER, 100, 7, 123, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Orientation:", -1, 7, 27, 90, 10
+    COMBOBOX        IDC_PS_ORIENT, 100, 25, 123, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    LTEXT           "&Width (cm):", -1, 7, 45, 90, 10
+    EDITTEXT        IDC_PS_WIDTH, 100, 43, 60, 13, ES_AUTOHSCROLL
+    LTEXT           "&Height (cm):", -1, 7, 63, 90, 10
+    EDITTEXT        IDC_PS_HEIGHT, 100, 61, 60, 13, ES_AUTOHSCROLL
+    LTEXT           "&Top margin (cm):", -1, 7, 81, 90, 10
+    EDITTEXT        IDC_PS_TOP, 100, 79, 60, 13, ES_AUTOHSCROLL
+    LTEXT           "&Bottom margin (cm):", -1, 7, 99, 90, 10
+    EDITTEXT        IDC_PS_BOTTOM, 100, 97, 60, 13, ES_AUTOHSCROLL
+    LTEXT           "&Left margin (cm):", -1, 7, 117, 90, 10
+    EDITTEXT        IDC_PS_LEFT, 100, 115, 60, 13, ES_AUTOHSCROLL
+    LTEXT           "&Right margin (cm):", -1, 7, 135, 90, 10
+    EDITTEXT        IDC_PS_RIGHT, 100, 133, 60, 13, ES_AUTOHSCROLL
+    LTEXT           "Page &numbers:", -1, 7, 153, 90, 10
+    COMBOBOX        IDC_PS_NUMBERS, 100, 151, 123, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Margin preset:", -1, 7, 171, 90, 10
+    COMBOBOX        IDC_PS_PRESET, 100, 169, 123, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 114, 200, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 173, 200, 50, 14
+END
+
+IDD_CHART DIALOGEX 0, 0, 300, 250
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Chart"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Chart &type:", -1, 7, 9, 60, 10
+    COMBOBOX        IDC_CH_TYPE, 70, 7, 120, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "T&itle:", -1, 7, 27, 60, 10
+    EDITTEXT        IDC_CH_TITLE, 70, 25, 223, 13, ES_AUTOHSCROLL
+    LTEXT           "&Data (heading line, then one line per category; values separated by commas):", -1, 7, 44, 286, 10
+    EDITTEXT        IDC_CH_DATA, 7, 56, 286, 90, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL
+    LTEXT           "&Summary:", -1, 7, 152, 100, 10
+    EDITTEXT        IDC_CH_SUMMARY, 7, 164, 286, 58, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL
+    DEFPUSHBUTTON   "OK", IDOK, 184, 229, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 243, 229, 50, 14
+END
+
+IDD_NOTE DIALOGEX 0, 0, 280, 150
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Footnote"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "&Text:", IDC_NOTE_LABEL, 7, 7, 266, 10
+    EDITTEXT        IDC_NOTE_TEXT, 7, 19, 266, 100, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL
+    DEFPUSHBUTTON   "OK", IDOK, 164, 128, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 223, 128, 50, 14
+END
+
+IDD_LIST DIALOGEX 0, 0, 300, 220
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "List"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "&Show:", IDC_LIST_KINDLBL, 7, 9, 40, 10
+    COMBOBOX        IDC_LIST_KIND, 50, 7, 130, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Items:", IDC_LIST_LABEL, 7, 26, 286, 10
+    LISTBOX         IDC_LIST_ITEMS, 7, 38, 286, 152, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "&Go To", IDOK, 7, 198, 50, 14
+    PUSHBUTTON      "&Edit...", IDC_LIST_EDIT, 63, 198, 50, 14
+    PUSHBUTTON      "&Delete", IDC_LIST_DELETE, 119, 198, 50, 14
+    PUSHBUTTON      "Close", IDCANCEL, 243, 198, 50, 14
+END
+
+IDD_FIND DIALOGEX 0, 0, 280, 104
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Find and Replace"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Fi&nd what:", -1, 7, 9, 55, 10
+    EDITTEXT        IDC_FIND_WHAT, 65, 7, 140, 13, ES_AUTOHSCROLL
+    LTEXT           "Re&place with:", -1, 7, 27, 55, 10
+    EDITTEXT        IDC_FIND_REPL, 65, 25, 140, 13, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "Match &case", IDC_FIND_CASE, 65, 45, 100, 10
+    AUTOCHECKBOX    "&Whole word", IDC_FIND_WORD, 65, 59, 100, 10
+    DEFPUSHBUTTON   "&Find Next", IDOK, 214, 7, 60, 14
+    PUSHBUTTON      "Find Pre&vious", IDC_FIND_PREV, 214, 25, 60, 14
+    PUSHBUTTON      "&Replace", IDC_FIND_REPLACE, 214, 43, 60, 14
+    PUSHBUTTON      "Replace &All", IDC_FIND_ALL, 214, 61, 60, 14
+    PUSHBUTTON      "Close", IDCANCEL, 214, 83, 60, 14
+END
+
+IDD_NOTEOPTS DIALOGEX 0, 0, 220, 76
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Footnote Options"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Number &format:", -1, 7, 9, 70, 10
+    COMBOBOX        IDC_NO_FORMAT, 80, 7, 133, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "N&umbering:", -1, 7, 27, 70, 10
+    COMBOBOX        IDC_NO_RESTART, 80, 25, 133, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 104, 54, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 163, 54, 50, 14
+END
+
+IDD_PREFS DIALOGEX 0, 0, 260, 120
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Preferences"
+FONT 9, "Segoe UI"
+BEGIN
+    AUTOCHECKBOX    "&Down arrow on the last line opens the next page", IDC_PREF_ARROW, 7, 7, 246, 10
+    AUTOCHECKBOX    "&Announce the page number", IDC_PREF_ANNOUNCE, 7, 21, 246, 10
+    AUTOCHECKBOX    "&Open documents at the last read page", IDC_PREF_RESUME, 7, 35, 246, 10
+    LTEXT           "Editor &font:", -1, 7, 54, 60, 10
+    EDITTEXT        IDC_PREF_FONT, 70, 52, 120, 13, ES_AUTOHSCROLL
+    LTEXT           "Font &size:", -1, 7, 72, 60, 10
+    EDITTEXT        IDC_PREF_SIZE, 70, 70, 40, 13, ES_AUTOHSCROLL | ES_NUMBER
+    DEFPUSHBUTTON   "OK", IDOK, 144, 98, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 203, 98, 50, 14
+END
+
+IDD_TEXT DIALOGEX 0, 0, 300, 200
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Information"
+FONT 9, "Segoe UI"
+BEGIN
+    EDITTEXT        IDC_TEXT_BODY, 7, 7, 286, 164, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "Close", IDCANCEL, 243, 179, 50, 14
+END
+
+IDD_SORT DIALOGEX 0, 0, 240, 76
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Sort Paragraphs"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Sort &what:", -1, 7, 9, 60, 10
+    COMBOBOX        IDC_SORT_WHAT, 70, 7, 163, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    LTEXT           "&Order:", -1, 7, 27, 60, 10
+    COMBOBOX        IDC_SORT_ORDER, 70, 25, 163, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 124, 54, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 183, 54, 50, 14
+END
