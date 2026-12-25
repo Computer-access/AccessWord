@@ -66,6 +66,10 @@
 #define IDD_SELALL       295
 #define IDC_SELALL_PAGE  296
 #define IDC_SELALL_ALL   297
+#define IDD_MERGE        310
+#define IDC_MERGE_CELL   311
+#define IDC_MERGE_ACROSS 312
+#define IDC_MERGE_DOWN   313
 
 /* main window children */
 #define IDC_EDIT         300
@@ -138,6 +142,8 @@
 #define IDM_FMT_SMALLER    40441
 #define IDM_FMT_PLUS1      40442
 #define IDM_FMT_MINUS1     40443
+#define IDM_FMT_MERGE      40450
+#define IDM_FMT_SPLIT      40451
 
 /* References */
 #define IDM_REF_READ       40501

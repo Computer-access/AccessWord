@@ -123,6 +123,9 @@ BEGIN
             MENUITEM "1.&5",                     IDM_FMT_LS_15
             MENUITEM "&Double",                  IDM_FMT_LS_2
         END
+        MENUITEM SEPARATOR
+        MENUITEM "&Merge Table Cells...\tCtrl+Shift+J", IDM_FMT_MERGE
+        MENUITEM "Split Merged Cell",             IDM_FMT_SPLIT
     END
     POPUP "&References"
     BEGIN
@@ -225,6 +228,7 @@ BEGIN
     "N",        IDM_FMT_NUMBERING,   VIRTKEY, CONTROL, SHIFT
     "M",        IDM_FMT_INDENT,      VIRTKEY, CONTROL
     "M",        IDM_FMT_OUTDENT,     VIRTKEY, CONTROL, SHIFT
+    "J",        IDM_FMT_MERGE,       VIRTKEY, CONTROL, SHIFT
     VK_F8,      IDM_REF_READ,        VIRTKEY
     VK_F8,      IDM_REF_EDIT,        VIRTKEY, SHIFT
     VK_F8,      IDM_REF_LIST,        VIRTKEY, CONTROL
@@ -410,6 +414,20 @@ BEGIN
     DEFPUSHBUTTON   "&This page only", IDC_SELALL_PAGE, 7, 34, 80, 16
     PUSHBUTTON      "&All pages", IDC_SELALL_ALL, 92, 34, 80, 16
     PUSHBUTTON      "Cancel", IDCANCEL, 177, 34, 52, 16
+END
+
+IDD_MERGE DIALOGEX 0, 0, 250, 92
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Merge Table Cells"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "", IDC_MERGE_CELL, 7, 9, 236, 10
+    LTEXT           "Merge &across, to the right:", -1, 7, 27, 100, 10
+    COMBOBOX        IDC_MERGE_ACROSS, 110, 25, 133, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Merge &down:", -1, 7, 45, 100, 10
+    COMBOBOX        IDC_MERGE_DOWN, 110, 43, 133, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 134, 70, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 193, 70, 50, 14
 END
 
 IDD_SORT DIALOGEX 0, 0, 240, 76

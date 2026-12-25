@@ -13,6 +13,8 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
   "Page 2"; the title has "Page 2 of 10".
 - Footnotes, endnotes and charts: insert (Ctrl+Shift+F / E / C), read (F8), edit (Shift+F8), list (Ctrl+F8).
 - Tables read by the app itself: Ctrl+Alt+arrows move from cell to cell and read only that cell.
+- Merge table cells across or down, and split them again (Ctrl+Shift+J); a merged cell is spoken as
+  "Row 1, columns 1 to 2".
 - Whole letters in Indian scripts: Left and Right move over ಕಾ, ರ್ಯ, क्ष as one letter, and Backspace says
   the sign it removed.
 - Ctrl+A asks: this page only, or all pages. Copy, delete, formats and sort then act on what was chosen.

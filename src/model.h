@@ -61,6 +61,7 @@ struct Table {
     struct RowProps {
         std::string tr;               // w:tblPrEx and w:trPr
         std::vector<std::string> tc;  // the w:tcPr of each cell
+        std::vector<char> covered;    // 1: not a cell of its own, the cell before it covers this column
     };
     std::vector<RowProps> props;
     size_t Columns() const;
