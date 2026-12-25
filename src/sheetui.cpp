@@ -73,7 +73,29 @@ static void SayAfter(const std::wstring& s) {
     g_later = s;
     SetTimer(g_book, kLater, 500, nullptr);
 }
-static int Ask(const std::wstring& text, UINT flags) { return Msg(text, flags, g_book); }
+// Before a dialog: Windows gives the focus back to where it was, and the screen reader would read the old cell
+// before the new one. So it goes back to the window, and the cells get it at the end of the command.
+static void LeaveCells() {
+    if (!g_working || !g_grid || GetFocus() != g_grid) return;
+    g_focusWaits = true;
+    SetFocus(g_book);
+}
+static INT_PTR Dialog(int id, DLGPROC proc, LPARAM l) {
+    LeaveCells();
+    return DialogBoxParamW(g_inst, MAKEINTRESOURCEW(id), g_book, proc, l);
+}
+static bool AskText(const std::wstring& title, const std::wstring& label, std::wstring& value) {
+    LeaveCells();
+    return Prompt(title, label, value, g_book);
+}
+static void Show(const std::wstring& title, const std::wstring& text) {
+    LeaveCells();
+    ShowText(title, text, g_book);
+}
+static int Ask(const std::wstring& text, UINT flags) {
+    LeaveCells();
+    return Msg(text, flags, g_book);
+}
 static void Refuse(const std::wstring& why) { Ask(why, MB_ICONEXCLAMATION); }
 
 // ---------------------------------------------------------------- the cursor
@@ -545,7 +567,7 @@ static int Pick(const std::wstring& title, const std::wstring& label, const std:
     std::wstring v;
     if (TestInput(v)) { for (size_t i = 0; i < items.size(); ++i) if (items[i] == v || items[i].compare(0, v.size(), v) == 0) return (int)i; return -1; }
     PickData d{title, label, &items, at};
-    return DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PICK), g_book, PickProc, (LPARAM)&d) == IDOK ? d.at : -1;
+    return Dialog(IDD_PICK, PickProc, (LPARAM)&d) == IDOK ? d.at : -1;
 }
 
 struct NamedFormat { const wchar_t* name; const wchar_t* code; };
@@ -664,7 +686,7 @@ static void WrapCells() {
 static void NumberFormat() {
     std::wstring code = g_wb.FormatCode(g_wb.StyleAt(g_sheet, g_r, g_c)), v;
     if (TestInput(v)) code = v;
-    else if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_NUMFMT), g_book, FormatProc, (LPARAM)&code) != IDOK) return;
+    else if (Dialog(IDD_NUMFMT, FormatProc, (LPARAM)&code) != IDOK) return;
     Area a = SheetSelection();
     if (Change(L"number format", a.r2 == kMaxRow - 1 || a.c2 == kMaxCol - 1, [&] { return g_wb.SetStyle(g_sheet, a, ST_FORMAT, 0, code); })) ReadCursor(L"Format changed");
 }
@@ -1019,7 +1041,7 @@ static void FindDialog(bool replace) {
         Say(Count(std::max(0, ReplaceEverywhere()), L"cell", L"cells") + L" changed.");
         return;
     }
-    INT_PTR k = DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_XFIND), g_book, FindProc, replace);
+    INT_PTR k = Dialog(IDD_XFIND, FindProc, replace);
     if (k == IDOK) FindCell(false);
     else if (k == IDC_XF_PREV) FindCell(true);
     else if (k == IDC_XF_ALL) {
@@ -1067,12 +1089,12 @@ static void SheetList() {
 }
 static void NewSheet() {
     std::wstring name = g_wb.NewSheetName();
-    if (!Prompt(L"Add a Sheet", L"&Name of the new sheet:", name, g_book)) return;
+    if (!AskText(L"Add a Sheet", L"&Name of the new sheet:", name)) return;
     if (Change(L"adding a sheet", true, [&] { return g_wb.AddSheet(name); })) OpenSheet((int)g_wb.sheets.size() - 1, L"Added");
 }
 static void RenameSheet() {
     std::wstring name = g_wb.sheets[g_sheet].name;
-    if (!Prompt(L"Rename the Sheet", L"&New name:", name, g_book) || name == g_wb.sheets[g_sheet].name) return;
+    if (!AskText(L"Rename the Sheet", L"&New name:", name) || name == g_wb.sheets[g_sheet].name) return;
     if (Change(L"renaming the sheet", true, [&] { return g_wb.RenameSheet(g_sheet, name); })) ReadCursor(L"The sheet is now named " + name);
 }
 static void DeleteSheet() {
@@ -1170,7 +1192,7 @@ static void Details() {
     std::wstring fixed;
     for (size_t i = 0; i < o.size(); ++i) { if (o[i] == L'\n' && (!i || o[i - 1] != L'\r')) fixed += L'\r'; fixed += o[i]; }
     if (g_autoTest) { g_lastSpoken = fixed; return; }
-    ShowText(L"About Cell " + Addr(r, c), fixed, g_book);
+    Show(L"About Cell " + Addr(r, c), fixed);
 }
 static void ChooseValue() {
     auto list = g_wb.Choices(g_sheet, g_r, g_c);
@@ -1212,7 +1234,7 @@ static void Information() {
     int stale = g_wb.StaleCount();
     if (stale) o += Count(stale, L"formula", L"formulas") + L" not up to date. Excel calculates them when it opens the file.\r\n";
     if (g_autoTest) { g_lastSpoken = o; return; }
-    ShowText(L"Workbook Information", o, g_book);
+    Show(L"Workbook Information", o);
 }
 
 static const wchar_t* kSheetKeys =
@@ -1258,6 +1280,7 @@ static bool AskBookPath(std::wstring& out, bool save) {
         std::wstring b = g_wb.path.substr(0, g_wb.path.size() - Extension(g_wb.path).size());
         wcsncpy(buf, b.c_str(), MAX_PATH * 4 - 1);
     }
+    LeaveCells();
     OPENFILENAMEW o{};
     o.lStructSize = sizeof(o);
     o.hwndOwner = g_book ? g_book : g_main;
@@ -1338,13 +1361,13 @@ void NewWorkbook() {
 }
 bool OpenWorkbook(const std::wstring& path, bool quiet) {
     if (!MayLeave()) return false;
-    if (Extension(path) == L".xlsb") { Msg(L"Could not open " + path + L".\nIt is an Excel binary workbook (.xlsb). In Excel, save it as an Excel Workbook (.xlsx), and open that here.", MB_ICONERROR, g_book); return false; }
+    if (Extension(path) == L".xlsb") { Ask(L"Could not open " + path + L".\nIt is an Excel binary workbook (.xlsb). In Excel, save it as an Excel Workbook (.xlsx), and open that here.", MB_ICONERROR); return false; }
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     Workbook w;
     std::wstring err;
     bool ok = w.Load(path, err);
     SetCursor(old);
-    if (!ok) { Msg(L"Could not open " + path + L".\n" + err, MB_ICONERROR, g_book); return false; }
+    if (!ok) { Ask(L"Could not open " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_wb = std::move(w);
     g_fileTime = FileTimeOf(path);
     AddRecent(path);
@@ -1403,7 +1426,7 @@ void SheetCommand(int id) {
     case IDX_REPLACE: FindDialog(true); break;
     case IDX_GOTO: {
         std::wstring v;
-        if (!Prompt(L"Go to Cell", L"&Cell, for example C25 or Sheet2!A1:", v, g_book)) break;
+        if (!AskText(L"Go to Cell", L"&Cell, for example C25 or Sheet2!A1:", v)) break;
         while (!v.empty() && iswspace(v.back())) v.pop_back();
         while (!v.empty() && iswspace(v[0])) v.erase(0, 1);
         if (v.empty()) break;
@@ -1438,7 +1461,7 @@ void SheetCommand(int id) {
     case IDX_COLWIDTH: {
         Area a = SheetSelection();
         std::wstring v = GeneralNumber(std::round(g_wb.ColWidth(g_sheet, g_c) * 100) / 100);
-        if (!Prompt(L"Column Width", L"&Width in characters (0 to 255):", v, g_book)) break;
+        if (!AskText(L"Column Width", L"&Width in characters (0 to 255):", v)) break;
         double w;
         if (!ParseNumber(v, w) || w <= 0 || w > 255) { Refuse(L"The width is a number from 1 to 255."); break; }
         if (Change(L"column width", true, [&] { return g_wb.SetColWidth(g_sheet, a.c1, a.c2, w); })) Say(L"Width " + GeneralNumber(w));
@@ -1458,8 +1481,8 @@ void SheetCommand(int id) {
     case IDX_WHERE: Say(Where()); break;
     case IDX_DETAILS: Details(); break;
     case IDX_CHOICES: ChooseValue(); break;
-    case IDX_KEYS: ShowText(L"Keyboard Shortcuts for Excel Workbooks", kSheetKeys, g_book); break;
-    case IDX_ABOUT: ShowAbout(g_book); break;
+    case IDX_KEYS: Show(L"Keyboard Shortcuts for Excel Workbooks", kSheetKeys); break;
+    case IDX_ABOUT: LeaveCells(); ShowAbout(g_book); break;
     }
     if (g_book && !g_editing) Title();
 }
@@ -1632,6 +1655,7 @@ static LRESULT CALLBACK GridProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (g_told) { GridTell(h); return 0; }
         if (!g_wb.sheets.empty()) TellFocus(g_onFocus.empty() ? HereWords() : g_onFocus);
         g_onFocus.clear();
+        g_focusWaits = false;
         return 0;
     case WM_KEYDOWN: if (GridKey(w)) return 0; break;
     case WM_CHAR: {
@@ -1739,7 +1763,9 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_SETTINGCHANGE: case WM_SYSCOLORCHANGE: case WM_THEMECHANGED: InvalidateRect(g_grid, nullptr, TRUE); break;
-    case WM_SETFOCUS: SetFocus(g_editing ? SheetEditBox() : g_grid); return 0;
+    case WM_SETFOCUS:
+        if (!g_working || !g_focusWaits) SetFocus(g_editing ? SheetEditBox() : g_grid);
+        return 0;
     case WM_ACTIVATE:
         if (LOWORD(w) == WA_INACTIVE) return 0;
         if (g_working && !g_editing) g_focusWaits = true;
