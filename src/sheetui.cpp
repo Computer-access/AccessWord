@@ -876,6 +876,17 @@ static std::vector<std::wstring> ColumnNames(const Area& a, bool head) {
 static void SortRows() {
     Area a = OneCell() ? g_wb.Region(g_sheet, g_r, g_c) : Used(SheetSelection());
     if (a.r1 == a.r2) { Say(L"Go to a cell of the list first, or select its rows."); return; }
+    if (!OneCell()) {  // a part of the columns alone would leave the other columns of the rows behind
+        Area all = g_wb.Region(g_sheet, g_r, g_c);
+        if (all.c1 < a.c1 || all.c2 > a.c2) {
+            std::wstring v;
+            LeaveCells();
+            int y = TestInput(v) ? (v == L"rows" ? IDYES : v == L"part" ? IDNO : IDCANCEL)
+                                 : Ask(L"There are cells beside the selected ones, in the same rows. Move the whole rows, so that they stay together?\n\nNo sorts only the selected cells.", MB_YESNOCANCEL | MB_ICONQUESTION);
+            if (y == IDCANCEL) return;
+            if (y == IDYES) { a.c1 = std::min(a.c1, all.c1); a.c2 = std::max(a.c2, all.c2); }
+        }
+    }
     SortChoice2 k;
     k.col = std::max(0, std::min(a.c2, g_c) - a.c1);
     // headings: only texts in the first row, and the second row is not like it

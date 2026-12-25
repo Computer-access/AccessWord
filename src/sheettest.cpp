@@ -380,6 +380,11 @@ static void TestLists(const std::wstring& dir) {
     g_testInputs = {L"2"};
     SheetCommand(IDX_SORT);
     Check(At(0, L"A2") == L"ಅನಿತಾ" && At(0, L"A5") == L"ಗೀತಾ", L"by date");
+    Go(L"B2:B5");
+    g_testInputs = {L"rows", L"1 all"};
+    SheetCommand(IDX_SORT);
+    Check(At(0, L"B2") == L"60" && At(0, L"A2") == L"ಗೀತಾ" && At(0, L"A5") == L"ಅನಿತಾ", L"with only one column selected the rows can stay together");
+    SheetCommand(IDX_UNDO);
 
     // filter
     Put(L"B9", L"=SUBTOTAL(9,B2:B5)");
