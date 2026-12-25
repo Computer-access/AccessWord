@@ -145,6 +145,10 @@ void KeepTableDetails(const Document& d, Table& n, const Table& o) {
         bool left = RowHasProps(n, at.first) && n.props[at.first].covered[at.second];
         if (left || g.r1 != at.first) ShowHiddenCell(n, at.first, at.second, textWidth);
     }
+    // the places a merged cell covers have no format of their own
+    for (int r = 0; r < nn; ++r)
+        for (size_t c = 0; c < n.rows[r].size(); ++c)
+            if (RowHasProps(n, r) && n.props[r].covered[c]) n.rows[r][c].assign(1, Para());
 }
 
 // ---------------------------------------------------------------- numbering

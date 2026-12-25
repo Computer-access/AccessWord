@@ -1038,10 +1038,20 @@ static void TestMergeCells(const std::wstring& dir) {
 
     // what the dialog starts with, what it leaves alone, and merged cells in the way
     make();
-    CHARRANGE sel{CellPlace(1, 2), CellPlace(2, 3, true)};
-    SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&sel);
-    g_testInputs = {L"as it is"};
-    is(command(IDM_FMT_MERGE), L"Merged. Rows 1 to 2, columns 2 to 3. a2 a3 b2 b3", L"selected cells are merged");
+    auto mergeSelected = [&](LONG a, LONG b) {
+        CHARRANGE sel{a, b};
+        SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&sel);
+        SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&sel);
+        Log(L"  selected " + std::to_wstring(a) + L" to " + std::to_wstring(b) + L", the editor has " + std::to_wstring(sel.cpMin) +
+            L" to " + std::to_wstring(sel.cpMax));
+        g_testInputs = {L"as it is"};
+        return command(IDM_FMT_MERGE);
+    };
+    // the editor takes whole rows when the selection goes over more than one row
+    is(mergeSelected(CellPlace(1, 2), CellPlace(2, 3, true)), L"Merged. Rows 1 to 2, columns 1 to 4. a1 a2 a3 a4 b1 b2 b3 b4", L"selected rows are merged");
+    make();
+    is(mergeSelected(CellPlace(1, 2), CellPlace(1, 3, true)), L"Merged. Row 1, columns 2 to 3. a2 a3", L"selected cells of a row are merged");
+    is(merge(1, 2, L"2,2"), L"Merged. Rows 1 to 2, columns 2 to 3. a2 a3 b2 b3", L"a merged cell made larger");
     is(merge(1, 1, L"2,1"), L"Merged. Rows 1 to 2, columns 1 to 3. a1 a2 a3 b2 b3 b1", L"a merged cell in the way is taken in whole");
     int modified = g_doc.modified;
     g_doc.modified = false;

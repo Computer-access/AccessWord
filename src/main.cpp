@@ -1984,7 +1984,10 @@ template <class F>
 static bool ChangeParas(Block& b, F f) {
     bool changed = false;
     if (!b.isTable) return f(b.p);
-    for (auto& row : b.t.rows) for (auto& cell : row) for (auto& p : cell) changed |= f(p);
+    for (int r = 0; r < (int)b.t.rows.size(); ++r)
+        for (size_t c = 0; c < b.t.rows[r].size(); ++c)
+            if (!RowHasProps(b.t, r) || !b.t.props[r].covered[c])  // not the places a merged cell covers
+                for (auto& p : b.t.rows[r][c]) changed |= f(p);
     return changed;
 }
 
@@ -3178,6 +3181,8 @@ static void MergeCells(bool split) {
     std::vector<TCell> cells;
     if (p.table >= 0) cells = TableCells(t, p.table);
     int k = CellIndex(cells, cr.cpMin);
+    // cells of more than one row are selected as whole rows, from the row mark
+    for (size_t i = 0; k < 0 && i < cells.size(); ++i) if (cells[i].s >= cr.cpMin && cells[i].s < cr.cpMax) k = (int)i;
     if (k < 0) { Speak(L"Not in a table. Alt+Shift+T goes to the next table."); return; }
     PageLayout L = Layout(g_page);
     int bi = BlockAt(L, cells[k].s);
@@ -3191,7 +3196,8 @@ static void MergeCells(bool split) {
     ch.cols = (int)tb.Columns();
     ch.cell = RegionAt(tb, cells[k].row - 1 - above, cells[k].col - 1);
     ch.want = ch.cell;
-    int last = cr.cpMax > cr.cpMin ? CellIndex(cells, cr.cpMax - 1) : -1;
+    int last = -1;
+    for (size_t i = 0; i < cells.size(); ++i) if (cells[i].s < cr.cpMax) last = (int)i;
     if (last > k && cells[last].row - 1 - above < ch.rows) {  // the selected cells
         int r = cells[last].row - 1 - above, c = cells[last].col - 1;
         CellRegion s{ch.cell.r1, std::min(ch.cell.c1, c), std::max(ch.cell.r2, r), std::max(ch.cell.c2, c)};
