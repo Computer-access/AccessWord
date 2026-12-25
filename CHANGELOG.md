@@ -4,6 +4,7 @@
 - Select All (Ctrl+A) asks which text to select: this page only, or all pages. With all pages selected, copy, cut,
   delete, paste, typing, bold and the other formats, font, headings, alignment, lists and sort act on every page.
   Ctrl+Z brings the document back, one step for each command.
+- All pages copied in AccessWord can be pasted in another document with their footnotes, charts and pages.
 - A format given to all pages keeps what AccessWord does not show in a Word file: merged cells, bookmarks, links.
 - Bold, italic, underline and the others say the result: "Selected text is bold."
 - Font size keys: Ctrl+Shift+> and Ctrl+Shift+< for the next larger or smaller size, Ctrl+] and Ctrl+[ for one point.

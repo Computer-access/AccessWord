@@ -111,7 +111,12 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `g_docUndo`: whole documents kept before a change to all pages or a sort. Ctrl+Z uses them when the editor has no undo
   of its own. `g_docUndoStale` (an edit was committed since) drops them at the next `ShowPage`; commands that change
   blocks directly call `DropDocUndo`.
-- Clipboard: RTF from `RenderRtf` with `exportMode` and `onlyHardBreaks`, and plain text.
+- Clipboard: RTF from `RenderRtf` with `exportMode` and `onlyHardBreaks` (Word gets real footnotes), and plain text.
+  In this window `PasteCopied` puts in the paragraphs themselves (`g_copied`, notes and charts included, split into
+  pages); through the editor 2000 pages took over 3 minutes. Another AccessWord window gets `OwnFormat`: RTF with marks
+  like [1] and the notes at the end, because the Rich Edit drops RTF footnotes silently.
+- Paragraph formats on all pages also go to table cells, as in Word. With one page selected the Rich Edit does not
+  give them to the cells.
 
 ## What the format keys and headings say (unreleased)
 - `ToggleEffect`: "Selected text is bold." (no selection: "Bold on"). Partly bold text becomes bold, as in Word.

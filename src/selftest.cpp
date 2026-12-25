@@ -589,6 +589,15 @@ static void TestSelectAll(const std::wstring& dir) {
         bool still = AllPagesSelected();
         std::wstring said = g_lastSpoken;
         std::vector<Block> once = g_doc.blocks;
+        // on one page the editor gives paragraph formats only to the text outside tables; on all pages
+        // the cells get them too, as in Word
+        bool para = c.id >= IDM_FMT_H1 && c.id <= IDM_FMT_LS_2, cells = true;
+        for (size_t i = 0; para && i < each.size() && i < once.size(); ++i)
+            if (each[i].isTable && once[i].isTable) {
+                cells = cells && !SameBlock(once[i], before[i], g_opt.halfPts);
+                each[i] = once[i];
+            }
+        Check(cells, L"  the table cells too");
         int bad = DifferentBlocks(each, once, first);
         Check(!bad && still && said.find(L"all 4 pages") != std::wstring::npos, std::wstring(c.name) + L" on all pages: " + said + (bad ? L" DIFFERENT " + first : L""));
         SendMessageW(g_edit, EM_SETMODIFY, TRUE, 0);  // read the page back: it must be the same
