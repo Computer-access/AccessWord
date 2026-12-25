@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+- Select All (Ctrl+A) asks which text to select: this page only, or all pages. With all pages selected, copy, cut,
+  delete, paste, typing, bold and the other formats, font, headings, alignment, lists and sort act on every page.
+  Ctrl+Z brings the document back, one step for each command.
+- All pages copied in AccessWord can be pasted in another document with their footnotes, charts and pages.
+- A format given to all pages keeps what AccessWord does not show in a Word file: merged cells, bookmarks, links.
+- Editing a table of a Word file keeps its merged cells, column widths, shading and heading rows. Before, the whole
+  table was written again with plain cells.
+- Bold, italic, underline and the others say the result: "Selected text is bold."
+- Font size keys: Ctrl+Shift+> and Ctrl+Shift+< for the next larger or smaller size, Ctrl+] and Ctrl+[ for one point.
+  The new size is spoken: "Font size 14".
+- The arrow keys say the level of a heading: "Heading level 1", after the screen reader has read the line.
+- Ctrl+Z after a sort can no longer bring the old order into another document, or undo later edits on other pages.
+
 ## 2.5.0
 - Sort Paragraphs (F9, Tools menu): puts paragraphs in alphabetical order, for dictionaries and word lists.
   Sort the selected paragraphs, this page or the whole document, A to Z or Z to A.

@@ -55,8 +55,30 @@ struct Para {
 struct Table {
     std::vector<std::vector<std::vector<Para>>> rows;  // rows -> cells -> paragraphs
     std::string tblPr, tblGrid;
+    // Word's properties of each row and cell (merged cells, widths, shading), as XML. They are
+    // not shown, but written back when the table is edited. Empty for a table made here; a row
+    // with no entry in tc is written with plain cells.
+    struct RowProps {
+        std::string tr;               // w:tblPrEx and w:trPr
+        std::vector<std::string> tc;  // the w:tcPr of each cell
+    };
+    std::vector<RowProps> props;
     size_t Columns() const;
 };
+
+// A change of character format given to all the text of the document at once.
+struct RunChange {
+    uint8_t mask = 0, flags = 0;                       // which RunFlags change, and their new values
+    bool setFont = false, setSize = false, setColor = false;
+    std::wstring font;
+    uint16_t halfPts = 0;                              // 0 = the size of the style
+    uint32_t color = kAutoColor;
+    int step = 0;                                      // larger or smaller, see StepSize
+    uint16_t base = 24;                                // size of normal text without its own size
+};
+// Next font size in half points. Steps of 1 and -1 go through the usual sizes (... 11, 12, 14,
+// 16 ...), steps of 2 and -2 are one point.
+uint16_t StepSize(uint16_t halfPts, int step);
 
 struct Block {
     bool isTable = false;
@@ -64,6 +86,10 @@ struct Block {
     Table t;
     std::string raw;   // original XML, valid while !dirty
     bool dirty = true;
+    // Format given to the whole document at once, not yet in raw. It is put into the original
+    // XML on saving, so merged cells, bookmarks and all that AccessWord does not show stay.
+    std::vector<RunChange> runChanges;
+    bool paraChanged = false;
     const Para& First() const;  // first paragraph (of the first cell for a table)
 };
 
@@ -152,6 +178,11 @@ struct Document {
     int PageOfBlock(int b) const;
     int FontIndex(const std::wstring& name);
 };
+
+// What the editor does not show goes from the old paragraph or table to its edited copy.
+void KeepParaDetails(const Document& d, Para& n, const Para& o);
+void KeepTableDetails(const Document& d, Table& n, const Table& o);
+int SameRows(const Table& a, const Table& b);  // how many rows of a are also in b
 
 // numbering and labels
 struct Numbers {

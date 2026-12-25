@@ -1,6 +1,7 @@
 // Shared declarations between main.cpp and selftest.cpp.
 #pragma once
 #include <windows.h>
+#include <richedit.h>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,9 @@ bool SaveTo(const std::wstring& path);
 void HandleCommand(int id);
 void ResetDocument();
 LONG Caret();
+bool AllPagesSelected();
+void ForgetCopied();  // self-test: paste as if copied in another AccessWord window
+void ApplyFont(const CHARFORMAT2W& nf);
 extern bool g_tomHidden;
 bool BackspaceWaiting();
 void FlushBackspace();

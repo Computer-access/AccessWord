@@ -95,5 +95,39 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   digits as numbers. Checked: Kannada gives ಕ, ಕಂಬ, ಕಃ, ಕಟ್ಟು, ಕಾಲ ... ಕೈ, ಕ್ಷಮೆ, ಖಡ್ಗ ... ಹುಲಿ, ಳ (code-point order
   would put ಳ before ಹ).
 - main.cpp: `SortCommand` (F9, Tools > Sort Paragraphs, dialog IDD_SORT: what = selection / this page / whole
-  document, order). `g_sortUndo` keeps the blocks before the sort; Ctrl+Z restores them while the editor has no
-  undo of its own, until the next EN_CHANGE. Self-test: `TestSort` (input "what,order").
+  document, order). Undo: see `g_docUndo` below. Self-test: `TestSort` (input "what,order").
+
+## Select all pages (unreleased)
+- Ctrl+A > `SelectAllCommand` (IDD_SELALL: this page / all pages; no question for one page). "All pages" cannot be a
+  selection in the editor (it holds one page), so it is the state `g_all`: the page on screen is selected and
+  `AllPagesMessage` (first in `EditSubclass`) takes copy, cut, delete, paste and typing; the format commands go to
+  `All...` functions, which change the model. It ends on another selection or page (EN_SELCHANGE, `ShowPage`).
+  Commands not in `KeepsAllPages` go back to the caret before Ctrl+A first, so inserting never deletes the pages.
+- `ChangeAllPages` = undo state, change, show the page, select again. The model functions give the same result as the
+  editor on each page; the self-test compares both for every format (`TestSelectAll`).
+- Saving: a clean block keeps its raw XML and gets `runChanges` / `paraChanged`; `ChangedXml` (docx.cpp) puts them into
+  w:rPr / w:pPr. So merged cells, bookmarks, highlights stay.
+- `g_docUndo`: whole documents kept before a change to all pages or a sort. Ctrl+Z uses them when the editor has no undo
+  of its own. `g_docUndoStale` (an edit was committed since) drops them at the next `ShowPage`; commands that change
+  blocks directly call `DropDocUndo`.
+- Clipboard: RTF from `RenderRtf` with `exportMode` and `onlyHardBreaks` (Word gets real footnotes), and plain text.
+  In this window `PasteCopied` puts in the paragraphs themselves (`g_copied`, notes and charts included, split into
+  pages); through the editor 2000 pages took over 3 minutes. Another AccessWord window gets `OwnFormat`: RTF with marks
+  like [1] and the notes at the end, because the Rich Edit drops RTF footnotes silently.
+- Paragraph formats on all pages also go to table cells, as in Word. With one page selected the Rich Edit does not
+  give them to the cells.
+
+## Merged cells (unreleased)
+- `Table::props` keeps each row's w:trPr and each cell's w:tcPr as XML. The editor shows a row with merged cells filled
+  up with empty cells; `KeepTableDetails` (from `MergePage`) matches the edited rows with the old ones, takes the filling
+  away and gives the properties back; `TableXml` writes them. Text typed in a filling cell divides that row's merged
+  cells, and text typed in a cell merged with the one above gives it its own cell: Word would hide it otherwise.
+- A table inside a table is still shown as plain paragraphs of its cell, and is written so when the table is edited.
+
+## What the format keys and headings say (unreleased)
+- `ToggleEffect`: "Selected text is bold." (no selection: "Bold on"). Partly bold text becomes bold, as in Word.
+- `ChangeFontSize` / `StepSize`: each part of the selection keeps its own size; "Font size 14" or "Font size 14 to 18".
+- `EditSubclass` compares the paragraph before and after an arrow key and adds "Heading level N" without interrupting,
+  so NVDA's own reading of the line is not cut. Page turns say it before the line.
+- `SpeakAfterDialog` waits 350 ms: NVDA stops its speech when a dialog closes. Not yet heard with real NVDA.
+- The GitHub build runs the self-test (without the Word check).

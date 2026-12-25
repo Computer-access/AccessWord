@@ -2,12 +2,27 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <set>
 
 #include "chart.h"
 
 bool SameFormat(const Run& a, const Run& b) {
     return a.kind == b.kind && a.flags == b.flags && a.halfPts == b.halfPts && a.font == b.font &&
            a.color == b.color && a.link == b.link;
+}
+
+uint16_t StepSize(uint16_t halfPts, int step) {
+    static const int sizes[] = {8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72};
+    int hp = halfPts, n = hp;
+    if (step == 2 || step == -2) n = hp + step;
+    else if (step == 1) {
+        n = (hp / 20 + 1) * 20;  // above 72: 80, 90, 100 ...
+        for (int s : sizes) if (s * 2 > hp) { n = s * 2; break; }
+    } else if (step == -1) {
+        n = hp > 160 ? ((hp + 19) / 20 - 1) * 20 : hp - 2;
+        if (hp > 16 && hp <= 160) for (int s : sizes) if (s * 2 < hp) n = s * 2;
+    }
+    return (uint16_t)std::max(2, std::min(3276, n));  // Word's limits: 1 to 1638 points
 }
 
 std::wstring Para::Text() const {
@@ -55,6 +70,78 @@ int Document::FontIndex(const std::wstring& name) {
         if (_wcsicmp(fonts[i].c_str(), name.c_str()) == 0) return (int)i;
     fonts.push_back(name);
     return (int)fonts.size() - 1;
+}
+
+// ---------------------------------------------------------------- keeping details of edited parts
+void KeepParaDetails(const Document& d, Para& n, const Para& o) {
+    if (n.heading == o.heading) n.styleId = o.styleId;
+    else if (!o.heading && !d.headingStyles.count(o.styleId) && !n.heading) n.styleId = o.styleId;
+    if (n.list == o.list && n.listLevel == o.listLevel) n.numId = o.numId;
+    n.extra = o.extra;
+}
+
+static bool CellEmpty(const std::vector<Para>& cell) {
+    for (auto& p : cell) if (p.HasContent()) return false;
+    return true;
+}
+
+// The text of a row, for comparing. The editor shows a row with merged cells filled up with
+// empty cells, so empty cells at the end do not count.
+static std::wstring RowText(const std::vector<std::vector<Para>>& row) {
+    std::wstring s;
+    for (auto& cell : row) {
+        for (auto& p : cell) {
+            for (auto& r : p.runs)
+                s += r.kind == RK_TEXT ? r.text : L"\x01" + std::to_wstring(r.kind) + L"," + std::to_wstring(r.ref) + L"\x01";
+            s += L'\r';
+        }
+        s += L'\x07';
+    }
+    while (!s.empty() && (s.back() == L'\r' || s.back() == L'\x07')) s.pop_back();
+    return s;
+}
+
+int SameRows(const Table& a, const Table& b) {
+    std::set<std::wstring> have;
+    for (auto& r : b.rows) have.insert(RowText(r));
+    int n = 0;
+    for (auto& r : a.rows) n += (int)have.count(RowText(r));
+    return n;
+}
+
+void KeepTableDetails(const Document& d, Table& n, const Table& o) {
+    n.tblPr = o.tblPr;
+    n.tblGrid = o.tblGrid;
+    n.props.clear();
+    // which old row each row comes from: the same rows at the start and the end, the rest in order
+    int nn = (int)n.rows.size(), on = (int)o.rows.size(), pre = 0, suf = 0;
+    while (pre < nn && pre < on && RowText(n.rows[pre]) == RowText(o.rows[pre])) ++pre;
+    while (suf < nn - pre && suf < on - pre && RowText(n.rows[nn - 1 - suf]) == RowText(o.rows[on - 1 - suf])) ++suf;
+    bool props = o.props.size() == o.rows.size();
+    if (props) n.props.resize(nn);
+    for (int i = 0; i < nn; ++i) {
+        int q = i < pre ? i : i >= nn - suf ? i - nn + on : i < on - suf ? i : -1;
+        if (q < 0) continue;  // a new row
+        auto& row = n.rows[i];
+        const auto& was = o.rows[q];
+        for (size_t c = 0; c < row.size() && c < was.size(); ++c)
+            for (size_t k = 0; k < row[c].size() && k < was[c].size(); ++k) KeepParaDetails(d, row[c][k], was[c][k]);
+        if (!props || o.props[q].tc.size() != was.size() || row.size() < was.size()) continue;
+        // the cells the editor added to fill the row go away again, unless something was typed there
+        bool fill = true;
+        for (size_t c = was.size(); c < row.size(); ++c) fill = fill && CellEmpty(row[c]);
+        if (!fill) continue;  // then the merged cells of this row are divided, and nothing is lost
+        row.resize(was.size());
+        n.props[i] = o.props[q];
+        for (size_t c = 0; c < row.size(); ++c) {
+            // Word does not show the text of a cell that is merged with the one above it
+            std::string& tc = n.props[i].tc[c];
+            size_t a = tc.find("<w:vMerge");
+            if (a == std::string::npos || CellEmpty(row[c]) || !CellEmpty(was[c])) continue;
+            size_t e = tc.find('>', a);
+            if (e != std::string::npos && tc.substr(a, e - a).find("restart") == std::string::npos) tc.erase(a, e + 1 - a);
+        }
+    }
 }
 
 // ---------------------------------------------------------------- numbering

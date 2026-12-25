@@ -103,6 +103,10 @@ struct Writer {
     void Runs(const Para& p) {
         for (const Run& r : p.runs) {
             if (r.kind == RK_NOTE) {
+                if (o.exportMode && o.noteMarks) {
+                    out += "{\\super " + RtfText(MarkerText(d, r, nums)) + "}";
+                    continue;
+                }
                 if (o.exportMode) {
                     bool en = r.ref >= 0 && r.ref < (int)d.notes.size() && d.notes[r.ref].endnote;
                     out += "{\\super\\chftn}{\\footnote" + std::string(en ? "\\ftnalt" : "") +
@@ -169,7 +173,10 @@ std::string RenderRtf(const Document& d, int b0, int b1, const Numbers& nums, co
     int page = d.PageCount() ? d.PageOfBlock(b0) : 0;
     for (int i = b0; i < b1; ++i) {
         if (o.exportMode && i > b0 && page + 1 < d.PageCount() && d.pageStart[page + 1] == i) {
-            w.out += "\\page\r\n";
+            const Block& prev = d.blocks[i - 1];
+            bool hard = d.blocks[i].First().brBefore ||
+                        (!prev.isTable && (prev.p.brAfter || (!prev.p.sectPr.empty() && prev.p.sectNewPage)));
+            if (hard || !o.onlyHardBreaks) w.out += "\\page\r\n";
             ++page;
         }
         const Block& b = d.blocks[i];

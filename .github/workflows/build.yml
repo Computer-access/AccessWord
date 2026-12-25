@@ -48,6 +48,21 @@ jobs:
           set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
           call build.cmd
 
+      - name: Self-test
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $dir = "$PWD\build\test"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          python tests\make_word_like.py $dir
+          $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--selftest', "$dir\selftest.txt", $dir -PassThru
+          $null = $p.Handle
+          $done = $p.WaitForExit(600000)
+          if (-not $done) { $p.Kill() }
+          Get-Content "$dir\selftest.txt" -Encoding utf8
+          if (-not $done) { throw 'The self-test did not finish in 10 minutes.' }
+          if ($p.ExitCode -ne 0) { throw 'Some self-tests failed, see FAIL above.' }
+
       - name: Upload unsigned program
         id: binaries
         uses: actions/upload-artifact@v4
