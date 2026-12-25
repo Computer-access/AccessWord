@@ -1,0 +1,261 @@
+// An Excel workbook (.xlsx, .xlsm). Everything AccessWord does not know stays in the file byte
+// for byte: other parts are copied, and in a changed sheet only the changed cells are written again.
+#pragma once
+#include <deque>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "formula.h"
+#include "zip.h"
+
+namespace xl {
+
+struct Area {
+    int r1 = 0, c1 = 0, r2 = 0, c2 = 0;
+    bool Has(int r, int c) const { return r >= r1 && r <= r2 && c >= c1 && c <= c2; }
+    bool Meets(const Area& o) const { return r1 <= o.r2 && o.r1 <= r2 && c1 <= o.c2 && o.c1 <= c2; }
+    bool Inside(const Area& o) const { return r1 >= o.r1 && r2 <= o.r2 && c1 >= o.c1 && c2 <= o.c2; }
+    bool One() const { return r1 == r2 && c1 == c2; }
+};
+
+enum FKind : uint8_t { F_NORMAL = 0, F_SHARED, F_ARRAY, F_TABLE };
+struct CellFormula {           // never changed after it is made, so undo can keep it
+    std::wstring text;         // as in the file, without "="
+    FKind kind = F_NORMAL;
+    int si = -1;               // shared formula number
+    Area area;                 // of an array formula
+    std::string raw;           // the <f> element for the file, "" for a new formula
+    std::string attrs;         // cm="1" and the like
+};
+
+struct Cell {
+    VType t = V_EMPTY;
+    bool changed = false;      // value or formula is written again
+    bool retag = false;        // only its place or format is written again
+    bool stale = false;        // the formula could not be calculated after a change
+    bool rich = false;         // several formats inside the text
+    int style = 0;
+    int str = -1;              // text in the workbook's pool
+    int sst = -1;              // its number in the file's shared strings
+    double n = 0;
+    size_t rawB = 0, rawE = 0; // in the sheet's XML
+    std::shared_ptr<const CellFormula> f;
+};
+
+struct Row {
+    std::string tag;           // start tag of the file without r and spans, "" for a new row
+    std::string extra;         // anything after the cells
+    int style = -1;            // row format, -1 none
+    bool hidden = false;
+    std::vector<std::pair<int, Cell>> cells;  // by column
+};
+
+struct ColInfo { int min, max; double width; int style; bool hidden, custom; std::string rest; };
+struct Link { Area a; std::wstring target; };
+struct Validation { std::vector<Area> on; std::wstring type, op, f1, f2, prompt, error; bool list = false, stop = true, shown = true, blank = false; };
+struct TableInfo { std::string part; std::wstring name; Area a; bool totals = false, header = true; };
+
+struct Sheet {
+    std::wstring name;
+    std::string part, id, rid;     // xl/worksheets/sheet1.xml, sheetId, r:id
+    bool grid = true;              // false: a chart sheet, kept but not shown
+    int hidden = 0;                // 1 hidden, 2 very hidden
+    std::shared_ptr<const std::string> xml;
+    std::string pre;               // namespace prefix with ":"
+    std::string head, tail;        // XML before <sheetData> and after </sheetData>
+    std::map<int, Row> rows;
+    std::vector<ColInfo> cols;
+    std::vector<Area> merges, arrays, pivotAreas;
+    std::vector<Link> links;
+    std::vector<Validation> checks;
+    std::vector<TableInfo> tables;
+    std::map<std::pair<int, int>, std::wstring> comments;
+    std::vector<std::string> rels; // parts this sheet uses
+    bool isProtected = false, filtered = false;
+    bool dirty = false, colsChanged = false;
+    int usedR = 0, usedC = 0;      // never too small
+    int charts = 0, pictures = 0, pivots = 0;
+    double defWidth = 8.43;
+};
+
+struct XfInfo { int numFmt = 0, font = 0; int align = 0; bool wrap = false, locked = true, quote = false; std::string raw; };
+struct FontInfo { bool b = false, i = false, u = false; double size = 11; std::string raw; };
+struct NameInfo { std::wstring name, text; int sheet = -1; std::string tag; bool hidden = false; };
+
+enum StyleWhat { ST_BOLD, ST_ITALIC, ST_UNDERLINE, ST_ALIGN, ST_FORMAT, ST_WRAP };
+
+class Workbook : public CellSource {
+public:
+    std::vector<Sheet> sheets;
+    std::wstring path;
+    bool modified = false;
+    bool macros = false, structureLocked = false, isSigned = false;
+    int firstSheet = 0;
+
+    void New();
+    bool Load(const std::wstring& path, std::wstring& err);
+    bool Save(const std::wstring& path, std::wstring& err);
+
+    // reading
+    const Cell* At(int s, int r, int c) const;
+    Value ValueOf(int s, int r, int c) const;
+    std::wstring Shown(int s, int r, int c) const;      // as Excel shows it
+    std::wstring EditText(int s, int r, int c) const;   // as Excel's formula bar has it
+    int StyleAt(int s, int r, int c) const;             // also of an empty cell
+    std::wstring FormatCode(int style) const;
+    const XfInfo& Xf(int style) const;
+    const FontInfo& Font(int style) const;
+    const Area* MergeAt(int s, int r, int c) const;
+    const Area* ArrayAt(int s, int r, int c) const;
+    const Validation* CheckAt(int s, int r, int c) const;
+    std::wstring RuleText(int s, int r, int c) const;              // what may be typed: "a whole number from 1 to 10"
+    std::wstring RuleBroken(int s, int r, int c, bool& stop) const;  // "" when the cell keeps its rule. stop: Excel does not take the value
+    std::vector<std::wstring> Choices(int s, int r, int c) const;  // of a list validation
+    std::wstring LinkAt(int s, int r, int c) const;
+    std::wstring CommentAt(int s, int r, int c) const;
+    bool RowHidden(int s, int r) const;
+    bool ColHidden(int s, int c) const;
+    double ColWidth(int s, int c) const;
+    void Extent(int s, int& rows, int& cols) const;     // exactly, up to the last filled cell
+    int StaleCount() const;
+    std::wstring CannotAt(int s, int r, int c) const;   // why its formula is not calculated
+    std::wstring NotShown() const;                      // "2 charts and 1 picture", "" when there is nothing
+
+    // changing. Each gives "" or the reason why it was not done.
+    std::wstring MayChange(int s, const Area& a) const;
+    std::wstring Enter(int s, int r, int c, const std::wstring& typed, std::wstring& note);
+    std::wstring Clear(int s, const Area& a);
+    std::wstring SetStyle(int s, const Area& a, StyleWhat what, int value, const std::wstring& code = L"");
+    std::wstring Put(int s, int r, int c, const Cell& from, int fromR, int fromC, bool moveRefs);  // a copied cell
+    std::wstring MoveCells(int s, const Area& a, int r, int c);      // cut and paste: references follow
+    std::wstring InsertDelete(int s, bool rows, int at, int count);  // count < 0 deletes
+    std::wstring Merge(int s, const Area& a);
+    std::wstring Unmerge(int s, const Area& a);
+    std::wstring SetColWidth(int s, int c1, int c2, double width);   // 0: fit the text
+    std::wstring AddSheet(const std::wstring& name);
+    std::wstring RenameSheet(int s, const std::wstring& name);
+    std::wstring DeleteSheet(int s);
+    std::wstring NewSheetName() const;
+    void MarkChanged(int s, int r, int c);              // a cell of a copy range was set
+    void Recalculate(bool all = false);                 // after the changes of a step
+    int Text(const std::wstring& t);                    // number in the pool
+    const std::wstring& Text(int i) const { return pool_[i]; }
+
+    // undo: Begin, the changes, End
+    void Begin(const std::wstring& what, bool everything = false);
+    void End();
+    void Cancel();                                      // puts back what was changed since Begin
+    bool Undo(std::wstring& what, int& s, Area& where);
+    bool Redo(std::wstring& what, int& s, Area& where);
+    void TakeBack() { std::wstring w; int s; Area a; if (Undo(w, s, a)) redo_.pop_back(); }  // the last step was not wanted
+    void NoteWhere(int s, const Area& a) { stepSheet_ = s; stepArea_ = a; }
+
+    // CellSource
+    CV Get(int sheet, int r, int c) const override;
+    void Each(const Ref& a, const std::function<void(int, int, const CV&)>& f) const override;
+    void Used(int sheet, int& rows, int& cols) const override;
+    int SheetIndex(const std::wstring& name) const override;
+    bool NameText(const std::wstring& name, int sheet, std::wstring& refersTo) const override;
+    bool SkipInSubtotal(int sheet, int r, int c, bool skipHidden) const override;
+    std::shared_ptr<Compiled> CompiledAt(int s, int r, int c) const;
+
+    double fixedNow = 0;  // self-test
+
+private:
+    struct Change { int s, r, c; bool had; Cell cell; };
+    struct State {
+        std::vector<Sheet> sheets;
+        std::vector<NameInfo> names;
+        std::map<std::string, std::string> parts;
+        std::set<std::string> removed;
+        bool wbChanged = false, sheetsChanged = false;
+    };
+    struct Step {
+        std::wstring what;
+        std::vector<Change> cells;
+        std::map<std::string, std::pair<bool, std::string>> parts;  // a table's part before its heading changed
+        std::shared_ptr<State> all;
+        int sheet = 0;
+        Area area;
+        bool modified = false;
+    };
+    struct FNode { int s, r, c; std::shared_ptr<const CellFormula> f; std::shared_ptr<Compiled> code; int in = 0; bool mark = false, stale = false, cellStale = false; };
+
+    Cell* Find(int s, int r, int c);
+    Row& MakeRow(int s, int r);
+    void SetCell(int s, int r, int c, Cell cell);       // keeps the old one for undo
+    void Remember(int s, int r, int c);
+    void Swap(Step& st);
+    bool ReadPart(const std::string& name, std::string& out) const;
+    void SetPart(const std::string& name, std::string data);
+    std::map<std::string, std::pair<std::string, std::string>> Rels(const std::string& part) const;  // id -> type, target
+    bool LoadSheet(Sheet& s, std::wstring& err);
+    void LoadTail(Sheet& s);
+    void LoadStyles();
+    void LoadStrings();
+    void BreakShared(int s, int si);
+    void BreakAllShared(int s);
+    std::string CellXml(const Sheet& s, int r, int c, const Cell& x, std::map<int, int>& newSst, std::vector<int>& added) const;
+    std::string SheetXml(const Sheet& s, std::map<int, int>& newSst, std::vector<int>& added) const;
+    int AddXf(XfInfo x);
+    int StyleWith(int style, StyleWhat what, int value, const std::wstring& code);
+    void RewriteFormulas(const std::function<std::wstring(const std::wstring&, int sheet)>& change);
+    void BuildGraph();
+    Value RuleValue(const Validation& v, const std::wstring& f, int s, int r, int c) const;
+    std::shared_ptr<Compiled> CodeOf(const std::shared_ptr<const CellFormula>& f, int s) const;
+    std::wstring TableHeading(int s, int r, int c, const std::wstring* text);
+    void DropUnreachable(const std::set<std::string>& before);
+    void RefreshArrays(int s);
+    bool LoadAll(std::wstring& err);
+    void EditCols(int s, int c1, int c2, const std::function<void(ColInfo&)>& f);
+    std::vector<std::string> PartNames() const;
+    void AddContentType(const std::string& part, const std::string& type);
+    std::wstring ShiftParts(int s, bool rows, int at, int count);
+    void RebaseRules(int s, bool rows, int at, int n);
+    void WriteMerges(int s);
+    int XfWithFormat(int style, const std::wstring& code) { return StyleWith(style, ST_FORMAT, 0, code); }
+    std::set<std::string> Reachable() const;
+
+    zipx::Reader zip_;
+    bool haveZip_ = false;
+    std::map<std::string, std::string> parts_;          // changed and new parts
+    std::set<std::string> removed_;
+    std::string wbPart_ = "xl/workbook.xml", wbXml_, stylesPart_, sstPart_;
+    bool wbChanged_ = false, sheetsChanged_ = false, stylesChanged_ = false;
+    bool fullCalc_ = false;
+    std::vector<NameInfo> names_;
+    std::deque<std::wstring> pool_;
+    std::unordered_map<std::wstring, int> poolIndex_;
+    int sstCount_ = 0;                                  // strings of the file
+    std::vector<int> sstText_;                          // file string -> pool
+    std::vector<char> sstRich_;
+    std::vector<XfInfo> xfs_;
+    std::vector<FontInfo> fonts_;
+    std::map<int, std::wstring> numFmts_;
+    size_t oldXfs_ = 0, oldFonts_ = 0;
+    std::set<int> newFmts_;
+    std::string stylesXml_;
+
+    std::vector<Step> undo_, redo_;
+    bool open_ = false;
+    Step step_;
+    std::set<long long> seen_;
+    int stepSheet_ = 0;
+    Area stepArea_;
+
+    std::vector<FNode> nodes_;
+    std::unordered_map<long long, int> nodeAt_;
+    struct Watch { Ref a; std::vector<int> who; };
+    std::vector<Watch> watch_;
+    std::unordered_map<long long, std::vector<int>> tiles_;
+    std::vector<int> big_;                              // watches too large for tiles
+    bool graphOld_ = true;
+    std::set<long long> touched_;
+    mutable std::unordered_map<const CellFormula*, std::pair<std::shared_ptr<const CellFormula>, std::shared_ptr<Compiled>>> code_;
+};
+
+}  // namespace xl

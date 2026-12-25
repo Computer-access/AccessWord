@@ -25,6 +25,8 @@
 #include "docx.h"
 #include "render.h"
 #include "resource.h"
+#include "sheetres.h"
+#include "sheetui.h"
 #include "sort.h"
 #include "xml.h"
 
@@ -38,7 +40,7 @@ Numbers g_nums;
 RenderOptions g_opt;
 bool g_autoTest = false;
 std::vector<std::wstring> g_testInputs;
-static bool TestInput(std::wstring& v) {
+bool TestInput(std::wstring& v) {
     if (!g_autoTest || g_testInputs.empty()) return false;
     v = g_testInputs.front();
     g_testInputs.erase(g_testInputs.begin());
@@ -205,15 +207,19 @@ static void StartSpeechThread() {
 static const UINT_PTR kSayTimer = 0xB6;
 static std::wstring g_sayLater;
 
-static void Speak(const std::wstring& s, bool interrupt = true) {
+void SendSpeech(const std::wstring& s, bool interrupt) {
     g_lastSpoken = s;
-    if (!g_sayLater.empty()) { g_sayLater.clear(); KillTimer(g_edit, kSayTimer); }
-    if (g_status) SendMessageW(g_status, SB_SETTEXTW, 1, (LPARAM)s.c_str());
     if (g_autoTest || !g_speechEvent) return;
     EnterCriticalSection(&g_speechLock);
     g_speechQueue.push_back({interrupt, s});
     LeaveCriticalSection(&g_speechLock);
     SetEvent(g_speechEvent);
+}
+
+static void Speak(const std::wstring& s, bool interrupt = true) {
+    if (!g_sayLater.empty()) { g_sayLater.clear(); KillTimer(g_edit, kSayTimer); }
+    if (g_status) SendMessageW(g_status, SB_SETTEXTW, 1, (LPARAM)s.c_str());
+    SendSpeech(s, interrupt);
 }
 
 static void SpeakAfterDialog(const std::wstring& s) {
@@ -222,13 +228,13 @@ static void SpeakAfterDialog(const std::wstring& s) {
     SetTimer(g_edit, kSayTimer, 350, nullptr);
 }
 
-static int Msg(const std::wstring& text, UINT flags) {
+int Msg(const std::wstring& text, UINT flags, HWND owner) {
     if (g_autoTest) {
         g_lastSpoken = text;
         if ((flags & 0xF) == MB_YESNOCANCEL || (flags & 0xF) == MB_YESNO) return IDNO;
         return IDOK;
     }
-    return MessageBoxW(g_main, text.c_str(), L"AccessWord", flags);
+    return MessageBoxW(owner ? owner : g_main, text.c_str(), L"AccessWord", flags);
 }
 
 // ---------------------------------------------------------------- editor helpers
@@ -653,7 +659,7 @@ static std::vector<Para> ParasFromText(const std::wstring& text) {
     return out;
 }
 
-static void AddRecent(const std::wstring& path) {
+void AddRecent(const std::wstring& path) {
     auto& r = g_set.recent;
     r.erase(std::remove_if(r.begin(), r.end(), [&](const std::wstring& x) { return _wcsicmp(x.c_str(), path.c_str()) == 0; }), r.end());
     r.insert(r.begin(), path);
@@ -661,7 +667,7 @@ static void AddRecent(const std::wstring& path) {
     SaveSettings();
 }
 
-static void RefreshRecentMenu() {
+void RefreshRecentMenu() {
     HMENU file = GetSubMenu(GetMenu(g_main), 0);
     HMENU rec = nullptr;
     for (int i = 0; i < GetMenuItemCount(file); ++i) {
@@ -678,6 +684,7 @@ static void RefreshRecentMenu() {
 }
 
 bool OpenPath(const std::wstring& path, bool quiet) {
+    if (IsWorkbookPath(path)) return OpenWorkbook(path, quiet);
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     Speak(L"Opening...");
     std::wstring ext = Ext(path), err;
@@ -817,7 +824,7 @@ static bool AskPath(std::wstring& out, bool save) {
         ofn.lpstrDefExt = L"docx";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     } else {
-        ofn.lpstrFilter = L"Documents (*.docx;*.rtf;*.txt)\0*.docx;*.rtf;*.txt;*.md\0Word Document (*.docx)\0*.docx\0"
+        ofn.lpstrFilter = L"Documents (*.docx;*.rtf;*.txt;*.xlsx)\0*.docx;*.rtf;*.txt;*.md;*.xlsx;*.xlsm\0Word Document (*.docx)\0*.docx\0"
                           L"Rich Text (*.rtf)\0*.rtf\0Plain Text (*.txt)\0*.txt\0All Files (*.*)\0*.*\0";
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
@@ -888,10 +895,10 @@ static INT_PTR CALLBACK PromptProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return FALSE;
 }
 
-static bool Prompt(const std::wstring& title, const std::wstring& label, std::wstring& value) {
+bool Prompt(const std::wstring& title, const std::wstring& label, std::wstring& value, HWND owner) {
     if (TestInput(value)) return true;
     PromptData d{title, label, value};
-    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PROMPT), g_main, PromptProc, (LPARAM)&d) != IDOK) return false;
+    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PROMPT), owner ? owner : g_main, PromptProc, (LPARAM)&d) != IDOK) return false;
     value = d.value;
     return true;
 }
@@ -943,9 +950,9 @@ static INT_PTR CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return FALSE;
 }
 
-static void ShowText(const std::wstring& title, const std::wstring& body) {
+void ShowText(const std::wstring& title, const std::wstring& body, HWND owner) {
     std::pair<std::wstring, std::wstring> p{title, body};
-    DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_TEXT), g_main, TextProc, (LPARAM)&p);
+    DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_TEXT), owner ? owner : g_main, TextProc, (LPARAM)&p);
 }
 
 // chart dialog
@@ -3225,11 +3232,32 @@ static bool KeepsAllPages(int id) {
            id == IDM_TOOLS_SORT || id == IDM_TOOLS_WORDCOUNT || id == IDM_HELP_KEYS || id == IDM_HELP_ABOUT;
 }
 
+void ShowAbout(HWND owner) {
+    Msg(L"AccessWord " APP_VERSION_W L"\nA document editor for screen reader users.\n"
+        L"Opens large Word documents page by page, with footnotes, endnotes and charts you can read and edit. "
+        L"Excel workbooks open in a window of their own.",
+        MB_ICONINFORMATION, owner);
+}
+
+void ShowWordWindow() {
+    ShowWindow(g_main, IsIconic(g_main) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(g_main);
+    SetFocus(g_edit);
+}
+
+// The program ends with its last window.
+void WorkbookClosed() {
+    if (g_autoTest) return;
+    if (IsWindowVisible(g_main)) ShowWordWindow();
+    else { SaveSettings(); DestroyWindow(g_main); }
+}
+
 void HandleCommand(int id) {
     if (g_all.on && !KeepsAllPages(id)) EndAllPages(true);
     if (id >= IDM_FILE_RECENT && id < IDM_FILE_RECENT + 9) {
         size_t i = id - IDM_FILE_RECENT;
-        if (i < g_set.recent.size() && ConfirmDiscard()) {
+        if (i < g_set.recent.size() && IsWorkbookPath(g_set.recent[i])) OpenWorkbook(std::wstring(g_set.recent[i]), false);
+        else if (i < g_set.recent.size() && ConfirmDiscard()) {
             RememberPosition();
             OpenPath(g_set.recent[i], false);
         }
@@ -3256,6 +3284,9 @@ void HandleCommand(int id) {
             Speak(L"Page setup changed. " + std::to_wstring(g_doc.PageCount()) + L" pages.");
         }
         break;
+    case IDM_BOOK_NEW: NewWorkbook(); return;
+    case IDM_BOOK_OPEN: AskWorkbook(); return;
+    case IDM_BOOK_SWITCH: if (WorkbookOpen()) ShowWorkbook(); else Speak(L"No Excel workbook is open. Ctrl+Shift+O opens one."); return;
     case IDM_FILE_EXIT: PostMessageW(g_main, WM_CLOSE, 0, 0); break;
 
     case IDM_EDIT_UNDO:
@@ -3457,11 +3488,7 @@ void HandleCommand(int id) {
         }
         break;
     case IDM_HELP_KEYS: ShowText(L"Keyboard Shortcuts", kKeys); break;
-    case IDM_HELP_ABOUT:
-        Msg(L"AccessWord " APP_VERSION_W L"\nA document editor for screen reader users.\n"
-            L"Opens large Word documents page by page, with footnotes, endnotes and charts you can read and edit.",
-            MB_ICONINFORMATION);
-        break;
+    case IDM_HELP_ABOUT: ShowAbout(g_main); break;
     }
     UpdateStatus();
     UpdateTitle();
@@ -3783,7 +3810,7 @@ static const COLORREF kDesk = RGB(234, 238, 245), kSheetEdge = RGB(208, 215, 226
 static HBRUSH g_deskBrush;
 static RECT g_sheet;  // the editor's place in the client area, when the sheet look is on
 
-static bool HighContrast() {
+bool IsHighContrast() {
     HIGHCONTRASTW hc{sizeof(hc)};
     return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
 }
@@ -3802,7 +3829,7 @@ static void ApplyTitleBarColour() {
     SetAttr set = (SetAttr)(void*)GetProcAddress(dwm, "DwmSetWindowAttribute");
     if (set) {
         const DWORD kCaption = 35, kBorder = 34, kCorner = 33;  // DWMWA_CAPTION_COLOR, _BORDER_COLOR, _WINDOW_CORNER_PREFERENCE
-        COLORREF caption = HighContrast() ? 0xFFFFFFFF : kDesk, border = HighContrast() ? 0xFFFFFFFF : kSheetEdge;  // DWMWA_COLOR_DEFAULT
+        COLORREF caption = IsHighContrast() ? 0xFFFFFFFF : kDesk, border = IsHighContrast() ? 0xFFFFFFFF : kSheetEdge;  // DWMWA_COLOR_DEFAULT
         DWORD round = 2;  // DWMWCP_ROUND
         set(g_main, kCaption, &caption, sizeof(caption));
         set(g_main, kBorder, &border, sizeof(border));
@@ -3826,7 +3853,7 @@ static void LayoutWindow() {
     }
     int h = std::max(0, (int)rc.bottom - sh);
     RECT ed{0, 0, rc.right, h};
-    bool sheet = !HighContrast() && rc.right > Scaled(360);
+    bool sheet = !IsHighContrast() && rc.right > Scaled(360);
     if (sheet) {
         int gap = rc.right > Scaled(700) ? Scaled(28) : Scaled(10);
         int w = std::min<int>(rc.right - 2 * gap, Scaled(860));
@@ -3970,6 +3997,12 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (ConfirmDiscard()) {
             RememberPosition();
             SaveSettings();
+            if (WorkbookOpen()) {  // the workbook stays open
+                ResetDocument();
+                ShowWindow(hwnd, SW_HIDE);
+                ShowWorkbook();
+                return 0;
+            }
             DestroyWindow(hwnd);
         }
         return 0;
@@ -4018,14 +4051,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         OleUninitialize();
         return rc;
     }
-    ShowWindow(hwnd, show == SW_HIDE ? SW_SHOWNORMAL : show);
-    UpdateWindow(hwnd);
-    if (!openFile.empty()) OpenPath(openFile, false);
+    if (openFile.empty() || !IsWorkbookPath(openFile) || !OpenWorkbook(openFile, false)) {
+        ShowWindow(hwnd, show == SW_HIDE ? SW_SHOWNORMAL : show);
+        UpdateWindow(hwnd);
+        if (!openFile.empty() && !IsWorkbookPath(openFile)) OpenPath(openFile, false);
+    }
     HACCEL accel = LoadAcceleratorsW(inst, MAKEINTRESOURCEW(IDR_ACCEL));
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
         if (BackspaceWaiting() && (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)) FlushBackspace();
-        if (!TranslateAcceleratorW(hwnd, accel, &msg)) {
+        bool book = WorkbookOpen() && (msg.hwnd == g_book || IsChild(g_book, msg.hwnd));
+        if (book ? !SheetKeys(&msg) : !TranslateAcceleratorW(hwnd, accel, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

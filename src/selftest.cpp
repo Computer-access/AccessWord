@@ -14,6 +14,7 @@
 #include "docx.h"
 #include "render.h"
 #include "resource.h"
+#include "sheetui.h"
 #include "xml.h"
 #include "zip.h"
 
@@ -1376,6 +1377,7 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestSelectAll(workDir);
     TestTableEdit(workDir);
     TestCommands(workDir);
+    TestWorkbooks(workDir, Check);
     Log(L"== Done in " + std::to_wstring(Now() - t0) + L" ms: " + std::to_wstring(g_pass) + L" passed, " +
         std::to_wstring(g_fail) + L" failed");
     fclose(g_log);

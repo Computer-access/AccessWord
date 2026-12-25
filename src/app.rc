@@ -1,5 +1,6 @@
 #include <windows.h>
 #include "resource.h"
+#include "sheet.rc"
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
 IDI_APP ICON "app.ico"
@@ -36,6 +37,10 @@ BEGIN
         MENUITEM "&Open...\tCtrl+O",             IDM_FILE_OPEN
         MENUITEM "&Save\tCtrl+S",                IDM_FILE_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",    IDM_FILE_SAVEAS
+        MENUITEM SEPARATOR
+        MENUITEM "New &Excel Workbook",          IDM_BOOK_NEW
+        MENUITEM "Open Exce&l Workbook...\tCtrl+Shift+O", IDM_BOOK_OPEN
+        MENUITEM "Go to the &Workbook Window\tCtrl+F6", IDM_BOOK_SWITCH
         MENUITEM SEPARATOR
         MENUITEM "Page Set&up...",               IDM_FILE_PAGESETUP
         MENUITEM SEPARATOR
@@ -187,6 +192,8 @@ IDR_ACCEL ACCELERATORS
 BEGIN
     "N",        IDM_FILE_NEW,        VIRTKEY, CONTROL
     "O",        IDM_FILE_OPEN,       VIRTKEY, CONTROL
+    "O",        IDM_BOOK_OPEN,       VIRTKEY, CONTROL, SHIFT
+    VK_F6,      IDM_BOOK_SWITCH,     VIRTKEY, CONTROL
     "S",        IDM_FILE_SAVE,       VIRTKEY, CONTROL
     "S",        IDM_FILE_SAVEAS,     VIRTKEY, CONTROL, SHIFT
     "Z",        IDM_EDIT_UNDO,       VIRTKEY, CONTROL

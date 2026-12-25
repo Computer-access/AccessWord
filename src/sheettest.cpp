@@ -1,0 +1,340 @@
+// Self-test of Excel workbooks: opens the sample, works in the real window, saves and opens again.
+
+#include "sheetui.h"
+
+#include <cmath>
+
+#include "app.h"
+#include "sheetres.h"
+#include "xml.h"
+#include "zip.h"
+
+using namespace xl;
+
+static void (*Check)(bool, const std::wstring&);
+
+static void Is(const std::wstring& got, const std::wstring& want, const std::wstring& what) {
+    Check(got == want, what + (got == want ? L": " + got : L": expected \"" + want + L"\", got \"" + got + L"\""));
+}
+static void Keys(bool ctrl, bool shift) {
+    BYTE k[256] = {};
+    if (ctrl) k[VK_CONTROL] = 0x80;
+    if (shift) k[VK_SHIFT] = 0x80;
+    SetKeyboardState(k);
+}
+static void Key(int vk, bool ctrl = false, bool shift = false) {
+    Keys(ctrl, shift);
+    SendMessageW(SheetEditing() ? SheetEditBox() : g_grid, WM_KEYDOWN, vk, 0);
+    Keys(false, false);
+}
+static void Type(const std::wstring& s) {
+    for (wchar_t c : s) SendMessageW(SheetEditing() ? SheetEditBox() : g_grid, WM_CHAR, c, 0);
+}
+static void Go(const std::wstring& cell) {
+    g_testInputs = {cell};
+    SheetCommand(IDX_GOTO);
+}
+static void Put(const std::wstring& cell, const std::wstring& text) {
+    Go(cell);
+    Type(text);
+    Key(VK_RETURN);
+}
+static std::wstring At(int s, const wchar_t* cell) {
+    int r = 0, c = 0;
+    ParseAddr(cell, r, c);
+    return g_wb.Shown(s, r, c);
+}
+static std::wstring Heard(int id) { SheetCommand(id); return g_lastSpoken; }
+
+static void TestFormulas() {
+    static const struct { const wchar_t *f, *want; } t[] = {
+        {L"=2+3*4^2", L"50"}, {L"=-2^2", L"4"}, {L"=10%*50", L"5"}, {L"=\"a\"&1+1", L"a2"}, {L"=0.1+0.2", L"0.3"},
+        {L"=SUM(A1:A5)", L"15"}, {L"=AVERAGE(A1:A5)", L"3"}, {L"=COUNTIF(A1:A5,\">2\")", L"3"}, {L"=SUMIFS(A1:A5,B1:B5,\"x\")", L"9"},
+        {L"=VLOOKUP(4,A1:B5,2,FALSE)", L"y"}, {L"=INDEX(B1:B5,MATCH(3,A1:A5,0))", L"x"}, {L"=IF(A1>0,\"yes\",\"no\")", L"yes"},
+        {L"=IFERROR(1/0,\"none\")", L"none"}, {L"=1/0", L"#DIV/0!"}, {L"=ROUND(2.345,2)", L"2.35"}, {L"=PROPER(\"RAMA krishna\")", L"Rama Krishna"},
+        {L"=TEXT(1234567.891,\"#,##0.00\")", L"1,234,567.89"}, {L"=ROUND(PMT(0.01,12,-1000),2)", L"88.85"}, {L"=LEN(\"ಕನ್ನಡ\")", L"5"}, {L"=DAY(DATE(2026,2,31))", L"3"}};
+    g_wb.New();
+    std::wstring note;
+    for (int i = 0; i < 5; ++i) {
+        g_wb.Begin(L"");
+        g_wb.Enter(0, i, 0, std::to_wstring(i + 1), note);
+        g_wb.Enter(0, i, 1, i % 2 ? L"y" : L"x", note);
+        g_wb.End();
+    }
+    for (auto& x : t) {
+        g_wb.Begin(L"");
+        std::wstring no = g_wb.Enter(0, 0, 4, x.f, note);
+        g_wb.End();
+        Is(no.empty() ? g_wb.Shown(0, 0, 4) : no, x.want, x.f);
+    }
+    // a formula is counted again when a cell it uses changes, also through other formulas
+    g_wb.Begin(L"");
+    g_wb.Enter(0, 0, 4, L"=A1*2", note);
+    g_wb.Enter(0, 0, 5, L"=E1+1", note);
+    g_wb.Enter(0, 0, 0, L"10", note);
+    g_wb.End();
+    Is(g_wb.Shown(0, 0, 5), L"21", L"a change goes through two formulas");
+}
+
+static void TestTyping() {
+    static const struct { const wchar_t *typed, *shows, *code; } t[] = {
+        {L"12.5", L"12.5", L"General"}, {L"12,34,567", L"1,234,567", L"#,##0"}, {L"15%", L"15%", L"0%"}, {L"25-12-2026", L"25-12-2026", nullptr},
+        {L"00123", L"00123", nullptr}, {L"'00123", L"00123", nullptr}, {L"ಶೃಂಗೇರಿ", L"ಶೃಂಗೇರಿ", L"General"}, {L"true", L"TRUE", L"General"}, {L"1:30 PM", L"1:30 PM", nullptr}};
+    g_wb.New();
+    for (auto& x : t) {
+        std::wstring note;
+        g_wb.Begin(L"");
+        g_wb.SetStyle(0, {0, 0, 0, 0}, ST_FORMAT, 0, L"General");
+        std::wstring no = g_wb.Enter(0, 0, 0, x.typed, note);
+        g_wb.End();
+        Is(no.empty() ? g_wb.Shown(0, 0, 0) : no, x.shows, std::wstring(L"typing ") + x.typed);
+        if (x.code) Is(g_wb.FormatCode(g_wb.StyleAt(0, 0, 0)), x.code, std::wstring(L"  its format"));
+    }
+}
+
+static void TestKeys() {
+    HACCEL a = LoadAcceleratorsW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDR_SHEETACCEL));
+    ACCEL k[200];
+    int n = CopyAcceleratorTableW(a, k, 200);
+    Check(n > 40, L"the workbook window has its shortcuts");
+    bool clash = false, twice = false;
+    for (int i = 0; i < n; ++i) {
+        if ((k[i].fVirt & FCONTROL) && (k[i].fVirt & FALT)) clash = true;
+        for (int j = 0; j < i; ++j) if (k[i].key == k[j].key && (k[i].fVirt & 0x1C) == (k[j].fVirt & 0x1C)) twice = true;
+    }
+    Check(!clash, L"no Ctrl+Alt shortcut, NVDA uses those");
+    Check(!twice, L"no workbook shortcut is there twice");
+}
+
+static void TestSample(const std::wstring& dir) {
+    std::wstring in = dir + L"\\excel_sample.xlsx", out = dir + L"\\excel_saved.xlsx";
+    if (GetFileAttributesW(in.c_str()) == INVALID_FILE_ATTRIBUTES) { Check(false, L"excel_sample.xlsx is not in the work folder; run tests/make_excel_like.py"); return; }
+    Check(OpenPath(in, false) && WorkbookOpen(), L"the sample opens in the workbook window");
+    Check(g_lastSpoken.find(L"Accounts, sheet 1 of 2") != std::wstring::npos, L"opening says the sheet: " + g_lastSpoken);
+    Check(g_lastSpoken.find(L"chart") != std::wstring::npos && g_lastSpoken.find(L"stays in the file") != std::wstring::npos, L"opening says that the chart is kept");
+
+    Go(L"D2");
+    Is(g_lastSpoken, L"₹ 625.00  D2, formula", L"a cell reads its value, name and that it is a formula");
+    Key(VK_LEFT);
+    Is(g_lastSpoken, L"₹ 62.50  C2", L"Left arrow");
+    Key(VK_DOWN);
+    Key(VK_DOWN);
+    Is(g_lastSpoken, L"₹ 44.00  C4, has comment", L"a comment is told");
+    Go(L"A8");
+    Is(g_lastSpoken, L"blank  A8", L"an empty cell");
+    Key(VK_LEFT);
+    Is(g_lastSpoken, L"First column", L"the edge of the sheet");
+    Go(L"A7");
+    Is(g_lastSpoken, L"Total  A7, link", L"a link is told");
+    Go(L"B11");
+    Is(g_lastSpoken, L"ಖಾತೆ ಪುಸ್ತಕ  A11 to C11, merged", L"merged cells are one cell");
+    Key(VK_RIGHT);
+    Is(g_lastSpoken, L"blank  D11", L"an arrow leaves merged cells as a whole");
+    Go(L"A1");
+    Key(VK_DOWN, true);
+    Is(g_lastSpoken, L"Total  A7, link", L"Ctrl+Down goes to the last filled cell");
+    Key(VK_END, true);
+    Is(g_lastSpoken, L"blank  F11", L"Ctrl+End");
+    Go(L"B3");
+    std::wstring w = Heard(IDX_WHERE);
+    Check(w.find(L"Column heading: Qty.") != std::wstring::npos && w.find(L"Row heading: ಬೇಳೆ.") != std::wstring::npos, L"where am I tells the headings: " + w);
+    Go(L"B2");
+    for (int i = 0; i < 4; ++i) Key(VK_DOWN, false, true);
+    Is(g_lastSpoken, L"30  B6. B2 to B6 selected", L"selecting with Shift");
+    w = Heard(IDX_WHERE);
+    Check(w.find(L"Sum 51.5, average 10.3, 5 numbers") != std::wstring::npos, L"the sum of the selection: " + w);
+    Go(L"C4");
+    w = Heard(IDX_DETAILS);
+    Check(w.find(L"Comment: Rate: ask the shop") != std::wstring::npos, L"F8 reads the comment");
+    Go(L"GrandTotal");
+    w = Heard(IDX_DETAILS);
+    Check(w.find(L"Formula: =SUM(D2:D6)") != std::wstring::npos && w.find(L"bold") != std::wstring::npos, L"F8 tells the formula and the look; a name leads to its cell");
+
+    // typing
+    Go(L"B2");
+    Type(L"20");
+    Check(SheetEditing(), L"typing opens the edit line");
+    Key(VK_RETURN);
+    Check(!SheetEditing(), L"Enter takes it");
+    Is(g_lastSpoken, L"4  B3", L"Enter goes down and reads the next cell");
+    Is(At(0, L"D2"), L"₹ 1,250.00", L"the formula follows");
+    Is(At(0, L"D9"), L"Rs 3232", L"and the one that uses it");
+    Go(L"B3");
+    SheetCommand(IDX_EDITCELL);
+    Check(SheetEditing(), L"F2 opens the cell");
+    Type(L"9");
+    Key(VK_ESCAPE);
+    Is(g_lastSpoken, L"Cancelled. 4  B3", L"Escape leaves the cell as it was");
+    Key(VK_RIGHT);
+    Type(L"150");
+    Key(VK_TAB);
+    Is(g_lastSpoken, L"₹ 600.00  D3, formula", L"Tab takes it and goes right");
+    SheetCommand(IDX_UNDO);
+    Is(g_lastSpoken, L"Undone: typing in C3. ₹ 140.00  C3", L"undo tells what and where");
+    SheetCommand(IDX_REDO);
+    Is(At(0, L"D3"), L"₹ 600.00", L"redo");
+    SheetCommand(IDX_UNDO);
+    Go(L"F2");
+    Is(g_lastSpoken, L"No  F2, list", L"a list of values is told");
+    g_testInputs = {L"Yes"};
+    SheetCommand(IDX_CHOICES);
+    Is(At(0, L"F2"), L"Yes", L"choosing from the list");
+    Type(L"Maybe");
+    Key(VK_RETURN);
+    Check(SheetEditing() && At(0, L"F2") == L"Yes", L"a value that is not allowed is refused, and what was typed stays: " + g_lastSpoken);
+    Key(VK_ESCAPE);
+    Put(L"H1", L"=SUMM(1,2)");
+    Check(SheetEditing(), L"an unknown function is refused: " + g_lastSpoken);
+    Key(VK_ESCAPE);
+    Put(L"H1", L"=OFFSET(A1,1,0)");
+    if (SheetEditing()) Key(VK_ESCAPE);
+
+    // sum, fill, copy, cut
+    Go(L"B7");
+    SheetCommand(IDX_SUM);
+    Key(VK_RETURN);
+    Is(At(0, L"B7"), L"61.5", L"Alt+= sums the numbers above");
+    Go(L"H2");
+    Type(L"=B2*2");
+    Key(VK_RETURN);
+    Go(L"H2");
+    for (int i = 0; i < 4; ++i) Key(VK_DOWN, false, true);
+    SheetCommand(IDX_FILLDOWN);
+    Is(At(0, L"H6"), L"60", L"fill down moves the references");
+    Go(L"D2");
+    SheetCommand(IDX_COPY);
+    Go(L"I2");
+    SheetCommand(IDX_PASTE);
+    w = g_wb.EditText(0, 1, 8);
+    Is(w, L"=G2*H2", L"a copied formula follows its place");
+    Go(L"D2");
+    SheetCommand(IDX_COPY);
+    Go(L"J2");
+    SheetCommand(IDX_PASTEVALUES);
+    Is(g_wb.EditText(0, 1, 9), L"1250", L"paste only the value");
+    Go(L"A9");
+    SheetCommand(IDX_CUT);
+    Go(L"H9");
+    SheetCommand(IDX_PASTE);
+    Check(At(0, L"H9") == L"Only this is bold" && At(0, L"A9").empty(), L"cut and paste moves a cell");
+    SheetCommand(IDX_UNDO);
+    Check(At(0, L"A9") == L"Only this is bold" && At(0, L"H9").empty(), L"undo moves it back");
+
+    // rows, look, sheets
+    Go(L"A4");
+    SheetCommand(IDX_ROWABOVE);
+    Is(g_lastSpoken, L"1 row inserted. blank  A4", L"a row above");
+    Is(g_wb.EditText(0, 7, 3), L"=SUM(D2:D7)", L"the total takes the new row in");
+    Check(!g_wb.CommentAt(0, 4, 2).empty(), L"the comment moved down with its cell");
+    Go(L"A1");
+    Is(Heard(IDX_BOLD), L"A1 is not bold.", L"Ctrl+B tells the change");
+    Is(Heard(IDX_BOLD), L"A1 is bold.", L"Ctrl+B again");
+    Go(L"B2:C3");
+    g_testInputs = {L"0.00"};
+    SheetCommand(IDX_NUMFMT);
+    Is(At(0, L"B2"), L"20.00", L"number format");
+    Go(L"K1:L1");
+    SheetCommand(IDX_MERGE);
+    Is(g_lastSpoken, L"Merged. blank  K1 to L1, merged", L"merging cells");
+    SheetCommand(IDX_NEXTSHEET);
+    Is(g_lastSpoken, L"ಅಂಕಗಳು, sheet 2 of 2. Name  A1", L"the next sheet");
+    Is(At(1, L"B6"), L"94.33333333", L"a formula that uses another sheet followed");
+    g_testInputs = {L"New one"};
+    SheetCommand(IDX_NEWSHEET);
+    Is(g_lastSpoken, L"Added. New one, sheet 3 of 3. blank  A1", L"a new sheet");
+    Put(L"A1", L"=Accounts!B2+1");
+    Is(At(2, L"A1"), L"21.00", L"a formula on the new sheet");
+    g_testInputs = {L"Bills"};
+    Go(L"Accounts!A1");
+    g_testInputs = {L"Bills"};
+    SheetCommand(IDX_RENAMESHEET);
+    Is(g_wb.EditText(2, 0, 0), L"=Bills!B2+1", L"formulas follow the new name of a sheet");
+    g_testInputs = {L"ಹಾಲು"};
+    SheetCommand(IDX_FIND);
+    Is(g_lastSpoken, L"ಹಾಲು  A7", L"find");
+
+    // saving
+    std::vector<std::wstring> before;
+    for (size_t s = 0; s < g_wb.sheets.size(); ++s) for (auto& r : g_wb.sheets[s].rows) for (auto& c : r.second.cells) before.push_back(Addr(r.first, c.first) + L" " + g_wb.Shown((int)s, r.first, c.first) + L" " + g_wb.EditText((int)s, r.first, c.first));
+    Check(SaveWorkbookTo(out) && !g_wb.modified, L"saving");
+    Check(OpenPath(out, true), L"the saved workbook opens");
+    std::vector<std::wstring> after;
+    for (size_t s = 0; s < g_wb.sheets.size(); ++s) for (auto& r : g_wb.sheets[s].rows) for (auto& c : r.second.cells) after.push_back(Addr(r.first, c.first) + L" " + g_wb.Shown((int)s, r.first, c.first) + L" " + g_wb.EditText((int)s, r.first, c.first));
+    size_t diff = 0;
+    while (diff < before.size() && diff < after.size() && before[diff] == after[diff]) ++diff;
+    Check(before == after, L"every cell is the same after opening again" + (before == after ? L"" : L": " + (diff < before.size() ? before[diff] : L"-") + L" / " + (diff < after.size() ? after[diff] : L"-")));
+    zipx::Reader a, b;
+    std::string x, y;
+    a.Open(in);
+    b.Open(out);
+    for (const char* p : {"xl/drawings/drawing1.xml", "xl/comments1.xml", "xl/tables/table1.xml"}) {
+        bool ok = b.Read(p, y) && !y.empty();
+        Check(ok, std::wstring(L"still in the file: ") + Utf8ToWide(p));
+    }
+    Check(b.Read("xl/charts/chart1.xml", y) && y.find("Bills!$D$2:$D$7") != std::string::npos, L"the chart follows its cells and the new name of the sheet");
+
+    // nothing changed: every part stays as it was
+    Check(OpenPath(in, true) && SaveWorkbookTo(dir + L"\\excel_same.xlsx"), L"saving without a change");
+    zipx::Reader c;
+    c.Open(dir + L"\\excel_same.xlsx");
+    int other = 0, all = 0;
+    for (auto& e : a.Entries()) { ++all; if (!a.Read(e.name, x) || !c.Read(e.name, y) || x != y) ++other; }
+    Check(all > 10 && other == 0, L"every one of " + std::to_wstring(all) + L" parts is byte for byte the same");
+}
+
+static void TestBig(const std::wstring& dir) {
+    NewWorkbook();
+    std::wstring note;
+    ULONGLONG t = GetTickCount64();
+    g_wb.Begin(L"");
+    for (int r = 0; r < 20000; ++r) {
+        g_wb.Enter(0, r, 0, std::to_wstring(r + 1), note);
+        g_wb.Enter(0, r, 1, L"ಹೆಸರು " + std::to_wstring(r), note);
+        g_wb.Enter(0, r, 2, L"=A" + std::to_wstring(r + 1) + L"*2", note);
+    }
+    g_wb.Enter(0, 20000, 2, L"=SUM(C1:C20000)", note);
+    g_wb.End();
+    Is(g_wb.Shown(0, 20000, 2), L"400020000", L"20000 rows with formulas");
+    std::wstring made = std::to_wstring(GetTickCount64() - t);
+    t = GetTickCount64();
+    Check(SaveWorkbookTo(dir + L"\\excel_big.xlsx"), L"saving 20000 rows");
+    std::wstring saved = std::to_wstring(GetTickCount64() - t);
+    t = GetTickCount64();
+    Check(OpenPath(dir + L"\\excel_big.xlsx", true), L"opening 20000 rows");
+    std::wstring opened = std::to_wstring(GetTickCount64() - t);
+    t = GetTickCount64();
+    Put(L"A1", L"5");
+    ULONGLONG one = GetTickCount64() - t;
+    Is(g_wb.Shown(0, 20000, 2), L"400020008", L"one change in the big workbook");
+    t = GetTickCount64();
+    for (int i = 0; i < 100; ++i) Key(VK_DOWN);
+    ULONGLONG moves = GetTickCount64() - t;
+    Check(one < 300 && moves < 3000, L"fast enough: made " + made + L", saved " + saved + L", opened " + opened + L", one change " + std::to_wstring(one) + L", 100 arrows " + std::to_wstring(moves) + L" ms");
+}
+
+static void TestTrouble(const std::wstring& dir) {
+    std::wstring bad = dir + L"\\broken.xlsx";
+    if (FILE* f = _wfopen(bad.c_str(), L"wb")) { fputs("this is not a workbook", f); fclose(f); }
+    bool no = !OpenPath(bad, true);
+    Check(no && g_lastSpoken.find(L"Could not open") == 0, L"a broken file is refused: " + g_lastSpoken);
+    NewWorkbook();
+    Put(L"A1", L"5");
+    no = !SaveWorkbookTo(dir + L"\\no such folder\\x.xlsx");
+    Check(no && g_wb.modified, L"a failed save says so and the change stays: " + g_lastSpoken);
+    Put(L"A2", L"=A3");
+    Put(L"A3", L"=A2");
+    Go(L"A3");
+    Check(g_lastSpoken.find(L"not up to date") != std::wstring::npos, L"a formula that depends on itself is told: " + g_lastSpoken);
+    CloseWorkbookWindow();
+    Check(!WorkbookOpen(), L"the workbook window closes");
+}
+
+void TestWorkbooks(const std::wstring& dir, void (*check)(bool, const std::wstring&)) {
+    Check = check;
+    TestKeys();
+    TestFormulas();
+    TestTyping();
+    TestSample(dir);
+    TestBig(dir);
+    TestTrouble(dir);
+}

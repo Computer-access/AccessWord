@@ -1,0 +1,1788 @@
+// The Excel workbook window: cells with a cursor, a line above them where a cell is edited, and the
+// commands. See HANDOFF.md, "Excel workbooks".
+
+#include "sheetui.h"
+
+#include <commctrl.h>
+#include <commdlg.h>
+#include <windowsx.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cwctype>
+#include <functional>
+
+#include "app.h"
+#include "gridacc.h"
+#include "sheetres.h"
+
+using namespace xl;
+
+HWND g_book, g_grid;
+Workbook g_wb;
+
+static HWND g_nameBox, g_line, g_lines, g_bookStatus;  // cell name, edit boxes for one line and for several
+static HACCEL g_keys;
+static bool g_editing, g_overwrite;   // overwrite: started by typing, the arrows leave the cell
+static WNDPROC g_lineProc;
+static int g_sheet;
+static int g_r, g_c, g_er, g_ec;      // the cursor's cell, and the other corner of the selection
+static int g_top, g_left;             // first row and column on the screen
+struct Place { int r = 0, c = 0, top = 0, left = 0; };
+static std::vector<Place> g_places;
+static std::wstring g_later;
+static const UINT_PTR kLater = 1;
+static std::wstring g_what, g_with;
+static bool g_case, g_whole, g_everySheet;
+static long g_bookId;                 // another number for each opened workbook
+
+static struct {
+    DWORD seq = 0;
+    long book = -1;
+    int sheet = 0;
+    Area area;
+    bool cut = false;
+    std::vector<std::pair<std::pair<int, int>, Cell>> cells;
+} g_clip;
+
+static const int kNameBox = 601, kLine = 602, kLines = 603;
+
+// ---------------------------------------------------------------- speech and messages
+static void Status(const std::wstring& s) { if (g_bookStatus) SendMessageW(g_bookStatus, SB_SETTEXTW, 1, (LPARAM)s.c_str()); }
+static void Say(const std::wstring& s, bool interrupt = true) {
+    KillTimer(g_book, kLater);
+    g_later.clear();
+    Status(s);
+    SendSpeech(s, interrupt);
+}
+// After the screen reader has read the cell.
+static void SayAfter(const std::wstring& s) {
+    if (s.empty()) return;
+    Status(s);
+    if (g_autoTest) { g_lastSpoken += L" | " + s; return; }
+    g_later = s;
+    SetTimer(g_book, kLater, 500, nullptr);
+}
+static int Ask(const std::wstring& text, UINT flags) { return Msg(text, flags, g_book); }
+static void Refuse(const std::wstring& why) { Ask(why, MB_ICONEXCLAMATION); }
+
+// ---------------------------------------------------------------- the cursor
+int SheetNow() { return g_sheet; }
+bool SheetEditing() { return g_editing; }
+bool WorkbookOpen() { return g_book != nullptr; }
+
+static Area Whole(Area a) {  // merged cells are in or out as a whole
+    for (bool again = true; again;) {
+        again = false;
+        for (auto& m : g_wb.sheets[g_sheet].merges)
+            if (m.Meets(a) && !m.Inside(a)) {
+                a = {std::min(a.r1, m.r1), std::min(a.c1, m.c1), std::max(a.r2, m.r2), std::max(a.c2, m.c2)};
+                again = true;
+            }
+    }
+    return a;
+}
+Area SheetSelection() { return Whole({std::min(g_r, g_er), std::min(g_c, g_ec), std::max(g_r, g_er), std::max(g_c, g_ec)}); }
+static bool OneCell() {
+    Area a = SheetSelection();
+    const Area* m = g_wb.MergeAt(g_sheet, g_r, g_c);
+    return a.One() || (m && a.Inside(*m));
+}
+
+static std::wstring CellPlace(int r, int c) {
+    const Area* m = g_wb.MergeAt(g_sheet, r, c);
+    return m ? Addr(m->r1, m->c1) + L" to " + Addr(m->r2, m->c2) + L", merged" : Addr(r, c);
+}
+static std::wstring CellText(int s, int r, int c) {
+    std::wstring t = g_wb.Shown(s, r, c);
+    size_t a = t.find_first_not_of(L" \t\r\n");
+    if (a == std::wstring::npos) return L"";
+    t = t.substr(a, t.find_last_not_of(L" \t\r\n") - a + 1);
+    Value v = g_wb.ValueOf(s, r, c);
+    if (v.t == V_NUM && v.n < 0 && t.find(L'-') == std::wstring::npos) t += L", negative";  // (1,250.00) is read without the brackets
+    return t;
+}
+// "₹ 625.00  D2, formula"
+static std::wstring CellWords(int r, int c) {
+    const Cell* x = g_wb.At(g_sheet, r, c);
+    std::wstring t = CellText(g_sheet, r, c);
+    std::wstring s = (t.empty() ? L"blank" : t) + L"  " + CellPlace(r, c);
+    if (x && x->f) s += x->stale ? L", formula, value not up to date" : L", formula";
+    if (!g_wb.CommentAt(g_sheet, r, c).empty()) s += L", has comment";
+    if (!g_wb.LinkAt(g_sheet, r, c).empty()) s += L", link";
+    const Validation* v = g_wb.CheckAt(g_sheet, r, c);
+    if (v && v->list) s += L", list";
+    return s;
+}
+static std::wstring AreaWords(const Area& a) {
+    if (a.r1 == 0 && a.r2 == kMaxRow - 1 && a.c1 == 0 && a.c2 == kMaxCol - 1) return L"whole sheet";
+    if (a.r1 == 0 && a.r2 == kMaxRow - 1) return a.c1 == a.c2 ? L"column " + ColName(a.c1) : L"columns " + ColName(a.c1) + L" to " + ColName(a.c2);
+    if (a.c1 == 0 && a.c2 == kMaxCol - 1) return a.r1 == a.r2 ? L"row " + std::to_wstring(a.r1 + 1) : L"rows " + std::to_wstring(a.r1 + 1) + L" to " + std::to_wstring(a.r2 + 1);
+    return a.One() ? Addr(a.r1, a.c1) : Addr(a.r1, a.c1) + L" to " + Addr(a.r2, a.c2);
+}
+static std::wstring Count(double n, const wchar_t* one, const wchar_t* many) { return GeneralNumber(n) + L" " + (n == 1 ? one : many); }
+
+static int Scale(int px) {
+    typedef UINT(WINAPI * Fn)(HWND);
+    static Fn fn = (Fn)(void*)GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow");
+    UINT d = fn && g_book ? fn(g_book) : 96;
+    return MulDiv(px, d ? d : 96, 96);
+}
+static int RowPx(int r) { return g_wb.RowHidden(g_sheet, r) ? 0 : Scale(24); }
+static int ColPx(int c) { return g_wb.ColHidden(g_sheet, c) ? 0 : Scale(std::max(12, std::min(700, (int)(g_wb.ColWidth(g_sheet, c) * 8 + 5)))); }
+static int HeadW() { return Scale(56); }
+static int HeadH() { return Scale(24); }
+
+static bool CellRect(int r, int c, RECT& o) {
+    if (r < g_top || c < g_left) return false;
+    RECT rc;
+    GetClientRect(g_grid, &rc);
+    int x = HeadW(), y = HeadH();
+    for (int i = g_left; i < c && x < rc.right; ++i) x += ColPx(i);
+    for (int i = g_top; i < r && y < rc.bottom; ++i) y += RowPx(i);
+    const Area* m = g_wb.MergeAt(g_sheet, r, c);
+    int w = 0, h = 0;
+    for (int i = c; i <= (m ? std::min(m->c2, c + 60) : c); ++i) w += ColPx(i);
+    for (int i = r; i <= (m ? std::min(m->r2, r + 60) : r); ++i) h += RowPx(i);
+    o = {x, y, x + w, y + h};
+    return x < rc.right && y < rc.bottom;
+}
+static void PlaceOnScreen(RECT& o) {
+    RECT r;
+    if (!g_grid || !CellRect(g_r, g_c, r)) return;
+    MapWindowPoints(g_grid, nullptr, (POINT*)&r, 2);
+    o = r;
+}
+
+static void Bars() {
+    int rows, cols;
+    g_wb.Used(g_sheet, rows, cols);
+    SCROLLINFO si{sizeof(si), SIF_ALL, 0, std::max(rows + 40, g_top + 60), 20, g_top, 0};
+    SetScrollInfo(g_grid, SB_VERT, &si, TRUE);
+    si.nMax = std::max(cols + 10, g_left + 20);
+    si.nPage = 6;
+    si.nPos = g_left;
+    SetScrollInfo(g_grid, SB_HORZ, &si, TRUE);
+}
+static void Scroll(int r, int c) {  // brings the cell into view
+    RECT rc;
+    GetClientRect(g_grid, &rc);
+    if (r < g_top) g_top = r;
+    if (c < g_left) g_left = c;
+    int y = HeadH();
+    for (int i = r; i >= g_top; --i) { y += RowPx(i); if (y > rc.bottom) { if (i < r) g_top = i + 1; else g_top = r; break; } }
+    int x = HeadW();
+    for (int i = c; i >= g_left; --i) { x += ColPx(i); if (x > rc.right) { if (i < c) g_left = i + 1; else g_left = c; break; } }
+    Bars();
+}
+
+static void Title() {
+    std::wstring name = L"New workbook";
+    if (!g_wb.path.empty()) name = g_wb.path.substr(g_wb.path.find_last_of(L"\\/") + 1);
+    std::wstring t = name + (g_wb.modified ? L" *" : L"") + L" - " + g_wb.sheets[g_sheet].name + L" - AccessWord Excel";
+    static std::wstring shown;
+    static HWND of;
+    if (t == shown && of == g_book) return;
+    shown = t;
+    of = g_book;
+    SetWindowTextW(g_book, t.c_str());
+}
+
+// Sum, average and count of the selection
+static bool Sums(const Area& a, double& sum, double& nums, double& full) {
+    sum = nums = full = 0;
+    g_wb.Each(Ref{g_sheet, a.r1, a.c1, a.r2, a.c2}, [&](int, int, const CV& v) { ++full; if (v.t == V_NUM) { ++nums; sum += v.n; } });
+    return nums > 0;
+}
+static std::wstring SumWords(const Area& a) {
+    double sum, n, full;
+    std::wstring s;
+    if (Sums(a, sum, n, full)) {
+        std::wstring f = g_wb.FormatCode(g_wb.StyleAt(g_sheet, a.r1, a.c1));
+        if (IsDateFormat(f) || f == L"@") f = L"General";
+        s = L"Sum " + FormatValue(Value::Num(RoundDec(sum, 9)), f, false) + L", average " + GeneralNumber(sum / n) + L", " + Count(n, L"number", L"numbers");
+    }
+    if (full > n) s += (s.empty() ? L"" : L", ") + Count(full, L"filled cell", L"filled cells");
+    return s;
+}
+
+static void ShowCursor2() {  // everything on the screen that shows where the cursor is
+    Scroll(g_r, g_c);
+    InvalidateRect(g_grid, nullptr, FALSE);
+    SetWindowTextW(g_nameBox, Addr(g_r, g_c).c_str());
+    if (!g_editing) SetWindowTextW(g_line, g_wb.EditText(g_sheet, g_r, g_c).c_str());
+    std::wstring s = g_wb.sheets[g_sheet].name + L"   " + AreaWords(SheetSelection());
+    if (!OneCell()) { std::wstring m = SumWords(SheetSelection()); if (!m.empty()) s += L"   " + m; }
+    SendMessageW(g_bookStatus, SB_SETTEXTW, 0, (LPARAM)s.c_str());
+    Title();
+}
+static std::wstring g_onFocus;  // read when the cells get the focus: a dialog is still closing, or the window is not shown yet
+static void Read(const std::wstring& text) {
+    g_lastSpoken = text;
+    if (GetFocus() == g_grid) GridFocus(g_grid, text); else g_onFocus = text;
+}
+static void ReadCursor(const std::wstring& before = L"") {
+    std::wstring t = before.empty() ? L"" : before + L". ";
+    if (OneCell()) t += CellWords(g_r, g_c);
+    else t += AreaWords(SheetSelection()) + L" selected";
+    Read(t);
+}
+static void Settle(int& r, int& c) {
+    r = std::max(0, std::min(kMaxRow - 1, r));
+    c = std::max(0, std::min(kMaxCol - 1, c));
+    if (const Area* m = g_wb.MergeAt(g_sheet, r, c)) { r = m->r1; c = m->c1; }
+}
+static void GoTo(int r, int c, const std::wstring& before = L"") {
+    Settle(r, c);
+    g_r = g_er = r;
+    g_c = g_ec = c;
+    ShowCursor2();
+    ReadCursor(before);
+}
+static void Extend(int r, int c) {
+    g_er = std::max(0, std::min(kMaxRow - 1, r));
+    g_ec = std::max(0, std::min(kMaxCol - 1, c));
+    Scroll(g_er, g_ec);
+    int top = g_top, left = g_left;
+    ShowCursor2();
+    g_top = top;
+    g_left = left;
+    Bars();
+    std::wstring t = CellText(g_sheet, g_er, g_ec);
+    if (OneCell()) ReadCursor();
+    else Read((t.empty() ? L"blank" : t) + L"  " + Addr(g_er, g_ec) + L". " + AreaWords(SheetSelection()) + L" selected");
+}
+static void Refresh() {
+    if (!g_book) return;
+    ShowCursor2();
+}
+
+static bool ShiftDown() { return GetKeyState(VK_SHIFT) < 0; }
+static bool CtrlDown() { return GetKeyState(VK_CONTROL) < 0; }
+
+static bool Filled(int r, int c) { return r >= 0 && c >= 0 && r < kMaxRow && c < kMaxCol && g_wb.Get(g_sheet, r, c).t != V_EMPTY; }
+
+// One step with an arrow: over hidden rows and columns, and past a merged cell as a whole.
+static bool Step(int& r, int& c, int dr, int dc) {
+    int nr = r, nc = c;
+    if (const Area* m = g_wb.MergeAt(g_sheet, r, c)) {
+        if (dr > 0) nr = m->r2;
+        if (dr < 0) nr = m->r1;
+        if (dc > 0) nc = m->c2;
+        if (dc < 0) nc = m->c1;
+    }
+    for (;;) {
+        nr += dr;
+        nc += dc;
+        if (nr < 0 || nc < 0 || nr >= kMaxRow || nc >= kMaxCol) return false;
+        if (dr && g_wb.RowHidden(g_sheet, nr)) continue;
+        if (dc && g_wb.ColHidden(g_sheet, nc)) continue;
+        break;
+    }
+    r = nr;
+    c = nc;
+    return true;
+}
+// Ctrl+arrow: to the end of the filled cells, or to the next filled cell.
+static bool Jump(int& r, int& c, int dr, int dc) {
+    int rows, cols;
+    g_wb.Extent(g_sheet, rows, cols);
+    int nr = r, nc = c;
+    if (!Step(nr, nc, dr, dc)) return false;
+    if (Filled(r, c) && Filled(nr, nc)) {
+        for (;;) {
+            int pr = nr, pc = nc;
+            if (!Step(pr, pc, dr, dc) || !Filled(pr, pc)) break;
+            nr = pr;
+            nc = pc;
+        }
+        r = nr;
+        c = nc;
+        return true;
+    }
+    while (!Filled(nr, nc)) {
+        if ((dr > 0 && nr >= rows) || (dc > 0 && nc >= cols) || !Step(nr, nc, dr, dc)) {
+            // nothing more: up and left end at the edge of the sheet, as in Excel
+            if (dr < 0) nr = 0;
+            else if (dc < 0) nc = 0;
+            else return false;
+            break;
+        }
+    }
+    r = nr;
+    c = nc;
+    return true;
+}
+
+static const wchar_t* Edge(int dr, int dc) { return dr < 0 ? L"First row" : dr > 0 ? L"Last row" : dc < 0 ? L"First column" : L"Last column"; }
+
+static void Arrow(int dr, int dc) {
+    bool shift = ShiftDown(), ctrl = CtrlDown();
+    int r = shift ? g_er : g_r, c = shift ? g_ec : g_c;
+    if (!(ctrl ? Jump(r, c, dr, dc) : Step(r, c, dr, dc))) {
+        Say(ctrl ? L"No more filled cells this way." : Edge(dr, dc));
+        return;
+    }
+    if (shift) Extend(r, c); else GoTo(r, c);
+}
+
+// ---------------------------------------------------------------- editing a cell
+HWND SheetEditBox() { return GetWindowLongPtrW(g_lines, GWL_STYLE) & WS_VISIBLE ? g_lines : g_line; }
+
+static void Layout();
+static std::wstring BoxText() {
+    HWND h = SheetEditBox();
+    int n = GetWindowTextLengthW(h);
+    std::wstring s(n + 1, L'\0');
+    GetWindowTextW(h, &s[0], n + 1);
+    s.resize(n);
+    return s;
+}
+static void UseLines(bool several, const std::wstring& text) {
+    std::wstring t;
+    for (size_t i = 0; i < text.size(); ++i) { if (text[i] == L'\n' && (!i || text[i - 1] != L'\r')) t += L'\r'; t += text[i]; }
+    ShowWindow(g_lines, several ? SW_SHOW : SW_HIDE);
+    ShowWindow(g_line, several ? SW_HIDE : SW_SHOW);
+    SetWindowTextW(several ? g_lines : g_line, t.c_str());
+    Layout();
+}
+static void StartEdit(const std::wstring& text, bool typed) {
+    std::wstring no = g_wb.MayChange(g_sheet, {g_r, g_c, g_r, g_c});
+    if (!no.empty()) { Refuse(no); return; }
+    g_editing = true;
+    g_overwrite = typed;
+    Scroll(g_r, g_c);
+    InvalidateRect(g_grid, nullptr, FALSE);
+    SetWindowTextW(g_nameBox, Addr(g_r, g_c).c_str());
+    UseLines(text.find(L'\n') != std::wstring::npos, text);
+    HWND h = SheetEditBox();
+    int n = GetWindowTextLengthW(h);
+    SendMessageW(h, EM_SETSEL, n, n);
+    SetFocus(h);
+}
+static void StopEdit() {
+    g_editing = false;
+    UseLines(false, g_wb.EditText(g_sheet, g_r, g_c));
+    SetFocus(g_grid);
+}
+
+// Takes what was typed. false: it was refused and the box stays open.
+static bool Commit(std::wstring& note) {
+    std::wstring t = BoxText(), was = g_wb.EditText(g_sheet, g_r, g_c), flat;
+    for (wchar_t c : t) if (c != L'\r') flat += c;
+    if (flat == was) { StopEdit(); return true; }
+    g_wb.Begin(L"typing in " + Addr(g_r, g_c));
+    g_wb.NoteWhere(g_sheet, {g_r, g_c, g_r, g_c});
+    std::wstring no = g_wb.Enter(g_sheet, g_r, g_c, flat, note);
+    if (!no.empty()) {
+        g_wb.Cancel();
+        Refuse(no);
+        SetFocus(SheetEditBox());
+        return false;
+    }
+    g_wb.End();
+    bool stop;
+    std::wstring broken = g_wb.RuleBroken(g_sheet, g_r, g_c, stop);
+    if (!broken.empty() && stop) {
+        g_wb.TakeBack();
+        Refuse(broken);
+        SetFocus(SheetEditBox());
+        return false;
+    }
+    if (!broken.empty()) note = broken;
+    const Cell* x = g_wb.At(g_sheet, g_r, g_c);
+    if (x && x->f && x->stale && note.empty()) note = L"This formula depends on itself, or on a value that is not up to date.";
+    StopEdit();
+    return true;
+}
+static void CommitAndGo(int dr, int dc) {
+    std::wstring note;
+    int fr = g_r, fc = g_c;
+    if (!Commit(note)) return;
+    int r = g_r, c = g_c;
+    bool moved = (dr || dc) && Step(r, c, dr, dc);
+    if (!moved) { r = fr; c = fc; }
+    GoTo(r, c);
+    SayAfter(note);
+}
+static void FillSelection() {  // Ctrl+Enter: the text goes to every selected cell
+    Area a = SheetSelection();
+    if (OneCell()) { CommitAndGo(0, 0); return; }
+    if ((double)(a.r2 - a.r1 + 1) * (a.c2 - a.c1 + 1) > 500000) { Refuse(L"That is too many cells at once."); return; }
+    std::wstring t = BoxText(), flat, note;
+    for (wchar_t c : t) if (c != L'\r') flat += c;
+    g_wb.Begin(L"filling " + AreaWords(a));
+    g_wb.NoteWhere(g_sheet, a);
+    std::wstring no = g_wb.MayChange(g_sheet, a);
+    if (no.empty()) no = g_wb.Enter(g_sheet, g_r, g_c, flat, note);
+    for (int r = a.r1; r <= a.r2 && no.empty(); ++r) for (int c = a.c1; c <= a.c2 && no.empty(); ++c) {
+        if (r == g_r && c == g_c) continue;
+        if (const Area* m = g_wb.MergeAt(g_sheet, r, c)) if (m->r1 != r || m->c1 != c) continue;
+        const Cell* x = g_wb.At(g_sheet, g_r, g_c);
+        no = g_wb.Put(g_sheet, r, c, x ? *x : Cell(), g_r, g_c, true);
+    }
+    if (!no.empty()) { g_wb.Cancel(); Refuse(no); SetFocus(SheetEditBox()); return; }
+    g_wb.End();
+    StopEdit();
+    ShowCursor2();
+    ReadCursor(L"Filled");
+    SayAfter(note);
+}
+static bool FinishEdit() {  // before a command
+    if (!g_editing) return true;
+    std::wstring note;
+    if (!Commit(note)) return false;
+    ShowCursor2();
+    return true;
+}
+
+static LRESULT CALLBACK LineProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS | CallWindowProcW(g_lineProc, h, m, w, l);
+    if (m == WM_KEYDOWN && g_editing) {
+        switch (w) {
+        case VK_RETURN:
+            if (CtrlDown()) FillSelection(); else CommitAndGo(ShiftDown() ? -1 : 1, 0);
+            return 0;
+        case VK_TAB: CommitAndGo(0, ShiftDown() ? -1 : 1); return 0;
+        case VK_ESCAPE:
+            StopEdit();
+            ShowCursor2();
+            ReadCursor(L"Cancelled");
+            return 0;
+        case VK_F2:
+            g_overwrite = !g_overwrite;
+            Say(g_overwrite ? L"Arrows leave the cell" : L"Arrows move in the text");
+            return 0;
+        case VK_LEFT: case VK_RIGHT: case VK_UP: case VK_DOWN:
+            if (g_overwrite && !ShiftDown() && !CtrlDown() && h == g_line) {
+                CommitAndGo(w == VK_UP ? -1 : w == VK_DOWN ? 1 : 0, w == VK_LEFT ? -1 : w == VK_RIGHT ? 1 : 0);
+                return 0;
+            }
+            if (h == g_line && (w == VK_UP || w == VK_DOWN)) return 0;
+            break;
+        }
+    }
+    if (m == WM_SYSKEYDOWN && w == VK_RETURN && g_editing) {  // Alt+Enter: a new line in the cell
+        if (h == g_line) {
+            DWORD a = 0, b = 0;
+            SendMessageW(h, EM_GETSEL, (WPARAM)&a, (LPARAM)&b);
+            std::wstring t = BoxText();
+            t = t.substr(0, a) + L"\r\n" + t.substr(b);
+            UseLines(true, t);
+            SetFocus(g_lines);
+            SendMessageW(g_lines, EM_SETSEL, a + 2, a + 2);
+        } else SendMessageW(h, EM_REPLACESEL, TRUE, (LPARAM)L"\r\n");
+        g_overwrite = false;
+        Say(L"New line");
+        return 0;
+    }
+    if ((m == WM_CHAR && (w == VK_RETURN || w == VK_TAB || w == VK_ESCAPE)) || (m == WM_SYSCHAR && w == VK_RETURN)) return 0;
+    if (m == WM_LBUTTONDOWN && !g_editing) { StartEdit(g_wb.EditText(g_sheet, g_r, g_c), false); return 0; }
+    return CallWindowProcW(g_lineProc, h, m, w, l);
+}
+
+// ---------------------------------------------------------------- dialogs
+struct PickData { std::wstring title, label; const std::vector<std::wstring>* items; int at; };
+static void AutoCancel(HWND h) { if (g_autoTest) PostMessageW(h, WM_COMMAND, IDCANCEL, 0); }
+
+static INT_PTR CALLBACK PickProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    auto* d = (PickData*)GetWindowLongPtrW(h, DWLP_USER);
+    switch (m) {
+    case WM_INITDIALOG:
+        d = (PickData*)l;
+        SetWindowLongPtrW(h, DWLP_USER, l);
+        SetWindowTextW(h, d->title.c_str());
+        SetDlgItemTextW(h, IDC_PICK_LABEL, d->label.c_str());
+        for (auto& i : *d->items) SendDlgItemMessageW(h, IDC_PICK_LIST, LB_ADDSTRING, 0, (LPARAM)i.c_str());
+        SendDlgItemMessageW(h, IDC_PICK_LIST, LB_SETCURSEL, std::max(0, d->at), 0);
+        SetFocus(GetDlgItem(h, IDC_PICK_LIST));
+        AutoCancel(h);
+        return FALSE;
+    case WM_COMMAND:
+        if (LOWORD(w) == IDOK || (LOWORD(w) == IDC_PICK_LIST && HIWORD(w) == LBN_DBLCLK)) {
+            d->at = (int)SendDlgItemMessageW(h, IDC_PICK_LIST, LB_GETCURSEL, 0, 0);
+            EndDialog(h, d->at >= 0 ? IDOK : IDCANCEL);
+            return TRUE;
+        }
+        if (LOWORD(w) == IDCANCEL) { EndDialog(h, IDCANCEL); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+static int Pick(const std::wstring& title, const std::wstring& label, const std::vector<std::wstring>& items, int at) {
+    std::wstring v;
+    if (TestInput(v)) { for (size_t i = 0; i < items.size(); ++i) if (items[i] == v || items[i].compare(0, v.size(), v) == 0) return (int)i; return -1; }
+    PickData d{title, label, &items, at};
+    return DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PICK), g_book, PickProc, (LPARAM)&d) == IDOK ? d.at : -1;
+}
+
+struct NamedFormat { const wchar_t* name; const wchar_t* code; };
+static const NamedFormat kFormats[] = {
+    {L"General", L"General"},
+    {L"Whole number: 1235", L"0"},
+    {L"Number with 2 decimals: 1234.50", L"0.00"},
+    {L"Number with commas: 1,235", L"#,##0"},
+    {L"Number with commas and 2 decimals: 1,234.50", L"#,##0.00"},
+    {L"Rupees: ₹ 1,234.50", L"[$₹-4009] #,##0.00"},
+    {L"Rupees in lakhs and crores: ₹ 12,34,567.00", L"[>=10000000][$₹-4009] ##\\,##\\,##\\,##0.00;[>=100000][$₹-4009] ##\\,##\\,##0.00;[$₹-4009] #,##0.00"},
+    {L"Percent: 12%", L"0%"},
+    {L"Percent with 2 decimals: 12.50%", L"0.00%"},
+    {L"Date: 25-12-2026", L"dd-mm-yyyy"},
+    {L"Date as set in Windows", L"mm-dd-yy"},
+    {L"Date in words: 25 December 2026", L"d mmmm yyyy"},
+    {L"Date with the day: Friday, 25 December 2026", L"dddd, d mmmm yyyy"},
+    {L"Time: 1:30 PM", L"h:mm AM/PM"},
+    {L"Date and time: 25-12-2026 13:30", L"dd-mm-yyyy hh:mm"},
+    {L"Text: exactly as typed", L"@"}};
+
+static INT_PTR CALLBACK FormatProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    auto* d = (std::wstring*)GetWindowLongPtrW(h, DWLP_USER);
+    auto code = [&]() { wchar_t b[300] = L""; GetDlgItemTextW(h, IDC_NF_CODE, b, 300); return std::wstring(b); };
+    auto sample = [&]() { SetDlgItemTextW(h, IDC_NF_SAMPLE, FormatValue(g_wb.ValueOf(g_sheet, g_r, g_c), code(), g_wb.date1904).c_str()); };
+    switch (m) {
+    case WM_INITDIALOG: {
+        d = (std::wstring*)l;
+        SetWindowLongPtrW(h, DWLP_USER, l);
+        int at = -1, i = 0;
+        for (auto& f : kFormats) { SendDlgItemMessageW(h, IDC_NF_LIST, LB_ADDSTRING, 0, (LPARAM)f.name); if (*d == f.code) at = i; ++i; }
+        SendDlgItemMessageW(h, IDC_NF_LIST, LB_SETCURSEL, at, 0);
+        SetDlgItemTextW(h, IDC_NF_CODE, d->c_str());
+        sample();
+        SetFocus(GetDlgItem(h, IDC_NF_LIST));
+        AutoCancel(h);
+        return FALSE;
+    }
+    case WM_COMMAND:
+        if (LOWORD(w) == IDC_NF_LIST && HIWORD(w) == LBN_SELCHANGE) {
+            int i = (int)SendDlgItemMessageW(h, IDC_NF_LIST, LB_GETCURSEL, 0, 0);
+            if (i >= 0) SetDlgItemTextW(h, IDC_NF_CODE, kFormats[i].code);
+            return TRUE;
+        }
+        if (LOWORD(w) == IDC_NF_CODE && HIWORD(w) == EN_CHANGE && d) { sample(); return TRUE; }
+        if (LOWORD(w) == IDOK || (LOWORD(w) == IDC_NF_LIST && HIWORD(w) == LBN_DBLCLK)) { *d = code(); EndDialog(h, d->empty() ? IDCANCEL : IDOK); return TRUE; }
+        if (LOWORD(w) == IDCANCEL) { EndDialog(h, IDCANCEL); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+
+// ---------------------------------------------------------------- changes with undo
+// Does the change, or puts everything back and says why not.
+static bool Change(const std::wstring& what, bool everything, const std::function<std::wstring()>& f) {
+    HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+    g_wb.Begin(what, everything);
+    g_wb.NoteWhere(g_sheet, SheetSelection());
+    std::wstring no = f();
+    if (!no.empty()) g_wb.Cancel(); else g_wb.End();
+    SetCursor(old);
+    Refresh();
+    if (!no.empty()) { Refuse(no); return false; }
+    return true;
+}
+
+static void UndoRedo(bool undo) {
+    std::wstring what;
+    int s = g_sheet;
+    Area a;
+    if (!(undo ? g_wb.Undo(what, s, a) : g_wb.Redo(what, s, a))) { Say(undo ? L"Nothing to undo." : L"Nothing to redo."); return; }
+    if (s < 0 || s >= (int)g_wb.sheets.size() || !g_wb.sheets[s].grid) s = std::min(g_sheet, (int)g_wb.sheets.size() - 1);
+    g_places.resize(g_wb.sheets.size());
+    bool other = s != g_sheet;
+    g_sheet = s;
+    g_r = a.r1;
+    g_c = a.c1;
+    Settle(g_r, g_c);
+    g_er = a.One() ? g_r : a.r2;
+    g_ec = a.One() ? g_c : a.c2;
+    ShowCursor2();
+    ReadCursor((undo ? L"Undone: " : L"Redone: ") + what + (other ? L", sheet " + g_wb.sheets[s].name : L""));
+}
+
+static std::wstring CellsWords(const Area& a) { return OneCell() ? Addr(g_r, g_c) : AreaWords(a); }
+
+static void ClearCells() {
+    Area a = SheetSelection();
+    double sum, n, full;
+    Sums(a, sum, n, full);
+    bool any = full > 0;
+    if (!any && OneCell()) { Say(L"blank"); return; }
+    if (Change(L"clearing " + CellsWords(a), false, [&] { return g_wb.Clear(g_sheet, a); })) Say(L"Cleared " + CellsWords(a));
+}
+
+static void FormatCells(StyleWhat what, const wchar_t* name) {
+    Area a = SheetSelection();
+    const FontInfo& f = g_wb.Font(g_wb.StyleAt(g_sheet, g_r, g_c));
+    bool on = !(what == ST_BOLD ? f.b : what == ST_ITALIC ? f.i : f.u);
+    bool wide = a.r2 == kMaxRow - 1 || a.c2 == kMaxCol - 1;
+    std::wstring low = name;
+    low[0] = (wchar_t)towlower(low[0]);
+    if (Change(low, wide, [&] { return g_wb.SetStyle(g_sheet, a, what, on); }))
+        Say(OneCell() ? Addr(g_r, g_c) + (on ? L" is " : L" is not ") + low + L"." : L"Selected cells are " + std::wstring(on ? L"" : L"not ") + low + L".");
+}
+static void AlignCells(int v, const wchar_t* say) {
+    Area a = SheetSelection();
+    if (g_wb.Xf(g_wb.StyleAt(g_sheet, g_r, g_c)).align == v) { v = 0; say = L"Normal alignment"; }
+    if (Change(L"alignment", a.r2 == kMaxRow - 1 || a.c2 == kMaxCol - 1, [&] { return g_wb.SetStyle(g_sheet, a, ST_ALIGN, v); })) Say(say);
+}
+static void WrapCells() {
+    Area a = SheetSelection();
+    bool on = !g_wb.Xf(g_wb.StyleAt(g_sheet, g_r, g_c)).wrap;
+    if (Change(L"wrapping", a.r2 == kMaxRow - 1 || a.c2 == kMaxCol - 1, [&] { return g_wb.SetStyle(g_sheet, a, ST_WRAP, on); })) Say(on ? L"Text wraps in the cell" : L"Text does not wrap");
+}
+static void NumberFormat() {
+    std::wstring code = g_wb.FormatCode(g_wb.StyleAt(g_sheet, g_r, g_c)), v;
+    if (TestInput(v)) code = v;
+    else if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_NUMFMT), g_book, FormatProc, (LPARAM)&code) != IDOK) return;
+    Area a = SheetSelection();
+    if (Change(L"number format", a.r2 == kMaxRow - 1 || a.c2 == kMaxCol - 1, [&] { return g_wb.SetStyle(g_sheet, a, ST_FORMAT, 0, code); })) ReadCursor(L"Format changed");
+}
+
+static void InsertDelete(bool rows, bool insert) {
+    Area a = SheetSelection();
+    int at = rows ? a.r1 : a.c1, n = rows ? a.r2 - a.r1 + 1 : a.c2 - a.c1 + 1;
+    if (n > 100000 || (!rows && n > 5000)) { Refuse(rows ? L"Select fewer rows." : L"Select fewer columns."); return; }
+    std::wstring what = Count(n, rows ? L"row" : L"column", rows ? L"rows" : L"columns");
+    if (!Change((insert ? L"inserting " : L"deleting ") + what, true, [&] { return g_wb.InsertDelete(g_sheet, rows, at, insert ? n : -n); })) return;
+    g_clip.book = -1;
+    GoTo(rows ? at : g_r, rows ? g_c : at, what + (insert ? L" inserted" : L" deleted"));
+}
+static void InsertDeleteAsk(bool insert) {
+    Area a = SheetSelection();
+    if (a.c1 == 0 && a.c2 == kMaxCol - 1) { InsertDelete(true, insert); return; }
+    if (a.r1 == 0 && a.r2 == kMaxRow - 1) { InsertDelete(false, insert); return; }
+    int nr = a.r2 - a.r1 + 1, nc = a.c2 - a.c1 + 1;
+    std::vector<std::wstring> items;
+    if (insert) items = {Count(nr, L"row", L"rows") + L" above", Count(nc, L"column", L"columns") + L" to the left"};
+    else items = {nr == 1 ? L"Row " + std::to_wstring(a.r1 + 1) : L"Rows " + std::to_wstring(a.r1 + 1) + L" to " + std::to_wstring(a.r2 + 1),
+                  nc == 1 ? L"Column " + ColName(a.c1) : L"Columns " + ColName(a.c1) + L" to " + ColName(a.c2)};
+    int k = Pick(insert ? L"Insert" : L"Delete", insert ? L"&Insert:" : L"&Delete:", items, 0);
+    if (k >= 0) InsertDelete(k == 0, insert);
+}
+
+static void MergeCells() {
+    Area a = SheetSelection();
+    if (OneCell()) { Refuse(L"Select the cells to merge first, with Shift and the arrows."); return; }
+    double sum, n, full;
+    Sums(a, sum, n, full);
+    if (full > 1) {
+        std::wstring v;
+        int k = TestInput(v) ? (v == L"yes" ? IDYES : IDNO) : Ask(L"Only the first text of " + AreaWords(a) + L" will stay; the text of the other cells will be cleared. Merge them?", MB_YESNO | MB_ICONQUESTION);
+        if (k != IDYES) return;
+    }
+    if (Change(L"merging " + AreaWords(a), true, [&] { return g_wb.Merge(g_sheet, a); })) GoTo(a.r1, a.c1, L"Merged");
+}
+static void SplitCells() {
+    Area a = SheetSelection();
+    if (Change(L"splitting merged cells", true, [&] { return g_wb.Unmerge(g_sheet, a); })) GoTo(a.r1, a.c1, L"Split");
+}
+
+static void FillFrom(bool down) {
+    Area a = SheetSelection();
+    if (a.r2 - a.r1 > 200000 || a.c2 - a.c1 > 2000) { Refuse(L"Select fewer cells."); return; }
+    bool one = down ? a.r1 == a.r2 : a.c1 == a.c2;
+    if (one && (down ? a.r1 == 0 : a.c1 == 0)) { Say(down ? L"There is no row above." : L"There is no column to the left."); return; }
+    if (one) { if (down) --a.r1; else --a.c1; }
+    bool ok = Change(down ? L"filling down" : L"filling right", false, [&]() -> std::wstring {
+        for (int r = a.r1 + (down ? 1 : 0); r <= a.r2; ++r)
+            for (int c = a.c1 + (down ? 0 : 1); c <= a.c2; ++c) {
+                int fr = down ? a.r1 : r, fc = down ? c : a.c1;
+                const Cell* x = g_wb.At(g_sheet, fr, fc);
+                if (!x && !g_wb.At(g_sheet, r, c)) continue;
+                std::wstring no = g_wb.Put(g_sheet, r, c, x ? *x : Cell(), fr, fc, true);
+                if (!no.empty()) return no;
+            }
+        return L"";
+    });
+    if (ok) ReadCursor(down ? L"Filled down" : L"Filled right");
+}
+
+static void AutoSum() {
+    int r = g_r - 1, c = g_c - 1;
+    auto num = [&](int rr, int cc) { return rr >= 0 && cc >= 0 && g_wb.Get(g_sheet, rr, cc).t == V_NUM; };
+    std::wstring f = L"=SUM()";
+    if (num(r, g_c) || (!num(g_r, c) && num(r - 1, g_c))) {
+        int e = r;
+        while (r >= 0 && !num(r, g_c)) --r;
+        while (num(r - 1, g_c)) --r;
+        f = L"=SUM(" + RangeName(r, g_c, e, g_c) + L")";
+    } else if (num(g_r, c)) {
+        int e = c;
+        while (num(g_r, c - 1)) --c;
+        f = L"=SUM(" + RangeName(g_r, c, g_r, e) + L")";
+    }
+    StartEdit(f, false);
+    if (!g_editing) return;
+    if (f == L"=SUM()") SendMessageW(SheetEditBox(), EM_SETSEL, 5, 5);
+}
+
+static void Today() {
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    std::wstring note;
+    std::wstring text = std::to_wstring(st.wYear) + L"-" + std::to_wstring(st.wMonth) + L"-" + std::to_wstring(st.wDay);
+    if (Change(L"today's date", false, [&] { return g_wb.Enter(g_sheet, g_r, g_c, text, note); })) ReadCursor();
+}
+
+// ---------------------------------------------------------------- clipboard
+static std::wstring Tsv(const Area& a) {
+    std::wstring o;
+    for (int r = a.r1; r <= a.r2; ++r) {
+        for (int c = a.c1; c <= a.c2; ++c) {
+            std::wstring t = g_wb.Shown(g_sheet, r, c);
+            if (t.find_first_of(L"\t\n\"") != std::wstring::npos) {
+                std::wstring q = L"\"";
+                for (wchar_t ch : t) { q += ch; if (ch == L'"') q += ch; }
+                t = q + L"\"";
+            }
+            if (c > a.c1) o += L"\t";
+            o += t;
+        }
+        if (r < a.r2 || a.r1 != a.r2 || a.c1 != a.c2) o += L"\r\n";
+    }
+    return o;
+}
+static Area Used(Area a) {  // whole columns and rows only as far as there are cells
+    int rows, cols;
+    g_wb.Extent(g_sheet, rows, cols);
+    if (a.r2 == kMaxRow - 1) a.r2 = std::max(a.r1, rows - 1);
+    if (a.c2 == kMaxCol - 1) a.c2 = std::max(a.c1, cols - 1);
+    return a;
+}
+static void Copy(bool cut) {
+    Area a = Used(SheetSelection());
+    std::wstring t = Tsv(a);
+    if (!OpenClipboard(g_book)) { Say(L"The clipboard is in use by another program."); return; }
+    EmptyClipboard();
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (t.size() + 1) * sizeof(wchar_t));
+    if (g) {
+        memcpy(GlobalLock(g), t.c_str(), (t.size() + 1) * sizeof(wchar_t));
+        GlobalUnlock(g);
+        SetClipboardData(CF_UNICODETEXT, g);
+    }
+    CloseClipboard();
+    g_clip.cells.clear();
+    g_clip.seq = GetClipboardSequenceNumber();
+    g_clip.book = g_bookId;
+    g_clip.sheet = g_sheet;
+    g_clip.area = a;
+    g_clip.cut = cut;
+    for (int r = a.r1; r <= a.r2; ++r) for (int c = a.c1; c <= a.c2; ++c) if (const Cell* x = g_wb.At(g_sheet, r, c)) g_clip.cells.push_back({{r, c}, *x});
+    std::wstring what = OneCell() ? CellText(g_sheet, g_r, g_c) : AreaWords(SheetSelection());
+    if (what.empty()) what = L"blank cell";
+    Say((cut ? L"Cut " : L"Copied ") + what);
+}
+
+static std::vector<std::vector<std::wstring>> FromTsv(const std::wstring& t) {
+    std::vector<std::vector<std::wstring>> rows(1);
+    std::wstring cur;
+    bool quoted = false, start = true;
+    auto cell = [&]() { rows.back().push_back(cur); cur.clear(); start = true; };
+    for (size_t i = 0; i < t.size(); ++i) {
+        wchar_t c = t[i];
+        if (quoted) {
+            if (c == L'"') { if (i + 1 < t.size() && t[i + 1] == L'"') { cur += c; ++i; } else quoted = false; }
+            else if (c != L'\r') cur += c;
+            continue;
+        }
+        if (c == L'"' && start) {
+            // a quoted cell only when the quote ends before a tab or the end of the line
+            size_t e = i + 1;
+            while (e < t.size() && !(t[e] == L'"' && (e + 1 >= t.size() || t[e + 1] != L'"'))) e += t[e] == L'"' ? 2 : 1;
+            if (e < t.size() && (e + 1 >= t.size() || t[e + 1] == L'\t' || t[e + 1] == L'\r' || t[e + 1] == L'\n')) { quoted = true; start = false; continue; }
+        }
+        start = false;
+        if (c == L'\t') cell();
+        else if (c == L'\r') continue;
+        else if (c == L'\n') { cell(); if (i + 1 < t.size()) rows.emplace_back(); }
+        else cur += c;
+    }
+    if (!cur.empty() || !rows.back().empty() || rows.size() == 1) cell();
+    return rows;
+}
+
+static void Paste(bool valuesOnly) {
+    Area to = SheetSelection();
+    if (g_clip.book == g_bookId && g_clip.seq == GetClipboardSequenceNumber() && g_clip.seq) {
+        Area a = g_clip.area;
+        int h = a.r2 - a.r1 + 1, w = a.c2 - a.c1 + 1;
+        if (g_clip.cut && !valuesOnly) {
+            if (g_clip.sheet != g_sheet) { Refuse(L"Cut cells can only be put on the same sheet, because formulas that use them must follow. Copy them instead."); return; }
+            int r = to.r1, c = to.c1;
+            if (!Change(L"moving cells", true, [&] { return g_wb.MoveCells(g_sheet, a, r, c); })) return;
+            g_clip.book = -1;
+            g_r = r; g_c = c; g_er = r + h - 1; g_ec = c + w - 1;
+            ShowCursor2();
+            ReadCursor(L"Moved");
+            return;
+        }
+        // the selection is filled when it holds the copied cells a whole number of times
+        Area t = Used(to);
+        int nh = (t.r2 - t.r1 + 1) % h ? 1 : (t.r2 - t.r1 + 1) / h, nw = (t.c2 - t.c1 + 1) % w ? 1 : (t.c2 - t.c1 + 1) / w;
+        if (to.r1 + nh * h > kMaxRow || to.c1 + nw * w > kMaxCol) { Refuse(L"The copied cells do not fit there."); return; }
+        if ((double)nh * h * nw * w > 500000) { Refuse(L"That is too many cells at once."); return; }
+        bool ok = Change(L"pasting", false, [&]() -> std::wstring {
+            // cells that the copied range has empty become empty
+            Area all{to.r1, to.c1, to.r1 + nh * h - 1, to.c1 + nw * w - 1};
+            std::wstring no = g_wb.MayChange(g_sheet, all);
+            if (!no.empty()) return no;
+            for (int i = 0; i < nh; ++i) for (int j = 0; j < nw; ++j) {
+                int dr = to.r1 + i * h, dc = to.c1 + j * w;
+                size_t k = 0;
+                for (int r = 0; r < h; ++r) for (int c = 0; c < w; ++c) {
+                    while (k < g_clip.cells.size() && g_clip.cells[k].first < std::make_pair(a.r1 + r, a.c1 + c)) ++k;
+                    bool has = k < g_clip.cells.size() && g_clip.cells[k].first == std::make_pair(a.r1 + r, a.c1 + c);
+                    if (!has && !g_wb.At(g_sheet, dr + r, dc + c)) continue;
+                    if (const Area* m = g_wb.MergeAt(g_sheet, dr + r, dc + c)) if (m->r1 != dr + r || m->c1 != dc + c) continue;
+                    Cell x = has ? g_clip.cells[k].second : Cell();
+                    if (valuesOnly) { x.f = nullptr; x.style = g_wb.StyleAt(g_sheet, dr + r, dc + c); }
+                    if (x.f && x.f->kind == F_ARRAY && !x.f->area.One()) x.f = nullptr;
+                    no = g_wb.Put(g_sheet, dr + r, dc + c, x, a.r1 + r, a.c1 + c, true);
+                    if (!no.empty()) return no;
+                }
+            }
+            return L"";
+        });
+        if (!ok) return;
+        g_r = to.r1; g_c = to.c1; g_er = to.r1 + nh * h - 1; g_ec = to.c1 + nw * w - 1;
+        ShowCursor2();
+        ReadCursor(L"Pasted");
+        return;
+    }
+    std::wstring text;
+    if (OpenClipboard(g_book)) {
+        if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) if (const wchar_t* p = (const wchar_t*)GlobalLock(h)) { text = p; GlobalUnlock(h); }
+        CloseClipboard();
+    }
+    if (text.empty()) { Say(L"There is no text on the clipboard."); return; }
+    auto rows = FromTsv(text);
+    size_t w = 1;
+    for (auto& r : rows) w = std::max(w, r.size());
+    if (to.r1 + (int)rows.size() > kMaxRow || to.c1 + (int)w > kMaxCol) { Refuse(L"The text does not fit there."); return; }
+    std::wstring note;
+    int odd = 0;
+    bool ok = Change(L"pasting", false, [&]() -> std::wstring {
+        for (size_t r = 0; r < rows.size(); ++r) for (size_t c = 0; c < rows[r].size(); ++c) {
+            // a text that only looks like a formula stays a text
+            std::wstring no = g_wb.Enter(g_sheet, to.r1 + (int)r, to.c1 + (int)c, rows[r][c], note);
+            if (!no.empty() && rows[r][c][0] == L'=' && g_wb.MayChange(g_sheet, {to.r1 + (int)r, to.c1 + (int)c, to.r1 + (int)r, to.c1 + (int)c}).empty()) {
+                ++odd;
+                no = g_wb.Enter(g_sheet, to.r1 + (int)r, to.c1 + (int)c, L"'" + rows[r][c], note);
+            }
+            if (!no.empty()) return no;
+        }
+        return L"";
+    });
+    if (!ok) return;
+    g_r = to.r1; g_c = to.c1; g_er = to.r1 + (int)rows.size() - 1; g_ec = to.c1 + (int)w - 1;
+    ShowCursor2();
+    ReadCursor(L"Pasted");
+    if (odd) SayAfter(Count(odd, L"text", L"texts") + L" that starts with = could not be used as a formula and stays as text.");
+}
+
+// ---------------------------------------------------------------- find and replace
+static std::wstring Low(std::wstring s) { if (!s.empty()) CharLowerBuffW(&s[0], (DWORD)s.size()); return s; }
+static bool Matches(int s, int r, int c) {
+    std::wstring w = g_case ? g_what : Low(g_what);
+    for (const std::wstring& t0 : {g_wb.Shown(s, r, c), g_wb.EditText(s, r, c)}) {
+        std::wstring t = g_case ? t0 : Low(t0);
+        if (g_whole ? t == w : t.find(w) != std::wstring::npos) return true;
+    }
+    return false;
+}
+static void SwitchSheet(int s) {
+    g_places.resize(g_wb.sheets.size());
+    g_places[g_sheet] = {g_r, g_c, g_top, g_left};
+    g_sheet = s;
+    Place p = g_places[s];
+    g_top = p.top;
+    g_left = p.left;
+    g_r = g_er = p.r;
+    g_c = g_ec = p.c;
+}
+static bool FindCell(bool back) {
+    if (g_what.empty()) { Say(L"Nothing to find. Press Ctrl+F."); return false; }
+    int n = (int)g_wb.sheets.size();
+    std::vector<std::pair<int, std::pair<int, int>>> all;
+    for (int s = 0; s < n; ++s) {
+        if (!g_wb.sheets[s].grid || g_wb.sheets[s].hidden || (!g_everySheet && s != g_sheet)) continue;
+        for (auto& r : g_wb.sheets[s].rows) for (auto& c : r.second.cells) if ((c.second.t != V_EMPTY || c.second.f) && Matches(s, r.first, c.first)) all.push_back({s, {r.first, c.first}});
+    }
+    if (all.empty()) { Say(L"Not found: " + g_what); return false; }
+    std::pair<int, std::pair<int, int>> here{g_sheet, {g_r, g_c}};
+    size_t i;
+    bool wrapped = false;
+    if (!back) { i = std::upper_bound(all.begin(), all.end(), here) - all.begin(); if (i == all.size()) { i = 0; wrapped = true; } }
+    else { i = std::lower_bound(all.begin(), all.end(), here) - all.begin(); if (i == 0) { i = all.size(); wrapped = true; } --i; }
+    std::wstring before;
+    if (all[i].first != g_sheet) { SwitchSheet(all[i].first); before = L"Sheet " + g_wb.sheets[g_sheet].name; }
+    else if (wrapped) before = back ? L"From the end" : L"From the start";
+    GoTo(all[i].second.first, all[i].second.second, before);
+    return true;
+}
+static int ReplaceEverywhere() {
+    int count = 0;
+    Change(L"replacing", false, [&]() -> std::wstring {
+        for (int s = 0; s < (int)g_wb.sheets.size(); ++s) {
+            if (!g_wb.sheets[s].grid || g_wb.sheets[s].hidden || (!g_everySheet && s != g_sheet)) continue;
+            std::vector<std::pair<int, int>> hits;
+            std::wstring w = g_case ? g_what : Low(g_what);
+            auto has = [&](const std::wstring& t0) { std::wstring t = g_case ? t0 : Low(t0); return g_whole ? t == w : t.find(w) != std::wstring::npos; };
+            for (auto& r : g_wb.sheets[s].rows) for (auto& c : r.second.cells) if ((c.second.t != V_EMPTY || c.second.f) && has(g_wb.EditText(s, r.first, c.first))) hits.push_back({r.first, c.first});
+            for (auto& h : hits) {
+                std::wstring t = g_wb.EditText(s, h.first, h.second), low = g_case ? t : Low(t), o, note;
+                if (g_whole) o = g_with;
+                else for (size_t i = 0;;) {
+                    size_t p = low.find(w, i);
+                    if (p == std::wstring::npos) { o += t.substr(i); break; }
+                    o += t.substr(i, p - i) + g_with;
+                    i = p + w.size();
+                }
+                std::wstring no = g_wb.Enter(s, h.first, h.second, o, note);
+                if (!no.empty()) return L"Nothing was replaced. " + Addr(h.first, h.second) + L" on the sheet " + g_wb.sheets[s].name + L": " + no;
+                ++count;
+            }
+        }
+        return L"";
+    }) || (count = -1);
+    return count;
+}
+static INT_PTR CALLBACK FindProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    auto text = [&](int id) { wchar_t b[1000] = L""; GetDlgItemTextW(h, id, b, 1000); return std::wstring(b); };
+    switch (m) {
+    case WM_INITDIALOG:
+        SetDlgItemTextW(h, IDC_XF_WHAT, g_what.c_str());
+        SetDlgItemTextW(h, IDC_XF_REPL, g_with.c_str());
+        CheckDlgButton(h, IDC_XF_CASE, g_case);
+        CheckDlgButton(h, IDC_XF_WHOLE, g_whole);
+        CheckDlgButton(h, IDC_XF_ALLSHEETS, g_everySheet);
+        SetFocus(GetDlgItem(h, l ? IDC_XF_REPL : IDC_XF_WHAT));
+        if (!l) SendDlgItemMessageW(h, IDC_XF_WHAT, EM_SETSEL, 0, -1);
+        AutoCancel(h);
+        return FALSE;
+    case WM_COMMAND: {
+        int id = LOWORD(w);
+        if (id == IDOK || id == IDC_XF_PREV || id == IDC_XF_ALL) {
+            g_what = text(IDC_XF_WHAT);
+            g_with = text(IDC_XF_REPL);
+            g_case = IsDlgButtonChecked(h, IDC_XF_CASE) == BST_CHECKED;
+            g_whole = IsDlgButtonChecked(h, IDC_XF_WHOLE) == BST_CHECKED;
+            g_everySheet = IsDlgButtonChecked(h, IDC_XF_ALLSHEETS) == BST_CHECKED;
+            if (g_what.empty()) { SetFocus(GetDlgItem(h, IDC_XF_WHAT)); return TRUE; }
+            EndDialog(h, id);
+            return TRUE;
+        }
+        if (id == IDCANCEL) { EndDialog(h, IDCANCEL); return TRUE; }
+        break;
+    }
+    }
+    return FALSE;
+}
+static void FindDialog(bool replace) {
+    std::wstring a, b;
+    if (TestInput(a)) {
+        g_what = a;
+        if (!replace) { FindCell(false); return; }
+        TestInput(b);
+        g_with = b;
+        Say(Count(std::max(0, ReplaceEverywhere()), L"cell", L"cells") + L" changed.");
+        return;
+    }
+    INT_PTR k = DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_XFIND), g_book, FindProc, replace);
+    if (k == IDOK) FindCell(false);
+    else if (k == IDC_XF_PREV) FindCell(true);
+    else if (k == IDC_XF_ALL) {
+        int n = ReplaceEverywhere();
+        if (n >= 0) ReadCursor(n ? Count(n, L"cell", L"cells") + L" changed" : L"Not found: " + g_what);
+    }
+}
+
+// ---------------------------------------------------------------- sheets
+static std::wstring SheetWords() {
+    int n = 0, at = 0;
+    for (int i = 0; i < (int)g_wb.sheets.size(); ++i) if (g_wb.sheets[i].grid && !g_wb.sheets[i].hidden) { ++n; if (i == g_sheet) at = n; }
+    return g_wb.sheets[g_sheet].name + (at ? L", sheet " + std::to_wstring(at) + L" of " + std::to_wstring(n) : L", hidden sheet") +
+           (g_wb.sheets[g_sheet].isProtected ? L", protected" : L"");
+}
+static void OpenSheet(int s, const std::wstring& before = L"") {
+    SwitchSheet(s);
+    ShowCursor2();
+    ReadCursor((before.empty() ? L"" : before + L". ") + SheetWords());
+}
+static void NextSheet(int d) {
+    int s = g_sheet;
+    for (;;) {
+        s += d;
+        if (s < 0 || s >= (int)g_wb.sheets.size()) { Say(d > 0 ? L"Last sheet, " + g_wb.sheets[g_sheet].name : L"First sheet, " + g_wb.sheets[g_sheet].name); return; }
+        if (g_wb.sheets[s].grid && !g_wb.sheets[s].hidden) break;
+    }
+    OpenSheet(s);
+}
+static void SheetList() {
+    std::vector<std::wstring> items;
+    std::vector<int> at;
+    int cur = 0;
+    for (int i = 0; i < (int)g_wb.sheets.size(); ++i) {
+        auto& s = g_wb.sheets[i];
+        if (!s.grid || s.hidden == 2) continue;
+        int rows, cols;
+        g_wb.Extent(i, rows, cols);
+        if (i == g_sheet) cur = (int)items.size();
+        items.push_back(s.name + (rows ? L", " + Count(rows, L"row", L"rows") + L", " + Count(cols, L"column", L"columns") : L", empty") + (s.hidden ? L", hidden" : L"") + (s.isProtected ? L", protected" : L""));
+        at.push_back(i);
+    }
+    int k = Pick(L"Sheets", L"&Sheets:", items, cur);
+    if (k >= 0) OpenSheet(at[k]);
+}
+static void NewSheet() {
+    std::wstring name = g_wb.NewSheetName();
+    if (!Prompt(L"Add a Sheet", L"&Name of the new sheet:", name, g_book)) return;
+    if (Change(L"adding a sheet", true, [&] { return g_wb.AddSheet(name); })) OpenSheet((int)g_wb.sheets.size() - 1, L"Added");
+}
+static void RenameSheet() {
+    std::wstring name = g_wb.sheets[g_sheet].name;
+    if (!Prompt(L"Rename the Sheet", L"&New name:", name, g_book) || name == g_wb.sheets[g_sheet].name) return;
+    if (Change(L"renaming the sheet", true, [&] { return g_wb.RenameSheet(g_sheet, name); })) ReadCursor(L"The sheet is now named " + name);
+}
+static void DeleteSheet() {
+    std::wstring name = g_wb.sheets[g_sheet].name, v;
+    int k = TestInput(v) ? (v == L"yes" ? IDYES : IDNO) : Ask(L"Delete the sheet " + name + L" with everything on it?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2);
+    if (k != IDYES) return;
+    int s = g_sheet, to = -1;
+    if (!Change(L"deleting the sheet " + name, true, [&] {
+            std::wstring no = g_wb.DeleteSheet(s);
+            if (no.empty()) {
+                for (int i = std::min(s, (int)g_wb.sheets.size() - 1); i >= 0 && to < 0; --i) if (g_wb.sheets[i].grid && !g_wb.sheets[i].hidden) to = i;
+                for (int i = 0; i < (int)g_wb.sheets.size() && to < 0; ++i) if (g_wb.sheets[i].grid && !g_wb.sheets[i].hidden) to = i;
+                g_sheet = to;
+                if (s < (int)g_places.size()) g_places.erase(g_places.begin() + s);
+                g_places.resize(g_wb.sheets.size());
+                g_r = g_er = g_places[to].r;
+                g_c = g_ec = g_places[to].c;
+                g_top = g_places[to].top;
+                g_left = g_places[to].left;
+            }
+            return no;
+        })) return;
+    g_clip.book = -1;
+    ReadCursor(L"Deleted the sheet " + name + L". " + SheetWords());
+}
+
+// ---------------------------------------------------------------- reading
+static bool IsText(int r, int c) { return g_wb.Get(g_sheet, r, c).t == V_STR; }
+// The headings of a cell: the first text above it in its column, the first text to its left.
+static std::wstring Heading(int r, int c, bool column) {
+    for (auto& t : g_wb.sheets[g_sheet].tables) if (column && t.header && t.a.Has(r, c) && r > t.a.r1) return CellText(g_sheet, t.a.r1, c);
+    std::wstring h;
+    for (int i = 0; i < (column ? std::min(r, 200000) : c); ++i) {
+        int rr = column ? i : r, cc = column ? c : i;
+        if (IsText(rr, cc)) return CellText(g_sheet, rr, cc);
+    }
+    return h;
+}
+static std::wstring Where() {
+    Area a = SheetSelection();
+    std::wstring s = L"Sheet " + SheetWords() + L". ";
+    if (!OneCell()) {
+        s += AreaWords(a) + L" selected";
+        std::wstring m = SumWords(a);
+        return s + (m.empty() ? L", all blank." : L". " + m + L".");
+    }
+    s += L"Cell " + CellWords(g_r, g_c) + L".";
+    std::wstring ch = Heading(g_r, g_c, true), rh = Heading(g_r, g_c, false);
+    if (!ch.empty()) s += L" Column heading: " + ch + L".";
+    if (!rh.empty()) s += L" Row heading: " + rh + L".";
+    return s;
+}
+static std::wstring FormatName(const std::wstring& code) {
+    for (auto& f : kFormats) if (code == f.code) { std::wstring n = f.name; size_t p = n.find(L':'); return p == std::wstring::npos ? n : n.substr(0, p); }
+    return code;
+}
+static void Details() {
+    int r = g_r, c = g_c;
+    const Cell* x = g_wb.At(g_sheet, r, c);
+    int st = g_wb.StyleAt(g_sheet, r, c);
+    std::wstring t = CellText(g_sheet, r, c), o = L"Cell " + CellPlace(r, c) + L", sheet " + g_wb.sheets[g_sheet].name + L"\r\n";
+    o += L"Shows: " + (t.empty() ? L"blank" : t) + L"\r\n";
+    if (x && x->f) {
+        o += L"Formula: =" + ShownFormula(x->f->text) + L"\r\n";
+        std::wstring no = g_wb.CannotAt(g_sheet, r, c);
+        if (!no.empty()) o += L"AccessWord cannot calculate " + no + L". The value is the one saved in the file; Excel calculates it when it opens the file.\r\n";
+        else if (x->stale) o += L"The value is not up to date: the formula uses a cell that AccessWord cannot calculate, or it depends on itself.\r\n";
+    } else if (x && x->t == V_NUM && g_wb.EditText(g_sheet, r, c) != t) o += L"Value: " + g_wb.EditText(g_sheet, r, c) + L"\r\n";
+    std::wstring ch = Heading(r, c, true), rh = Heading(r, c, false);
+    if (!ch.empty()) o += L"Column heading: " + ch + L"\r\n";
+    if (!rh.empty()) o += L"Row heading: " + rh + L"\r\n";
+    o += L"Number format: " + FormatName(g_wb.FormatCode(st)) + L"\r\n";
+    const FontInfo& f = g_wb.Font(st);
+    std::wstring look;
+    if (f.b) look += L"bold, ";
+    if (f.i) look += L"italic, ";
+    if (f.u) look += L"underlined, ";
+    int al = g_wb.Xf(st).align;
+    look += al == 1 ? L"aligned left, " : al == 2 ? L"centered, " : al == 3 ? L"aligned right, " : L"";
+    if (g_wb.Xf(st).wrap) look += L"text wraps, ";
+    look += L"font size " + GeneralNumber(f.size);
+    o += L"Look: " + look + L"\r\n";
+    std::wstring s = g_wb.CommentAt(g_sheet, r, c);
+    if (!s.empty()) o += L"Comment: " + s + L"\r\n";
+    s = g_wb.LinkAt(g_sheet, r, c);
+    if (!s.empty()) o += L"Link: " + s + L"\r\n";
+    auto list = g_wb.Choices(g_sheet, r, c);
+    if (!list.empty()) { o += L"Allowed values (Alt+Down to choose): "; for (size_t i = 0; i < list.size() && i < 50; ++i) o += (i ? L", " : L"") + list[i]; o += L"\r\n"; }
+    s = g_wb.RuleText(g_sheet, r, c);
+    if (!s.empty()) o += L"Takes only: " + s + L"\r\n";
+    if (const Validation* v = g_wb.CheckAt(g_sheet, r, c)) if (!v->prompt.empty()) o += L"Hint: " + v->prompt + L"\r\n";
+    if (const Area* a = g_wb.ArrayAt(g_sheet, r, c)) o += L"Part of an array formula in " + AreaWords(*a) + L"\r\n";
+    for (auto& tb : g_wb.sheets[g_sheet].tables) if (tb.a.Has(r, c)) o += L"In the table " + tb.name + L", " + AreaWords(tb.a) + L"\r\n";
+    if (g_wb.sheets[g_sheet].isProtected) o += g_wb.Xf(st).locked ? L"Locked: the sheet is protected\r\n" : L"Can be changed, though the sheet is protected\r\n";
+    std::wstring fixed;
+    for (size_t i = 0; i < o.size(); ++i) { if (o[i] == L'\n' && (!i || o[i - 1] != L'\r')) fixed += L'\r'; fixed += o[i]; }
+    if (g_autoTest) { g_lastSpoken = fixed; return; }
+    ShowText(L"About Cell " + Addr(r, c), fixed, g_book);
+}
+static void ChooseValue() {
+    auto list = g_wb.Choices(g_sheet, g_r, g_c);
+    std::wstring label = L"&Value for " + Addr(g_r, g_c) + L":";
+    if (list.empty()) {
+        // as in Excel: the texts used in this column
+        std::vector<std::wstring> seen;
+        for (auto& r : g_wb.sheets[g_sheet].rows) {
+            const Cell* x = g_wb.At(g_sheet, r.first, g_c);
+            if (x && x->t == V_STR && !x->f && r.first != g_r) { std::wstring t = g_wb.Shown(g_sheet, r.first, g_c); if (seen.size() < 1000 && std::find(seen.begin(), seen.end(), t) == seen.end()) seen.push_back(t); }
+        }
+        std::sort(seen.begin(), seen.end());
+        list = seen;
+        label = L"&Texts in this column:";
+    }
+    if (list.empty()) { Say(L"This cell has no list of values."); return; }
+    std::wstring no = g_wb.MayChange(g_sheet, {g_r, g_c, g_r, g_c});
+    if (!no.empty()) { Refuse(no); return; }
+    std::wstring now = g_wb.Shown(g_sheet, g_r, g_c), note;
+    int at = (int)(std::find(list.begin(), list.end(), now) - list.begin());
+    int k = Pick(L"Choose", label, list, at < (int)list.size() ? at : 0);
+    if (k < 0) return;
+    std::wstring v = list[k];
+    std::wstring f;
+    if (ParseEntry(v, f, false, 2000).t == V_STR && !v.empty() && (v[0] == L'=' || v[0] == L'\'')) v = L"'" + v;
+    if (Change(L"choosing a value", false, [&] { return g_wb.Enter(g_sheet, g_r, g_c, v, note); })) ReadCursor();
+}
+static void Information() {
+    std::wstring o = g_wb.path.empty() ? L"New workbook, not saved yet\r\n" : g_wb.path + L"\r\n";
+    int hidden = 0, sheets = 0;
+    size_t cells = 0, formulas = 0, comments = 0;
+    for (auto& s : g_wb.sheets) { if (s.hidden) ++hidden; else ++sheets; comments += s.comments.size(); for (auto& r : s.rows) for (auto& c : r.second.cells) { if (c.second.t != V_EMPTY) ++cells; if (c.second.f) ++formulas; } }
+    o += Count(sheets, L"sheet", L"sheets") + (hidden ? L", and " + Count(hidden, L"hidden sheet", L"hidden sheets") : L"") + L"\r\n";
+    o += Count((double)cells, L"filled cell", L"filled cells") + L", " + Count((double)formulas, L"formula", L"formulas") + (comments ? L", " + Count((double)comments, L"comment", L"comments") : L"") + L"\r\n";
+    std::wstring n = g_wb.NotShown();
+    if (!n.empty()) o += L"Not shown here, but kept in the file: " + n + L"\r\n";
+    if (g_wb.macros) o += L"The workbook has macros. They are kept and do not run here.\r\n";
+    if (g_wb.isSigned) o += L"The workbook has a digital signature. Saving a change removes it.\r\n";
+    int stale = g_wb.StaleCount();
+    if (stale) o += Count(stale, L"formula", L"formulas") + L" not up to date. Excel calculates them when it opens the file.\r\n";
+    if (g_autoTest) { g_lastSpoken = o; return; }
+    ShowText(L"Workbook Information", o, g_book);
+}
+
+static const wchar_t* kSheetKeys =
+    L"Moving\r\n"
+    L"Arrows: next cell; its value is read first, then its name (B3)\r\n"
+    L"Ctrl+arrows: the end of the filled cells.  Home: first column.  Ctrl+Home: A1.  Ctrl+End: last filled cell\r\n"
+    L"Page Down / Page Up: 20 rows.  Tab / Shift+Tab: right / left\r\n"
+    L"Ctrl+G or F5: go to a cell, for example C25 or Sheet2!A1\r\n"
+    L"Ctrl+Page Down / Ctrl+Page Up: next / previous sheet.  F7: list of sheets\r\n"
+    L"\r\nReading\r\n"
+    L"Ctrl+Shift+W: where am I, with the headings of the column and row; with cells selected, their sum\r\n"
+    L"F8: all about this cell: formula, format, comment, link, allowed values\r\n"
+    L"\r\nTyping\r\n"
+    L"Type to replace a cell; F2 changes what is there.  Enter: down.  Tab: right.  Escape: leave it as it was\r\n"
+    L"Alt+Enter: a new line in the cell.  Alt+Down: choose from the list of values\r\n"
+    L"A formula starts with =, for example =SUM(B2:B10).  Alt+=: sum of the numbers above or to the left\r\n"
+    L"Ctrl+;: today's date.  Delete: clear.  Ctrl+Z / Ctrl+Y: undo / redo\r\n"
+    L"\r\nSelecting and changing\r\n"
+    L"Shift+arrows: select.  Ctrl+Space: column.  Shift+Space: row.  Ctrl+A: all filled cells\r\n"
+    L"Ctrl+C, X, V: copy, cut, paste.  Ctrl+Shift+V: paste only the values\r\n"
+    L"Ctrl+D / Ctrl+R: fill down / right.  Ctrl++ / Ctrl+-: insert / delete rows or columns\r\n"
+    L"Ctrl+1: number format.  Ctrl+B, I, U: bold, italic, underline.  Ctrl+L, E, Ctrl+Shift+R: left, center, right\r\n"
+    L"Ctrl+Shift+J: merge cells.  Shift+F11: add a sheet\r\n"
+    L"\r\nFiles and finding\r\n"
+    L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+F4 close the workbook\r\n"
+    L"Ctrl+F find, F3 / Shift+F3 next / previous, Ctrl+H replace\r\n"
+    L"Ctrl+F6: to the Word document window and back\r\n";
+
+// ---------------------------------------------------------------- files
+static std::wstring Extension(const std::wstring& p) {
+    size_t d = p.find_last_of(L'.'), s = p.find_last_of(L"\\/");
+    return d == std::wstring::npos || (s != std::wstring::npos && d < s) ? L"" : Low(p.substr(d));
+}
+bool IsWorkbookPath(const std::wstring& p) {
+    std::wstring e = Extension(p);
+    return e == L".xlsx" || e == L".xlsm" || e == L".xltx" || e == L".xltm" || e == L".xls" || e == L".xlsb";
+}
+static bool AskBookPath(std::wstring& out, bool save) {
+    if (g_autoTest) return false;
+    static wchar_t buf[MAX_PATH * 4];
+    buf[0] = 0;
+    if (save && !g_wb.path.empty()) {
+        std::wstring b = g_wb.path.substr(0, g_wb.path.size() - Extension(g_wb.path).size());
+        wcsncpy(buf, b.c_str(), MAX_PATH * 4 - 1);
+    }
+    OPENFILENAMEW o{};
+    o.lStructSize = sizeof(o);
+    o.hwndOwner = g_book ? g_book : g_main;
+    o.lpstrFile = buf;
+    o.nMaxFile = MAX_PATH * 4;
+    const wchar_t* ext = save && g_wb.macros ? L"xlsm" : L"xlsx";
+    o.lpstrDefExt = ext;
+    if (save) {
+        o.lpstrFilter = g_wb.macros ? L"Excel Workbook with Macros (*.xlsm)\0*.xlsm\0" : L"Excel Workbook (*.xlsx)\0*.xlsx\0";
+        o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
+    } else {
+        o.lpstrFilter = L"Excel Workbooks (*.xlsx;*.xlsm)\0*.xlsx;*.xlsm;*.xltx;*.xltm\0All Files (*.*)\0*.*\0";
+        o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
+    }
+    if (!(save ? GetSaveFileNameW(&o) : GetOpenFileNameW(&o))) return false;
+    out = buf;
+    if (save && Extension(out) != std::wstring(L".") + ext) out += std::wstring(L".") + ext;
+    return true;
+}
+bool SaveWorkbookTo(const std::wstring& path) {
+    HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+    std::wstring err;
+    bool ok = g_wb.Save(path, err);
+    SetCursor(old);
+    if (!ok) { Ask(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
+    AddRecent(path);
+    RefreshRecentMenu();
+    Refresh();
+    return true;
+}
+static bool SaveBook(bool ask) {
+    if (!FinishEdit()) return false;
+    std::wstring p = g_wb.path;
+    if (ask || p.empty()) if (!AskBookPath(p, true)) return false;
+    if (!SaveWorkbookTo(p)) return false;
+    int n = g_wb.StaleCount();
+    Say(n ? L"Saved. Excel will calculate " + Count(n, L"formula", L"formulas") + L" when it opens the file." : L"Saved.");
+    return true;
+}
+static bool MayLeave() {
+    if (!g_book) return true;
+    if (!FinishEdit()) return false;
+    if (!g_wb.modified) return true;
+    int r = Ask(L"Save the changes to the workbook?", MB_YESNOCANCEL | MB_ICONQUESTION);
+    if (r == IDCANCEL) return false;
+    return r != IDYES || SaveBook(false);
+}
+
+static bool MakeWindow();
+static void Started(const std::wstring& say) {
+    ++g_bookId;
+    g_clip.book = -1;
+    g_sheet = g_wb.firstSheet;
+    g_places.assign(g_wb.sheets.size(), Place());
+    g_r = g_c = g_er = g_ec = g_top = g_left = 0;
+    Settle(g_r, g_c);
+    g_editing = false;
+    MakeWindow();
+    UseLines(false, L"");
+    ShowCursor2();
+    ReadCursor(SheetWords());
+    if (!g_autoTest) ShowWorkbook();
+    SayAfter(say);
+}
+void NewWorkbook() {
+    if (!MayLeave()) return;
+    g_wb.New();
+    Started(L"");
+}
+bool OpenWorkbook(const std::wstring& path, bool quiet) {
+    if (!MayLeave()) return false;
+    if (Extension(path) == L".xlsb") { Msg(L"Could not open " + path + L".\nIt is an Excel binary workbook (.xlsb). In Excel, save it as an Excel Workbook (.xlsx), and open that here.", MB_ICONERROR, g_book); return false; }
+    HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+    Workbook w;
+    std::wstring err;
+    bool ok = w.Load(path, err);
+    SetCursor(old);
+    if (!ok) { Msg(L"Could not open " + path + L".\n" + err, MB_ICONERROR, g_book); return false; }
+    g_wb = std::move(w);
+    AddRecent(path);
+    RefreshRecentMenu();
+    std::wstring say, n = g_wb.NotShown();
+    if (!n.empty()) say = n + (n.compare(0, 2, L"1 ") == 0 && n.find(L" and ") == std::wstring::npos ? L" is not shown here, but stays in the file." : L" are not shown here, but stay in the file.");
+    if (g_wb.isSigned) say += (say.empty() ? L"" : L" ") + std::wstring(L"The workbook has a digital signature. Saving a change removes it.");
+    if (int k = g_wb.StaleCount()) say += (say.empty() ? L"" : L" ") + Count(k, L"formula", L"formulas") + L" cannot be calculated here.";
+    Started(quiet ? L"" : say);
+    return true;
+}
+
+void AskWorkbook() {
+    std::wstring p;
+    if (AskBookPath(p, false)) OpenPath(p, false);
+}
+
+// ---------------------------------------------------------------- commands
+void SheetCommand(int id) {
+    if (!g_book) return;
+    if (g_editing && id != IDX_KEYS && id != IDX_ABOUT && !FinishEdit()) return;
+    switch (id) {
+    case IDX_NEW: NewWorkbook(); return;
+    case IDX_OPEN: AskWorkbook(); return;
+    case IDX_SAVE: SaveBook(false); break;
+    case IDX_SAVEAS: SaveBook(true); break;
+    case IDX_WORD: ShowWordWindow(); break;
+    case IDX_CLOSE: PostMessageW(g_book, WM_CLOSE, 0, 0); break;
+    case IDX_INFO: Information(); break;
+    case IDX_UNDO: UndoRedo(true); break;
+    case IDX_REDO: UndoRedo(false); break;
+    case IDX_CUT: Copy(true); break;
+    case IDX_COPY: Copy(false); break;
+    case IDX_PASTE: Paste(false); break;
+    case IDX_PASTEVALUES: Paste(true); break;
+    case IDX_CLEAR: ClearCells(); break;
+    case IDX_FILLDOWN: FillFrom(true); break;
+    case IDX_FILLRIGHT: FillFrom(false); break;
+    case IDX_SELALL: {
+        int rows, cols;
+        g_wb.Extent(g_sheet, rows, cols);
+        if (!rows) { Say(L"The sheet is empty."); break; }
+        g_r = g_c = 0;
+        g_er = rows - 1;
+        g_ec = cols - 1;
+        ShowCursor2();
+        ReadCursor();
+        break;
+    }
+    case IDX_SELCOL: { Area a = SheetSelection(); g_r = 0; g_c = a.c1; g_er = kMaxRow - 1; g_ec = a.c2; ShowCursor2(); ReadCursor(); break; }
+    case IDX_SELROW: { Area a = SheetSelection(); g_c = 0; g_r = a.r1; g_ec = kMaxCol - 1; g_er = a.r2; ShowCursor2(); ReadCursor(); break; }
+    case IDX_FIND: FindDialog(false); break;
+    case IDX_FINDNEXT: FindCell(false); break;
+    case IDX_FINDPREV: FindCell(true); break;
+    case IDX_REPLACE: FindDialog(true); break;
+    case IDX_GOTO: {
+        std::wstring v;
+        if (!Prompt(L"Go to Cell", L"&Cell, for example C25 or Sheet2!A1:", v, g_book)) break;
+        while (!v.empty() && iswspace(v.back())) v.pop_back();
+        while (!v.empty() && iswspace(v[0])) v.erase(0, 1);
+        if (v.empty()) break;
+        auto k = Compile(v, g_sheet, g_wb);
+        if (!k->root || k->refs.size() != 1 || !k->cannot.empty() || !g_wb.sheets[k->refs[0].sheet].grid) { Say(L"There is no cell or name " + v + L"."); break; }
+        Ref a = k->refs[0];
+        std::wstring before;
+        if (a.sheet != g_sheet) { SwitchSheet(a.sheet); before = SheetWords(); }
+        GoTo(a.r1, a.c1, before);
+        if (!a.One()) { g_er = a.r2; g_ec = a.c2; ShowCursor2(); ReadCursor(before); }
+        break;
+    }
+    case IDX_EDITCELL: StartEdit(g_wb.EditText(g_sheet, g_r, g_c), false); return;
+    case IDX_INSERT: InsertDeleteAsk(true); break;
+    case IDX_DELETE: InsertDeleteAsk(false); break;
+    case IDX_ROWABOVE: InsertDelete(true, true); break;
+    case IDX_COLLEFT: InsertDelete(false, true); break;
+    case IDX_DELROWS: InsertDelete(true, false); break;
+    case IDX_DELCOLS: InsertDelete(false, false); break;
+    case IDX_SUM: AutoSum(); return;
+    case IDX_TODAY: Today(); break;
+    case IDX_BOLD: FormatCells(ST_BOLD, L"Bold"); break;
+    case IDX_ITALIC: FormatCells(ST_ITALIC, L"Italic"); break;
+    case IDX_UNDERLINE: FormatCells(ST_UNDERLINE, L"Underlined"); break;
+    case IDX_NUMFMT: NumberFormat(); break;
+    case IDX_LEFT: AlignCells(1, L"Aligned left"); break;
+    case IDX_CENTER: AlignCells(2, L"Centered"); break;
+    case IDX_RIGHT: AlignCells(3, L"Aligned right"); break;
+    case IDX_WRAP: WrapCells(); break;
+    case IDX_MERGE: MergeCells(); break;
+    case IDX_UNMERGE: SplitCells(); break;
+    case IDX_COLWIDTH: {
+        Area a = SheetSelection();
+        std::wstring v = GeneralNumber(std::round(g_wb.ColWidth(g_sheet, g_c) * 100) / 100);
+        if (!Prompt(L"Column Width", L"&Width in characters (0 to 255):", v, g_book)) break;
+        double w;
+        if (!ParseNumber(v, w) || w <= 0 || w > 255) { Refuse(L"The width is a number from 1 to 255."); break; }
+        if (Change(L"column width", true, [&] { return g_wb.SetColWidth(g_sheet, a.c1, a.c2, w); })) Say(L"Width " + GeneralNumber(w));
+        break;
+    }
+    case IDX_COLFIT: {
+        Area a = Used(SheetSelection());
+        if (Change(L"fitting columns", true, [&] { return g_wb.SetColWidth(g_sheet, a.c1, a.c2, 0); })) Say(a.c1 == a.c2 ? L"Column " + ColName(a.c1) + L" fits its text" : L"Columns " + ColName(a.c1) + L" to " + ColName(a.c2) + L" fit their text");
+        break;
+    }
+    case IDX_NEXTSHEET: NextSheet(1); break;
+    case IDX_PREVSHEET: NextSheet(-1); break;
+    case IDX_SHEETS: SheetList(); break;
+    case IDX_NEWSHEET: NewSheet(); break;
+    case IDX_RENAMESHEET: RenameSheet(); break;
+    case IDX_DELSHEET: DeleteSheet(); break;
+    case IDX_WHERE: Say(Where()); break;
+    case IDX_DETAILS: Details(); break;
+    case IDX_CHOICES: ChooseValue(); break;
+    case IDX_KEYS: ShowText(L"Keyboard Shortcuts for Excel Workbooks", kSheetKeys, g_book); break;
+    case IDX_ABOUT: ShowAbout(g_book); break;
+    }
+    if (g_book && !g_editing) Title();
+}
+
+// ---------------------------------------------------------------- the cells on the screen
+static void Paint(HWND h) {
+    PAINTSTRUCT ps;
+    HDC dc0 = BeginPaint(h, &ps);
+    RECT rc;
+    GetClientRect(h, &rc);
+    HDC dc = CreateCompatibleDC(dc0);
+    HBITMAP bm = CreateCompatibleBitmap(dc0, std::max(1L, rc.right), std::max(1L, rc.bottom)), ob = (HBITMAP)SelectObject(dc, bm);
+    bool hc = IsHighContrast();
+    FillRect(dc, &rc, GetSysColorBrush(COLOR_WINDOW));
+    COLORREF grid = hc ? GetSysColor(COLOR_WINDOWTEXT) : RGB(217, 217, 217), head = hc ? GetSysColor(COLOR_WINDOW) : RGB(234, 238, 245);
+    HPEN pen = CreatePen(PS_SOLID, 1, grid), op = (HPEN)SelectObject(dc, pen);
+    HBRUSH hb = CreateSolidBrush(head), sel = CreateSolidBrush(hc ? GetSysColor(COLOR_HIGHLIGHT) : RGB(218, 232, 252));
+    HFONT fonts[8] = {};
+    auto font = [&](bool b, bool i, bool u) {
+        HFONT& f = fonts[b + 2 * i + 4 * u];
+        if (!f) f = CreateFontW(-Scale(15), 0, 0, 0, b ? FW_BOLD : FW_NORMAL, i, u, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Nirmala UI");
+        return f;
+    };
+    HFONT of = (HFONT)SelectObject(dc, font(false, false, false));
+    SetBkMode(dc, TRANSPARENT);
+    Area a = SheetSelection();
+    int hw = HeadW(), hh = HeadH();
+    // cells
+    int y = hh;
+    for (int r = g_top; y < rc.bottom && r < kMaxRow; ++r) {
+        int hpx = RowPx(r);
+        if (!hpx) continue;
+        int x = hw;
+        for (int c = g_left; x < rc.right && c < kMaxCol; ++c) {
+            int w = ColPx(c);
+            if (!w) continue;
+            RECT q{x, y, x + w, y + hpx};
+            const Area* m = g_wb.MergeAt(g_sheet, r, c);
+            bool first = !m || (m->r1 == r && m->c1 == c), part = m && !first;
+            if (m && first) { for (int i = c + 1; i <= m->c2 && q.right < rc.right; ++i) q.right += ColPx(i); for (int i = r + 1; i <= m->r2 && q.bottom < rc.bottom; ++i) q.bottom += RowPx(i); }
+            if (part && !((r == g_top && m->r1 < r) || (c == g_left && m->c1 < c))) { x += w; continue; }
+            bool in = a.Has(r, c), cur = r == g_r && c == g_c;
+            RECT inner{q.left + 1, q.top + 1, q.right, q.bottom};
+            FillRect(dc, &inner, in && !cur ? sel : GetSysColorBrush(COLOR_WINDOW));
+            MoveToEx(dc, q.right, q.top, nullptr);
+            LineTo(dc, q.right, q.bottom);
+            LineTo(dc, q.left, q.bottom);
+            int st = g_wb.StyleAt(g_sheet, r, c);
+            std::wstring t = part ? L"" : g_wb.Shown(g_sheet, r, c);
+            if (!t.empty()) {
+                const FontInfo& f = g_wb.Font(st);
+                SelectObject(dc, font(f.b, f.i, f.u));
+                SetTextColor(dc, GetSysColor(in && !cur && hc ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT));
+                int al = g_wb.Xf(st).align;
+                VType vt = g_wb.Get(g_sheet, r, c).t;
+                UINT fmt = al == 2 || (!al && (vt == V_BOOL || vt == V_ERR)) ? DT_CENTER : al == 3 || (!al && vt == V_NUM) ? DT_RIGHT : DT_LEFT;
+                RECT tr{q.left + Scale(4), q.top + 1, q.right - Scale(4), q.bottom - 1};
+                DrawTextW(dc, t.c_str(), (int)std::min<size_t>(t.size(), 400), &tr, fmt | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+            }
+            x += w;
+        }
+        y += hpx;
+    }
+    // headings
+    SelectObject(dc, font(false, false, false));
+    SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+    RECT corner{0, 0, hw, hh};
+    FillRect(dc, &corner, hb);
+    int x = hw;
+    for (int c = g_left; x < rc.right && c < kMaxCol; ++c) {
+        int w = ColPx(c);
+        if (!w) continue;
+        RECT q{x, 0, x + w, hh};
+        FillRect(dc, &q, c >= a.c1 && c <= a.c2 && !hc ? sel : hb);
+        MoveToEx(dc, q.right, 0, nullptr);
+        LineTo(dc, q.right, hh);
+        LineTo(dc, q.left, hh);
+        DrawTextW(dc, ColName(c).c_str(), -1, &q, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        x += w;
+    }
+    y = hh;
+    for (int r = g_top; y < rc.bottom && r < kMaxRow; ++r) {
+        int hpx = RowPx(r);
+        if (!hpx) continue;
+        RECT q{0, y, hw, y + hpx};
+        FillRect(dc, &q, r >= a.r1 && r <= a.r2 && !hc ? sel : hb);
+        MoveToEx(dc, 0, q.bottom, nullptr);
+        LineTo(dc, hw, q.bottom);
+        LineTo(dc, hw, q.top);
+        DrawTextW(dc, std::to_wstring(r + 1).c_str(), -1, &q, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        y += hpx;
+    }
+    RECT cur;
+    if (CellRect(g_r, g_c, cur)) {
+        HBRUSH edge = CreateSolidBrush(hc ? GetSysColor(COLOR_HIGHLIGHT) : RGB(16, 110, 70));
+        for (int i = 0; i < Scale(2); ++i) { FrameRect(dc, &cur, edge); InflateRect(&cur, -1, -1); }
+        DeleteObject(edge);
+    }
+    BitBlt(dc0, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, of);
+    SelectObject(dc, op);
+    SelectObject(dc, ob);
+    for (auto f : fonts) if (f) DeleteObject(f);
+    DeleteObject(pen);
+    DeleteObject(hb);
+    DeleteObject(sel);
+    DeleteObject(bm);
+    DeleteDC(dc);
+    EndPaint(h, &ps);
+}
+
+static bool CellFromPoint(int px, int py, int& r, int& c) {
+    if (px < HeadW() || py < HeadH()) return false;
+    int x = HeadW(), y = HeadH();
+    for (c = g_left; c < kMaxCol - 1 && x + ColPx(c) <= px; ++c) x += ColPx(c);
+    for (r = g_top; r < kMaxRow - 1 && y + RowPx(r) <= py; ++r) y += RowPx(r);
+    return true;
+}
+
+static bool GridKey(WPARAM w) {
+    bool shift = ShiftDown(), ctrl = CtrlDown();
+    int r = shift ? g_er : g_r, c = shift ? g_ec : g_c;
+    auto go = [&](int rr, int cc) { if (shift) Extend(rr, cc); else GoTo(rr, cc); };
+    switch (w) {
+    case VK_LEFT: Arrow(0, -1); return true;
+    case VK_RIGHT: Arrow(0, 1); return true;
+    case VK_UP: Arrow(-1, 0); return true;
+    case VK_DOWN: Arrow(1, 0); return true;
+    case VK_HOME: go(ctrl ? 0 : r, 0); return true;
+    case VK_END: {
+        int rows, cols;
+        g_wb.Extent(g_sheet, rows, cols);
+        if (ctrl) { go(std::max(0, rows - 1), std::max(0, cols - 1)); return true; }
+        int last = 0;  // the last filled cell of the row
+        for (int k = cols - 1; k > 0 && !last; --k) if (Filled(r, k)) last = k;
+        go(r, last);
+        return true;
+    }
+    case VK_NEXT: case VK_PRIOR: {
+        if (ctrl) return false;
+        for (int i = 0; i < 20; ++i) if (!Step(r, c, w == VK_NEXT ? 1 : -1, 0)) break;
+        go(r, c);
+        return true;
+    }
+    case VK_TAB: case VK_RETURN: {
+        if (ctrl) return true;
+        int rr = g_r, cc = g_c, d = shift ? -1 : 1;
+        if (Step(rr, cc, w == VK_RETURN ? d : 0, w == VK_TAB ? d : 0)) GoTo(rr, cc); else Say(Edge(w == VK_RETURN ? d : 0, w == VK_TAB ? d : 0));
+        return true;
+    }
+    case VK_BACK: StartEdit(L"", true); return true;
+    case VK_ESCAPE:
+        if (!OneCell()) GoTo(g_r, g_c);
+        return true;
+    }
+    return false;
+}
+
+static LRESULT CALLBACK GridProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    static wchar_t high;
+    static bool drag;
+    switch (m) {
+    case WM_GETOBJECT: return GridObject(h, w, l);
+    case WM_GETDLGCODE: return DLGC_WANTALLKEYS;
+    case WM_PAINT: Paint(h); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_SIZE: if (g_book && !g_wb.sheets.empty()) Bars(); return 0;
+    case WM_SETFOCUS:
+        InvalidateRect(h, nullptr, FALSE);
+        if (!g_wb.sheets.empty()) GridFocus(h, !g_onFocus.empty() ? g_onFocus : OneCell() ? CellWords(g_r, g_c) : AreaWords(SheetSelection()) + L" selected");
+        g_onFocus.clear();
+        return 0;
+    case WM_KEYDOWN: if (GridKey(w)) return 0; break;
+    case WM_CHAR: {
+        if (g_editing) { SendMessageW(SheetEditBox(), m, w, l); return 0; }  // came before the box was open
+        wchar_t c = (wchar_t)w;
+        if (c < 32 || c == 0x7F || (CtrlDown() && GetKeyState(VK_MENU) >= 0)) return 0;
+        if (c >= 0xD800 && c < 0xDC00) { high = c; return 0; }
+        std::wstring t;
+        if (c >= 0xDC00 && c < 0xE000 && high) t = high;
+        high = 0;
+        StartEdit(t + c, true);
+        return 0;
+    }
+    case WM_LBUTTONDOWN: {
+        if (g_editing && !FinishEdit()) return 0;
+        SetFocus(h);
+        int r, c;
+        if (CellFromPoint(GET_X_LPARAM(l), GET_Y_LPARAM(l), r, c)) { if (ShiftDown()) Extend(r, c); else GoTo(r, c); drag = true; SetCapture(h); }
+        else if (GET_X_LPARAM(l) >= HeadW() && CellFromPoint(GET_X_LPARAM(l), HeadH(), r, c)) { g_r = 0; g_c = g_ec = c; g_er = kMaxRow - 1; int t = g_top; ShowCursor2(); g_top = t; ReadCursor(); }
+        else if (GET_Y_LPARAM(l) >= HeadH() && CellFromPoint(HeadW(), GET_Y_LPARAM(l), r, c)) { g_c = 0; g_r = g_er = r; g_ec = kMaxCol - 1; ShowCursor2(); ReadCursor(); }
+        return 0;
+    }
+    case WM_MOUSEMOVE: {
+        int r, c;
+        if (drag && (w & MK_LBUTTON) && CellFromPoint(GET_X_LPARAM(l), GET_Y_LPARAM(l), r, c) && (r != g_er || c != g_ec)) Extend(r, c);
+        return 0;
+    }
+    case WM_LBUTTONUP: drag = false; ReleaseCapture(); return 0;
+    case WM_LBUTTONDBLCLK: StartEdit(g_wb.EditText(g_sheet, g_r, g_c), false); return 0;
+    case WM_MOUSEWHEEL: {
+        g_top = std::max(0, std::min(kMaxRow - 1, g_top - GET_WHEEL_DELTA_WPARAM(w) / 40));
+        Bars();
+        InvalidateRect(h, nullptr, FALSE);
+        return 0;
+    }
+    case WM_VSCROLL: case WM_HSCROLL: {
+        bool v = m == WM_VSCROLL;
+        SCROLLINFO si{sizeof(si), SIF_ALL, 0, 0, 0, 0, 0};
+        GetScrollInfo(h, v ? SB_VERT : SB_HORZ, &si);
+        int& p = v ? g_top : g_left;
+        switch (LOWORD(w)) {
+        case SB_LINEUP: --p; break;
+        case SB_LINEDOWN: ++p; break;
+        case SB_PAGEUP: p -= si.nPage; break;
+        case SB_PAGEDOWN: p += si.nPage; break;
+        case SB_THUMBTRACK: p = si.nTrackPos; break;
+        }
+        p = std::max(0, std::min((v ? kMaxRow : kMaxCol) - 1, p));
+        Bars();
+        InvalidateRect(h, nullptr, FALSE);
+        return 0;
+    }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+// ---------------------------------------------------------------- the window
+static void Layout() {
+    if (!g_grid) return;
+    RECT rc, sr;
+    GetClientRect(g_book, &rc);
+    SendMessageW(g_bookStatus, WM_SIZE, 0, 0);
+    GetWindowRect(g_bookStatus, &sr);
+    int parts[2] = {rc.right / 2, -1};
+    SendMessageW(g_bookStatus, SB_SETPARTS, 2, (LPARAM)parts);
+    int bar = Scale(30), several = GetWindowLongPtrW(g_lines, GWL_STYLE) & WS_VISIBLE ? Scale(90) : bar;
+    MoveWindow(g_nameBox, Scale(6), Scale(6), Scale(70), bar - Scale(8), TRUE);
+    MoveWindow(g_line, Scale(80), Scale(3), rc.right - Scale(86), bar - Scale(5), TRUE);
+    MoveWindow(g_lines, Scale(80), Scale(3), rc.right - Scale(86), several - Scale(5), TRUE);
+    MoveWindow(g_grid, 0, several, rc.right, std::max(0, (int)(rc.bottom - several - (sr.bottom - sr.top))), TRUE);
+}
+static void Fonts() {
+    static HFONT f;
+    if (f) DeleteObject(f);
+    f = CreateFontW(-Scale(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Nirmala UI");
+    for (HWND h : {g_nameBox, g_line, g_lines}) SendMessageW(h, WM_SETFONT, (WPARAM)f, TRUE);
+}
+
+static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+    case WM_CREATE: {
+        g_book = h;
+        g_nameBox = CreateWindowExW(0, L"STATIC", L"A1", WS_CHILD | WS_VISIBLE | SS_NOPREFIX | SS_CENTER, 0, 0, 0, 0, h, (HMENU)(UINT_PTR)kNameBox, g_inst, nullptr);
+        // the screen reader takes the name of the cell before it as the name of the box
+        g_line = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 0, 0, h, (HMENU)(UINT_PTR)kLine, g_inst, nullptr);
+        g_lines = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL, 0, 0, 0, 0, h, (HMENU)(UINT_PTR)kLines, g_inst, nullptr);
+        SetWindowPos(g_lines, g_nameBox, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        g_grid = CreateWindowExW(0, L"AccessWordCells", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP, 0, 0, 0, 0, h, nullptr, g_inst, nullptr);
+        g_bookStatus = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0, 0, 0, h, nullptr, g_inst, nullptr);
+        SendMessageW(g_line, EM_SETLIMITTEXT, 32767, 0);
+        SendMessageW(g_lines, EM_SETLIMITTEXT, 65534, 0);
+        g_lineProc = (WNDPROC)SetWindowLongPtrW(g_line, GWLP_WNDPROC, (LONG_PTR)LineProc);
+        SetWindowLongPtrW(g_lines, GWLP_WNDPROC, (LONG_PTR)LineProc);
+        Fonts();
+        Layout();
+        return 0;
+    }
+    case WM_SIZE: Layout(); return 0;
+    case WM_DPICHANGED: {
+        RECT* r = (RECT*)l;
+        SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        Fonts();
+        Layout();
+        return 0;
+    }
+    case WM_SETTINGCHANGE: case WM_SYSCOLORCHANGE: case WM_THEMECHANGED: InvalidateRect(g_grid, nullptr, TRUE); break;
+    case WM_SETFOCUS: SetFocus(g_editing ? SheetEditBox() : g_grid); return 0;
+    case WM_ACTIVATE:
+        if (LOWORD(w) != WA_INACTIVE) SetFocus(g_editing ? SheetEditBox() : g_grid);
+        return 0;
+    case WM_TIMER:
+        if (w == kLater) {
+            KillTimer(h, kLater);
+            std::wstring s;
+            s.swap(g_later);
+            if (!s.empty()) SendSpeech(s, false);
+        }
+        return 0;
+    case WM_COMMAND:
+        if (l && (HWND)l != h) return 0;  // the edit boxes
+        SheetCommand(LOWORD(w));
+        return 0;
+    case WM_CLOSE:
+        if (MayLeave()) CloseWorkbookWindow();
+        return 0;
+    case WM_QUERYENDSESSION: return g_wb.modified ? FALSE : TRUE;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static bool MakeWindow() {
+    if (g_book) return true;
+    static bool done;
+    if (!done) {
+        done = true;
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = BookProc;
+        wc.hInstance = g_inst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hIcon = (HICON)GetClassLongPtrW(g_main, GCLP_HICON);
+        wc.hIconSm = (HICON)GetClassLongPtrW(g_main, GCLP_HICONSM);
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.lpszClassName = L"AccessWordBook";
+        wc.lpszMenuName = MAKEINTRESOURCEW(IDR_SHEETMENU);
+        RegisterClassExW(&wc);
+        wc.lpfnWndProc = GridProc;
+        wc.style = CS_DBLCLKS;
+        wc.hbrBackground = nullptr;
+        wc.lpszClassName = L"AccessWordCells";
+        wc.lpszMenuName = nullptr;
+        RegisterClassExW(&wc);
+        g_keys = LoadAcceleratorsW(g_inst, MAKEINTRESOURCEW(IDR_SHEETACCEL));
+        GridAccInit(PlaceOnScreen);
+        // how Windows writes short dates and groups digits
+        wchar_t b[80] = L"";
+        if (!g_autoTest) {
+            if (GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTDATE, b, 80) > 1) {
+                std::wstring f;
+                for (wchar_t c : std::wstring(b)) if (c != L'\'') f += (wchar_t)towlower(c);
+                if (f.find(L'd') != std::wstring::npos && f.find(L'm') != std::wstring::npos && f.find(L'y') != std::wstring::npos) {
+                    g_numLocale.shortDate = f;
+                    g_numLocale.dateOrder = f.find(L'y') < f.find(L'm') && f.find(L'y') < f.find(L'd') ? 2 : f.find(L'm') < f.find(L'd') ? 0 : 1;
+                }
+            }
+            if (GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SGROUPING, b, 80) > 1) g_numLocale.indianGroups = std::wstring(b).compare(0, 3, L"3;2") == 0;
+        }
+    }
+    CreateWindowExW(0, L"AccessWordBook", L"AccessWord Excel", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1040, 760, nullptr, nullptr, g_inst, nullptr);
+    return g_book != nullptr;
+}
+
+void ShowWorkbook() {
+    if (!g_book) return;
+    ShowWindow(g_book, IsIconic(g_book) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(g_book);
+    SetFocus(g_editing ? SheetEditBox() : g_grid);
+}
+
+void CloseWorkbookWindow() {
+    HWND h = g_book;
+    g_editing = false;
+    g_book = g_grid = g_line = g_lines = g_nameBox = g_bookStatus = nullptr;
+    DestroyWindow(h);
+    g_wb = Workbook();
+    g_clip.book = -1;
+    WorkbookClosed();
+}
+
+bool SheetKeys(MSG* msg) {
+    if (!g_book || (msg->hwnd != g_book && !IsChild(g_book, msg->hwnd))) return false;
+    if (g_editing && msg->message == WM_KEYDOWN) {
+        // the box has its own keys; only these act on the workbook
+        bool ctrl = CtrlDown();
+        if (!(ctrl && (msg->wParam == 'S' || msg->wParam == VK_F6 || msg->wParam == VK_F4)) && msg->wParam != VK_F1) return false;
+    } else if (g_editing) return false;
+    return TranslateAcceleratorW(g_book, g_keys, msg) != 0;
+}

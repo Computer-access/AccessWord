@@ -1,0 +1,190 @@
+// The Excel workbook window: menu, shortcuts, dialogs. Included by app.rc.
+#include "sheetres.h"
+
+IDR_SHEETMENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New Workbook\tCtrl+N",            IDX_NEW
+        MENUITEM "&Open Workbook...\tCtrl+O",        IDX_OPEN
+        MENUITEM "&Save\tCtrl+S",                    IDX_SAVE
+        MENUITEM "Save &As...\tCtrl+Shift+S",        IDX_SAVEAS
+        MENUITEM SEPARATOR
+        MENUITEM "Workbook &Information...",         IDX_INFO
+        MENUITEM "&Word Document Window\tCtrl+F6",   IDX_WORD
+        MENUITEM SEPARATOR
+        MENUITEM "&Close Workbook\tCtrl+F4",         IDX_CLOSE
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z",                    IDX_UNDO
+        MENUITEM "&Redo\tCtrl+Y",                    IDX_REDO
+        MENUITEM SEPARATOR
+        MENUITEM "&Edit Cell\tF2",                   IDX_EDITCELL
+        MENUITEM "Cu&t\tCtrl+X",                     IDX_CUT
+        MENUITEM "&Copy\tCtrl+C",                    IDX_COPY
+        MENUITEM "&Paste\tCtrl+V",                   IDX_PASTE
+        MENUITEM "Paste &Values\tCtrl+Shift+V",      IDX_PASTEVALUES
+        MENUITEM "C&lear\tDelete",                   IDX_CLEAR
+        MENUITEM "Fill &Down\tCtrl+D",               IDX_FILLDOWN
+        MENUITEM "Fill Ri&ght\tCtrl+R",              IDX_FILLRIGHT
+        MENUITEM SEPARATOR
+        MENUITEM "Select &All\tCtrl+A",              IDX_SELALL
+        MENUITEM "Select Colu&mn\tCtrl+Space",       IDX_SELCOL
+        MENUITEM "Select Ro&w\tShift+Space",         IDX_SELROW
+        MENUITEM SEPARATOR
+        MENUITEM "&Find...\tCtrl+F",                 IDX_FIND
+        MENUITEM "Find &Next\tF3",                   IDX_FINDNEXT
+        MENUITEM "Find Pre&vious\tShift+F3",         IDX_FINDPREV
+        MENUITEM "Replace...\tCtrl+H",               IDX_REPLACE
+        MENUITEM "G&o to Cell...\tCtrl+G",           IDX_GOTO
+    END
+    POPUP "&Insert"
+    BEGIN
+        MENUITEM "&Rows Above",                      IDX_ROWABOVE
+        MENUITEM "&Columns to the Left",             IDX_COLLEFT
+        MENUITEM "Rows or Columns...\tCtrl++",       IDX_INSERT
+        MENUITEM SEPARATOR
+        MENUITEM "&Delete Rows",                     IDX_DELROWS
+        MENUITEM "D&elete Columns",                  IDX_DELCOLS
+        MENUITEM "Delete Rows or Columns...\tCtrl+-", IDX_DELETE
+        MENUITEM SEPARATOR
+        MENUITEM "&Sum\tAlt+=",                      IDX_SUM
+        MENUITEM "&Today's Date\tCtrl+;",            IDX_TODAY
+    END
+    POPUP "F&ormat"
+    BEGIN
+        MENUITEM "&Number Format...\tCtrl+1",        IDX_NUMFMT
+        MENUITEM "&Bold\tCtrl+B",                    IDX_BOLD
+        MENUITEM "&Italic\tCtrl+I",                  IDX_ITALIC
+        MENUITEM "&Underline\tCtrl+U",               IDX_UNDERLINE
+        MENUITEM SEPARATOR
+        MENUITEM "Align &Left\tCtrl+L",              IDX_LEFT
+        MENUITEM "C&enter\tCtrl+E",                  IDX_CENTER
+        MENUITEM "Align &Right\tCtrl+Shift+R",       IDX_RIGHT
+        MENUITEM "&Wrap Text",                       IDX_WRAP
+        MENUITEM SEPARATOR
+        MENUITEM "&Merge Cells\tCtrl+Shift+J",       IDX_MERGE
+        MENUITEM "&Split Merged Cells",              IDX_UNMERGE
+        MENUITEM SEPARATOR
+        MENUITEM "&Column Width...",                 IDX_COLWIDTH
+        MENUITEM "&Fit Columns to Their Text",       IDX_COLFIT
+    END
+    POPUP "&Sheet"
+    BEGIN
+        MENUITEM "&Next Sheet\tCtrl+PgDn",           IDX_NEXTSHEET
+        MENUITEM "&Previous Sheet\tCtrl+PgUp",       IDX_PREVSHEET
+        MENUITEM "&List of Sheets...\tF7",           IDX_SHEETS
+        MENUITEM SEPARATOR
+        MENUITEM "&Add a Sheet...\tShift+F11",       IDX_NEWSHEET
+        MENUITEM "&Rename This Sheet...",            IDX_RENAMESHEET
+        MENUITEM "&Delete This Sheet...",            IDX_DELSHEET
+    END
+    POPUP "&Read"
+    BEGIN
+        MENUITEM "&Where Am I\tCtrl+Shift+W",        IDX_WHERE
+        MENUITEM "&All About This Cell...\tF8",      IDX_DETAILS
+        MENUITEM "&Choose From the List...\tAlt+Down", IDX_CHOICES
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Keyboard Shortcuts\tF1",          IDX_KEYS
+        MENUITEM "&About AccessWord",                IDX_ABOUT
+    END
+END
+
+IDR_SHEETACCEL ACCELERATORS
+BEGIN
+    "N",        IDX_NEW,         VIRTKEY, CONTROL
+    "O",        IDX_OPEN,        VIRTKEY, CONTROL
+    "S",        IDX_SAVE,        VIRTKEY, CONTROL
+    "S",        IDX_SAVEAS,      VIRTKEY, CONTROL, SHIFT
+    VK_F6,      IDX_WORD,        VIRTKEY, CONTROL
+    VK_F4,      IDX_CLOSE,       VIRTKEY, CONTROL
+    "W",        IDX_CLOSE,       VIRTKEY, CONTROL
+    "Z",        IDX_UNDO,        VIRTKEY, CONTROL
+    "Y",        IDX_REDO,        VIRTKEY, CONTROL
+    VK_F2,      IDX_EDITCELL,    VIRTKEY
+    "X",        IDX_CUT,         VIRTKEY, CONTROL
+    "C",        IDX_COPY,        VIRTKEY, CONTROL
+    "V",        IDX_PASTE,       VIRTKEY, CONTROL
+    "V",        IDX_PASTEVALUES, VIRTKEY, CONTROL, SHIFT
+    VK_DELETE,  IDX_CLEAR,       VIRTKEY
+    "D",        IDX_FILLDOWN,    VIRTKEY, CONTROL
+    "R",        IDX_FILLRIGHT,   VIRTKEY, CONTROL
+    "A",        IDX_SELALL,      VIRTKEY, CONTROL
+    VK_SPACE,   IDX_SELCOL,      VIRTKEY, CONTROL
+    VK_SPACE,   IDX_SELROW,      VIRTKEY, SHIFT
+    "F",        IDX_FIND,        VIRTKEY, CONTROL
+    VK_F3,      IDX_FINDNEXT,    VIRTKEY
+    VK_F3,      IDX_FINDPREV,    VIRTKEY, SHIFT
+    "H",        IDX_REPLACE,     VIRTKEY, CONTROL
+    "G",        IDX_GOTO,        VIRTKEY, CONTROL
+    VK_F5,      IDX_GOTO,        VIRTKEY
+    VK_OEM_PLUS, IDX_INSERT,     VIRTKEY, CONTROL, SHIFT
+    VK_ADD,     IDX_INSERT,      VIRTKEY, CONTROL
+    VK_OEM_MINUS, IDX_DELETE,    VIRTKEY, CONTROL
+    VK_SUBTRACT, IDX_DELETE,     VIRTKEY, CONTROL
+    VK_OEM_PLUS, IDX_SUM,        VIRTKEY, ALT
+    VK_OEM_1,   IDX_TODAY,       VIRTKEY, CONTROL
+    "1",        IDX_NUMFMT,      VIRTKEY, CONTROL
+    "B",        IDX_BOLD,        VIRTKEY, CONTROL
+    "I",        IDX_ITALIC,      VIRTKEY, CONTROL
+    "U",        IDX_UNDERLINE,   VIRTKEY, CONTROL
+    "L",        IDX_LEFT,        VIRTKEY, CONTROL
+    "E",        IDX_CENTER,      VIRTKEY, CONTROL
+    "R",        IDX_RIGHT,       VIRTKEY, CONTROL, SHIFT
+    "J",        IDX_MERGE,       VIRTKEY, CONTROL, SHIFT
+    VK_NEXT,    IDX_NEXTSHEET,   VIRTKEY, CONTROL
+    VK_PRIOR,   IDX_PREVSHEET,   VIRTKEY, CONTROL
+    VK_F7,      IDX_SHEETS,      VIRTKEY
+    VK_F11,     IDX_NEWSHEET,    VIRTKEY, SHIFT
+    "W",        IDX_WHERE,       VIRTKEY, CONTROL, SHIFT
+    VK_F8,      IDX_DETAILS,     VIRTKEY
+    VK_DOWN,    IDX_CHOICES,     VIRTKEY, ALT
+    VK_F1,      IDX_KEYS,        VIRTKEY
+END
+
+IDD_PICK DIALOGEX 0, 0, 260, 170
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Choose"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "", IDC_PICK_LABEL, 7, 7, 246, 10
+    LISTBOX         IDC_PICK_LIST, 7, 20, 246, 122, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 144, 149, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 203, 149, 50, 14
+END
+
+IDD_NUMFMT DIALOGEX 0, 0, 280, 178
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Number Format"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "&Format:", -1, 7, 7, 266, 10
+    LISTBOX         IDC_NF_LIST, 7, 19, 266, 98, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Format &code, as in Excel:", -1, 7, 125, 100, 10
+    EDITTEXT        IDC_NF_CODE, 110, 123, 163, 13, ES_AUTOHSCROLL
+    LTEXT           "&This cell will show:", -1, 7, 143, 100, 10
+    EDITTEXT        IDC_NF_SAMPLE, 110, 141, 163, 13, ES_AUTOHSCROLL | ES_READONLY
+    DEFPUSHBUTTON   "OK", IDOK, 164, 159, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 223, 159, 50, 14
+END
+
+IDD_XFIND DIALOGEX 0, 0, 290, 92
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Find and Replace"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Fi&nd what:", -1, 7, 9, 55, 10
+    EDITTEXT        IDC_XF_WHAT, 65, 7, 145, 13, ES_AUTOHSCROLL
+    LTEXT           "Re&place with:", -1, 7, 27, 55, 10
+    EDITTEXT        IDC_XF_REPL, 65, 25, 145, 13, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "Match &case", IDC_XF_CASE, 65, 43, 140, 10
+    AUTOCHECKBOX    "&Whole cell only", IDC_XF_WHOLE, 65, 56, 140, 10
+    AUTOCHECKBOX    "All &sheets", IDC_XF_ALLSHEETS, 65, 69, 140, 10
+    DEFPUSHBUTTON   "&Find Next", IDOK, 220, 7, 63, 14
+    PUSHBUTTON      "Find Pre&vious", IDC_XF_PREV, 220, 25, 63, 14
+    PUSHBUTTON      "Replace &All", IDC_XF_ALL, 220, 43, 63, 14
+    PUSHBUTTON      "Close", IDCANCEL, 220, 71, 63, 14
+END

@@ -1,0 +1,70 @@
+# Temporary: checks the workbook window with the real NVDA and the saved files with the Open XML SDK.
+name: tmp-excel
+on:
+  push:
+    branches: [claude/excel-editor]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: msys2
+        uses: msys2/setup-msys2@v2
+        with: {msystem: MINGW64, update: false, install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils}
+      - name: Build
+        shell: cmd
+        run: |
+          set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
+          call build.cmd
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-exe, path: build/AccessWord.exe, retention-days: 1}
+  selftest:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-exe, path: build}
+      - name: Self-test
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          copy lib\nvdaControllerClient64.dll build\
+          $dir = "$PWD\build\test"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          python tests\make_word_like.py $dir
+          python tests\make_excel_like.py $dir
+          $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--selftest', "$dir\selftest.txt", $dir -PassThru
+          $null = $p.Handle
+          $done = $p.WaitForExit(600000)
+          Get-Content "$dir\selftest.txt" -Encoding utf8
+          if (-not $done) { $p.Kill() }
+          "exit code $($p.ExitCode)"
+      - name: Open XML SDK
+        if: always()
+        shell: pwsh
+        run: |
+          mkdir v | Out-Null; cd v
+          dotnet new console | Out-Null
+          dotnet add package DocumentFormat.OpenXml | Select-Object -Last 1
+          copy ..\citmp\validate.cs Program.cs
+          dotnet run -- (Get-ChildItem ..\build\test\excel_*.xlsx | ForEach-Object FullName)
+  nvda:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-exe, path: build}
+      - name: NVDA
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          copy lib\nvdaControllerClient64.dll build\
+          choco install nvda -y --no-progress | Select-Object -Last 3
+          New-Item -ItemType Directory -Force build\test | Out-Null
+          python tests\make_excel_like.py build\test
+          $env:PYTHONIOENCODING = 'utf-8'
+          python citmp\nvda_check.py

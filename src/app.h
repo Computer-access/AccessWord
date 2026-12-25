@@ -8,6 +8,7 @@
 #include "model.h"
 #include "render.h"
 
+extern HINSTANCE g_inst;
 extern HWND g_main, g_edit, g_hidden;
 extern Document g_doc;
 extern int g_page;
@@ -32,3 +33,16 @@ bool BackspaceWaiting();
 void FlushBackspace();
 void SetCaret(LONG c);
 int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir);
+
+// used by the workbook window (sheetui.cpp)
+void SendSpeech(const std::wstring& s, bool interrupt);
+int Msg(const std::wstring& text, UINT flags, HWND owner = nullptr);
+bool Prompt(const std::wstring& title, const std::wstring& label, std::wstring& value, HWND owner = nullptr);
+void ShowText(const std::wstring& title, const std::wstring& body, HWND owner = nullptr);
+bool TestInput(std::wstring& v);  // the next answer of the self-test
+void AddRecent(const std::wstring& path);
+void RefreshRecentMenu();
+bool IsHighContrast();
+void ShowAbout(HWND owner);
+void ShowWordWindow();
+void WorkbookClosed();
