@@ -39,7 +39,13 @@ body.append(p('Numbers', ppr='<w:pPr><w:pStyle w:val="Heading2"/></w:pPr>'))
 body.append('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4508"/><w:gridCol w:w="4508"/></w:tblGrid>'
             + ''.join('<w:tr w:rsidR="00A1">' + ''.join(f'<w:tc><w:tcPr><w:tcW w:w="4508" w:type="dxa"/></w:tcPr>{p(v)}</w:tc>' for v in row) + '</w:tr>'
                       for row in (('Month', 'Sales'), ('January', '5'))) + '</w:tbl>')
-body.append(p(''))
+# merged cells, shading, a highlighted word and an internal link: AccessWord shows none of these,
+# and they must stay when the whole document gets a new format
+body.append('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4508"/><w:gridCol w:w="4508"/></w:tblGrid>'
+            '<w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:tcPr><w:tcW w:w="9016" w:type="dxa"/><w:gridSpan w:val="2"/><w:shd w:val="clear" w:color="auto" w:fill="FFCC00"/></w:tcPr>' + p('Merged heading') + '</w:tc></w:tr>'
+            '<w:tr><w:tc><w:tcPr><w:tcW w:w="4508" w:type="dxa"/></w:tcPr>' + p('Left') + '</w:tc><w:tc><w:tcPr><w:tcW w:w="4508" w:type="dxa"/></w:tcPr>' + p('Right') + '</w:tc></w:tr></w:tbl>')
+body.append('<w:p><w:pPr><w:keepNext/><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:rPr><w:smallCaps/><w:highlight w:val="yellow"/><w:lang w:val="kn-IN"/></w:rPr><w:t>Marked</w:t></w:r>'
+            '<w:hyperlink w:anchor="here" w:history="1"><w:r><w:t xml:space="preserve"> back to the first paragraph</w:t></w:r></w:hyperlink></w:p>')
 for i in range(60):
     text = f'Long paragraph {i + 1}. ' + 'Words that fill the page so that Word moves on to a new page. ' * 6
     extra = '<w:r><w:lastRenderedPageBreak/></w:r>' if i in (20, 45) else ''

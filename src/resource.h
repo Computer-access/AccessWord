@@ -63,6 +63,9 @@
 #define IDD_SORT         290
 #define IDC_SORT_WHAT    291
 #define IDC_SORT_ORDER   292
+#define IDD_SELALL       295
+#define IDC_SELALL_PAGE  296
+#define IDC_SELALL_ALL   297
 
 /* main window children */
 #define IDC_EDIT         300
@@ -131,6 +134,10 @@
 #define IDM_FMT_LS_115     40431
 #define IDM_FMT_LS_15      40432
 #define IDM_FMT_LS_2       40433
+#define IDM_FMT_LARGER     40440
+#define IDM_FMT_SMALLER    40441
+#define IDM_FMT_PLUS1      40442
+#define IDM_FMT_MINUS1     40443
 
 /* References */
 #define IDM_REF_READ       40501

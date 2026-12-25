@@ -58,12 +58,30 @@ struct Table {
     size_t Columns() const;
 };
 
+// A change of character format given to all the text of the document at once.
+struct RunChange {
+    uint8_t mask = 0, flags = 0;                       // which RunFlags change, and their new values
+    bool setFont = false, setSize = false, setColor = false;
+    std::wstring font;
+    uint16_t halfPts = 0;                              // 0 = the size of the style
+    uint32_t color = kAutoColor;
+    int step = 0;                                      // larger or smaller, see StepSize
+    uint16_t base = 24;                                // size of normal text without its own size
+};
+// Next font size in half points. Steps of 1 and -1 go through the usual sizes (... 11, 12, 14,
+// 16 ...), steps of 2 and -2 are one point.
+uint16_t StepSize(uint16_t halfPts, int step);
+
 struct Block {
     bool isTable = false;
     Para p;
     Table t;
     std::string raw;   // original XML, valid while !dirty
     bool dirty = true;
+    // Format given to the whole document at once, not yet in raw. It is put into the original
+    // XML on saving, so merged cells, bookmarks and all that AccessWord does not show stay.
+    std::vector<RunChange> runChanges;
+    bool paraChanged = false;
     const Para& First() const;  // first paragraph (of the first cell for a table)
 };
 

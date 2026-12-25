@@ -10,6 +10,20 @@ bool SameFormat(const Run& a, const Run& b) {
            a.color == b.color && a.link == b.link;
 }
 
+uint16_t StepSize(uint16_t halfPts, int step) {
+    static const int sizes[] = {8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72};
+    int hp = halfPts, n = hp;
+    if (step == 2 || step == -2) n = hp + step;
+    else if (step == 1) {
+        n = (hp / 20 + 1) * 20;  // above 72: 80, 90, 100 ...
+        for (int s : sizes) if (s * 2 > hp) { n = s * 2; break; }
+    } else if (step == -1) {
+        n = hp > 160 ? ((hp + 19) / 20 - 1) * 20 : hp - 2;
+        if (hp > 16 && hp <= 160) for (int s : sizes) if (s * 2 < hp) n = s * 2;
+    }
+    return (uint16_t)std::max(2, std::min(3276, n));  // Word's limits: 1 to 1638 points
+}
+
 std::wstring Para::Text() const {
     std::wstring s;
     for (auto& r : runs) if (r.kind == RK_TEXT) s += r.text;

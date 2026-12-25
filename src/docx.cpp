@@ -9,6 +9,7 @@
 #include <functional>
 
 #include "chart.h"
+#include "render.h"
 #include "xml.h"
 
 namespace {
@@ -1015,7 +1016,8 @@ std::string RunsXml(SaveCtx& s, const std::vector<Run>& runs) {
 
 const char* kMarker = "<w:r><w:lastRenderedPageBreak/></w:r>";
 
-std::string ParaXml(SaveCtx& s, const Para& p, bool pageStart) {
+// Paragraph properties written from the model: <w:pPr>...</w:pPr>, or nothing.
+std::string ParaPropsXml(SaveCtx& s, const Para& p) {
     Document& d = s.d;
     std::vector<std::pair<int, std::string>> kids;
     for (auto& [n, x] : SplitSeq(p.extra)) kids.push_back({PPrOrder(n), x});
@@ -1064,12 +1066,15 @@ std::string ParaXml(SaveCtx& s, const Para& p, bool pageStart) {
     }
     if (!p.sectPr.empty()) kids.push_back({34, PatchSectPr(s, p.sectPr)});
     std::stable_sort(kids.begin(), kids.end(), [](auto& a, auto& b) { return a.first < b.first; });
-    std::string x = "<w:p>";
-    if (!kids.empty()) {
-        x += "<w:pPr>";
-        for (auto& k : kids) x += k.second;
-        x += "</w:pPr>";
-    }
+    if (kids.empty()) return "";
+    std::string x = "<w:pPr>";
+    for (auto& k : kids) x += k.second;
+    return x + "</w:pPr>";
+}
+
+std::string ParaXml(SaveCtx& s, const Para& p, bool pageStart) {
+    Document& d = s.d;
+    std::string x = "<w:p>" + ParaPropsXml(s, p);
     if (p.brBefore) x += "<w:r><w:br w:type=\"page\"/></w:r>";
     if (pageStart) x += kMarker;
     // a paragraph-level object (equation) goes directly into the paragraph
@@ -1115,8 +1120,168 @@ void InsertMarker(std::string& x) {
     }
 }
 
-std::string RawXml(SaveCtx& s, const Block& b, bool pageStart) {
-    std::string x = b.raw;
+int RPrOrder(const std::string& n) {
+    static const char* order[] = {"w:rStyle", "w:rFonts", "w:b", "w:bCs", "w:i", "w:iCs", "w:caps", "w:smallCaps",
+                                  "w:strike", "w:dstrike", "w:outline", "w:shadow", "w:emboss", "w:imprint",
+                                  "w:noProof", "w:snapToGrid", "w:vanish", "w:webHidden", "w:color", "w:spacing",
+                                  "w:w", "w:kern", "w:position", "w:sz", "w:szCs", "w:highlight", "w:u", "w:effect",
+                                  "w:bdr", "w:shd", "w:fitText", "w:vertAlign", "w:rtl", "w:cs", "w:em", "w:lang",
+                                  "w:eastAsianLayout", "w:specVanish", "w:oMath", "w:rPrChange"};
+    const int count = (int)(sizeof(order) / sizeof(order[0]));
+    for (int i = 0; i < count; ++i) if (n == order[i]) return i;
+    return count;
+}
+
+// The original XML of one run with the format changes put into its w:rPr.
+std::string ChangedRun(const std::string& run, const std::vector<RunChange>& changes, int heading) {
+    std::string start;
+    auto kids = SplitElement(run, start);
+    bool text = false, note = false;
+    for (auto& [n, x] : kids) {
+        if (n == "w:t" || n == "w:tab" || n == "w:br" || n == "w:cr" || n == "w:sym" || n == "w:noBreakHyphen") text = true;
+        else if (n == "w:footnoteReference" || n == "w:endnoteReference") note = true;
+        else if (n == "w:drawing" || n == "w:pict" || n == "w:object" || n == "mc:AlternateContent") return run;
+    }
+    if (!text) return run;
+    std::string propStart = "<w:rPr>";
+    std::vector<std::pair<std::string, std::string>> props;
+    bool had = !kids.empty() && kids[0].first == "w:rPr";
+    if (had) props = SplitElement(kids[0].second, propStart);
+    auto drop = [&](std::initializer_list<const char*> names) {
+        props.erase(std::remove_if(props.begin(), props.end(), [&](const std::pair<std::string, std::string>& k) {
+            for (const char* n : names) if (k.first == n) return true;
+            return false;
+        }), props.end());
+    };
+    auto add = [&](const char* name, const std::string& attr) {
+        props.push_back({name, std::string("<") + name + attr + "/>"});
+    };
+    for (const RunChange& c : changes) {
+        if (c.mask & RF_BOLD) {
+            drop({"w:b", "w:bCs"});
+            if ((c.flags & RF_BOLD) && !heading) { add("w:b", ""); add("w:bCs", ""); }
+        }
+        if (c.mask & RF_ITALIC) {
+            drop({"w:i", "w:iCs"});
+            if (c.flags & RF_ITALIC) { add("w:i", ""); add("w:iCs", ""); }
+        }
+        if (c.mask & RF_UNDERLINE) {
+            drop({"w:u"});
+            if (c.flags & RF_UNDERLINE) add("w:u", " w:val=\"single\"");
+        }
+        if (c.mask & RF_STRIKE) {
+            drop({"w:strike", "w:dstrike"});
+            if (c.flags & RF_STRIKE) add("w:strike", "");
+        }
+        if ((c.mask & (RF_SUPER | RF_SUB)) && !note) {
+            drop({"w:vertAlign"});
+            if (c.flags & RF_SUPER) add("w:vertAlign", " w:val=\"superscript\"");
+            else if (c.flags & RF_SUB) add("w:vertAlign", " w:val=\"subscript\"");
+        }
+        if (c.setFont) {
+            std::string f = XmlEscapeW(c.font, true);
+            drop({"w:rFonts"});
+            add("w:rFonts", " w:ascii=\"" + f + "\" w:hAnsi=\"" + f + "\" w:cs=\"" + f + "\"");
+        }
+        if (c.setSize) {
+            drop({"w:sz", "w:szCs"});
+            std::string v = " w:val=\"" + std::to_string(c.halfPts) + "\"";
+            if (c.halfPts) { add("w:sz", v); add("w:szCs", v); }
+        }
+        if (c.step) {
+            int now = 0;
+            for (auto& k : props) if (k.first == "w:sz") now = ToInt(AttrOf(k.second, "w:val"));
+            if (now <= 0) now = HeadingHalfPts(heading, c.base);
+            drop({"w:sz", "w:szCs"});
+            std::string v = " w:val=\"" + std::to_string(StepSize((uint16_t)now, c.step)) + "\"";
+            add("w:sz", v);
+            add("w:szCs", v);
+        }
+        if (c.setColor) {
+            drop({"w:color"});
+            char buf[32];
+            snprintf(buf, sizeof buf, " w:val=\"%06X\"", (unsigned)(c.color & 0xFFFFFF));
+            if (c.color != kAutoColor) add("w:color", buf);
+        }
+    }
+    std::stable_sort(props.begin(), props.end(), [](auto& a, auto& b) { return RPrOrder(a.first) < RPrOrder(b.first); });
+    std::string x = start;
+    if (!props.empty()) {
+        x += propStart;
+        for (auto& k : props) x += k.second;
+        x += "</w:rPr>";
+    }
+    for (size_t i = had ? 1 : 0; i < kids.size(); ++i) x += kids[i].second;
+    return x + "</w:r>";
+}
+
+// The original XML of a block with the format given to the whole document put into it. Only
+// the paragraph properties and the run properties change; everything else stays as it was.
+// Returns "" when the XML and the model do not have the same paragraphs.
+std::string ChangedXml(SaveCtx& s, const Block& b) {
+    std::vector<const Para*> paras;
+    if (b.isTable) { for (auto& row : b.t.rows) for (auto& c : row) for (auto& p : c) paras.push_back(&p); }
+    else paras.push_back(&b.p);
+    const std::string& src = b.raw;
+    std::string x;
+    size_t copied = 0, k = 0;
+    const Para* p = nullptr;  // the paragraph being read
+    XmlReader r(src);
+    XTok t;
+    auto copyTo = [&](size_t at) { x.append(src, copied, at - copied); copied = at; };
+    while (r.Next(t)) {
+        if (t.type == XTok::END) { if (t.name == "w:p") p = nullptr; continue; }
+        if (t.type != XTok::START) continue;
+        std::string_view n = t.name;
+        if (n == "w:p") {
+            if (k >= paras.size()) return "";
+            const Para* np = paras[k++];
+            if (!t.selfClose) p = np;
+            if (!b.paraChanged) continue;
+            std::string props = ParaPropsXml(s, *np);
+            if (t.selfClose) {
+                if (props.empty()) continue;
+                copyTo(t.begin);
+                std::string tag = src.substr(t.begin, t.end - t.begin);
+                x += tag.substr(0, tag.rfind('/')) + ">" + props + "</w:p>";
+                copied = t.end;
+                continue;
+            }
+            size_t at = t.end;
+            copyTo(at);
+            x += props;
+            XTok u;
+            while (r.Next(u) && u.type == XTok::TEXT) {}
+            if (u.type == XTok::START && u.name == "w:pPr") copied = r.SkipElement(u);  // the old ones
+            else r.Seek(at);
+            continue;
+        }
+        if (!p) {
+            if (n == "w:tblPr" || n == "w:tblGrid" || n == "w:tblPrEx" || n == "w:trPr" || n == "w:tcPr") r.SkipElement(t);
+            continue;
+        }
+        if (n == "w:r") {
+            size_t b0 = t.begin, e = r.SkipElement(t);
+            if (t.selfClose || b.runChanges.empty()) continue;
+            std::string run = src.substr(b0, e - b0), nr = ChangedRun(run, b.runChanges, p->heading);
+            if (nr == run) continue;
+            copyTo(b0);
+            x += nr;
+            copied = e;
+            continue;
+        }
+        // the same containers as ParseInline reads
+        if (n == "w:hyperlink" || n == "w:smartTag" || n == "w:customXml" || n == "w:sdt" || n == "w:sdtContent" ||
+            n == "w:ins" || n == "w:moveTo" || n == "w:fldSimple" || n == "w:dir" || n == "w:bdo") continue;
+        r.SkipElement(t);
+    }
+    if (k != paras.size()) return "";
+    copyTo(src.size());
+    return x;
+}
+
+std::string RawXml(SaveCtx& s, const Block& b, const std::string& raw, bool pageStart) {
+    std::string x = raw;
     ReplaceAll(x, kMarker, "");
     ReplaceAll(x, "<w:lastRenderedPageBreak/>", "");
     if (!b.isTable && !b.p.sectPr.empty()) {
@@ -1377,7 +1542,17 @@ bool SaveDocx(Document& d, const std::wstring& path, std::wstring& error) {
         bool pageStart = i > 0 && d.pageStart[page] == (int)i;
         Block& b = d.blocks[i];
         std::string x;
-        if (!b.dirty && !b.raw.empty()) { x = RawXml(s, b, pageStart); s.thisNewNumber = false; }
+        bool keep = !b.dirty && !b.raw.empty();
+        if (keep && (b.paraChanged || !b.runChanges.empty())) {
+            s.thisNewNumber = false;
+            std::string changed = ChangedXml(s, b);
+            keep = !changed.empty();
+            if (keep) x = RawXml(s, b, changed, pageStart);
+        } else if (keep) {
+            x = RawXml(s, b, b.raw, pageStart);
+            s.thisNewNumber = false;
+        }
+        if (keep) {}
         else if (b.isTable) { x = TableXml(s, b.t, pageStart); }
         else x = ParaXml(s, b.p, pageStart);
         s.prevNewNumber = s.thisNewNumber;
@@ -1505,7 +1680,13 @@ bool SaveDocx(Document& d, const std::wstring& path, std::wstring& error) {
 
     // the saved file is now the original
     for (auto& f : s.onSuccess) f();
-    for (size_t i = 0; i < d.blocks.size(); ++i) { d.blocks[i].raw = std::move(blockXml[i]); d.blocks[i].dirty = false; }
+    for (size_t i = 0; i < d.blocks.size(); ++i) {
+        Block& b = d.blocks[i];
+        b.raw = std::move(blockXml[i]);
+        b.dirty = false;
+        b.runChanges.clear();
+        b.paraChanged = false;
+    }
     for (auto& [idx, id] : noteRawUpdate) {
         Note& n = d.notes[idx];
         n.id = id;
