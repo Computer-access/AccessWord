@@ -448,15 +448,22 @@ void ParseTable(Ctx& c, const XTok& start, Table& tb) {
             (t.name == "w:tblPr" ? tb.tblPr : tb.tblGrid) = c.src.substr(t.begin, e - t.begin);
         } else if (t.name == "w:tr") {
             tb.rows.emplace_back();
+            tb.props.emplace_back();
             auto& row = tb.rows.back();
+            auto& props = tb.props.back();
             if (t.selfClose) continue;
             XTok u;
             while (c.r.Next(u)) {
                 if (u.type == XTok::END) { if (u.name == "w:tr") break; continue; }
                 if (u.type != XTok::START) continue;
-                if (u.name == "w:trPr" || u.name == "w:tblPrEx") { c.r.SkipElement(u); continue; }
+                if (u.name == "w:trPr" || u.name == "w:tblPrEx") {
+                    size_t e = c.r.SkipElement(u);
+                    props.tr += c.src.substr(u.begin, e - u.begin);
+                    continue;
+                }
                 if (u.name != "w:tc") continue;
                 row.emplace_back();
+                props.tc.emplace_back();
                 auto& cell = row.back();
                 if (u.selfClose) continue;
                 XTok v;
@@ -470,7 +477,10 @@ void ParseTable(Ctx& c, const XTok& start, Table& tb) {
                         for (auto& nr : nested.rows)
                             for (auto& nc : nr)
                                 for (auto& np : nc) cell.push_back(std::move(np));
-                    } else if (v.name == "w:tcPr") c.r.SkipElement(v);
+                    } else if (v.name == "w:tcPr") {
+                        size_t e = c.r.SkipElement(v);
+                        props.tc.back() = c.src.substr(v.begin, e - v.begin);
+                    }
                 }
                 if (cell.empty()) cell.emplace_back();
             }
@@ -1332,17 +1342,40 @@ std::string TableXml(SaveCtx& s, const Table& t, bool pageStart) {
     }
     size_t gridCols = 0;
     for (size_t p = t.tblGrid.find("<w:gridCol"); p != std::string::npos; p = t.tblGrid.find("<w:gridCol", p + 1)) ++gridCols;
-    if (gridCols == cols) x += t.tblGrid;
+    bool props = t.props.size() == t.rows.size();
+    auto rowProps = [&](size_t r) { return props && t.props[r].tc.size() == t.rows[r].size() ? &t.props[r] : nullptr; };
+    size_t kept = 0;  // columns of the grid used by the rows that keep Word's cells
+    for (size_t r = 0; r < t.rows.size(); ++r) {
+        if (!rowProps(r)) continue;
+        size_t n = 0;
+        for (auto& tc : t.props[r].tc) {
+            size_t at = tc.find("<w:gridSpan");
+            n += at == std::string::npos ? 1 : std::max(1, ToInt(AttrOf(tc.substr(at, tc.find('>', at) + 1 - at), "w:val"), 1));
+        }
+        kept = std::max(kept, n);
+    }
+    size_t grid = std::max(cols, std::max(kept, kept ? gridCols : 0));
+    if (gridCols == grid) x += t.tblGrid;
     else {
         x += "<w:tblGrid>";
-        for (size_t c = 0; c < cols; ++c) x += "<w:gridCol w:w=\"" + std::to_string(cw) + "\"/>";
+        for (size_t c = 0; c < grid; ++c) x += "<w:gridCol w:w=\"" + std::to_string(textW / (int)grid) + "\"/>";
         x += "</w:tblGrid>";
     }
     bool first = true;
-    for (auto& row : t.rows) {
+    for (size_t r = 0; r < t.rows.size(); ++r) {
+        auto& row = t.rows[r];
+        const Table::RowProps* rp = rowProps(r);
         x += "<w:tr>";
-        for (size_t c = 0; c < cols; ++c) {
-            x += "<w:tc><w:tcPr><w:tcW w:w=\"" + std::to_string(cw) + "\" w:type=\"dxa\"/></w:tcPr>";
+        if (rp) x += rp->tr;
+        size_t cells = rp ? row.size() : cols;
+        for (size_t c = 0; c < cells; ++c) {
+            x += "<w:tc>";
+            if (rp) x += rp->tc[c];
+            else {
+                x += "<w:tcPr><w:tcW w:w=\"" + std::to_string(cw) + "\" w:type=\"dxa\"/>";
+                if (c + 1 == cells && grid > cells) x += "<w:gridSpan w:val=\"" + std::to_string(grid - cells + 1) + "\"/>";
+                x += "</w:tcPr>";
+            }
             if (c < row.size() && !row[c].empty()) {
                 for (auto& p : row[c]) { x += ParaXml(s, p, first && pageStart); first = false; }
             } else {

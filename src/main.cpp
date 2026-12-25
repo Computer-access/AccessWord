@@ -470,15 +470,24 @@ static void MergePage(std::vector<Block> nb) {
         n.dirty = true;
         if (j >= om) continue;
         const Block& o = d.blocks[a + pre + j];
-        if (!n.isTable && !o.isTable) {
-            if (n.p.heading == o.p.heading) n.p.styleId = o.p.styleId;
-            else if (!o.p.heading && !d.headingStyles.count(o.p.styleId) && !n.p.heading) n.p.styleId = o.p.styleId;
-            if (n.p.list == o.p.list && n.p.listLevel == o.p.listLevel) n.p.numId = o.p.numId;
-            n.p.extra = o.p.extra;
-        } else if (n.isTable && o.isTable) {
-            n.t.tblPr = o.t.tblPr;
-            n.t.tblGrid = o.t.tblGrid;
+        if (!n.isTable && !o.isTable) KeepParaDetails(d, n.p, o.p);
+    }
+    // tables: in order when there are as many as before, else the one with the most equal rows
+    std::vector<int> newT, oldT;
+    for (int j = 0; j < nm; ++j) if (nb[pre + j].isTable) newT.push_back(pre + j);
+    for (int j = 0; j < om; ++j) if (d.blocks[a + pre + j].isTable) oldT.push_back(a + pre + j);
+    bool inOrder = newT.size() == oldT.size();
+    for (size_t k = 0; k < newT.size(); ++k) {
+        Table& t = nb[newT[k]].t;
+        size_t from = inOrder ? k : oldT.size();
+        int most = 0;
+        for (size_t q = 0; !inOrder && q < oldT.size(); ++q) {
+            int same = oldT[q] < 0 ? 0 : SameRows(t, d.blocks[oldT[q]].t);
+            if (same > most) { most = same; from = q; }
         }
+        if (from >= oldT.size()) continue;
+        KeepTableDetails(d, t, d.blocks[oldT[from]].t);
+        oldT[from] = -1;
     }
     if (!sects.empty()) {
         // section breaks stay at the end of the changed part
@@ -2201,7 +2210,7 @@ static std::vector<Block> CopiedBlocks() {
             }
             return true;
         });
-        if (b.isTable && !same) { b.t.tblPr.clear(); b.t.tblGrid.clear(); }
+        if (b.isTable && !same) b.t.tblPr.clear();  // names a style of the other file
         b.raw.clear();
         b.dirty = true;
         b.runChanges.clear();

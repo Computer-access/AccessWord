@@ -106,8 +106,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `ChangeAllPages` = undo state, change, show the page, select again. The model functions give the same result as the
   editor on each page; the self-test compares both for every format (`TestSelectAll`).
 - Saving: a clean block keeps its raw XML and gets `runChanges` / `paraChanged`; `ChangedXml` (docx.cpp) puts them into
-  w:rPr / w:pPr. So merged cells, bookmarks, highlights stay. (Editing a table on its page still writes it again from
-  the model, without merged cells.)
+  w:rPr / w:pPr. So merged cells, bookmarks, highlights stay.
 - `g_docUndo`: whole documents kept before a change to all pages or a sort. Ctrl+Z uses them when the editor has no undo
   of its own. `g_docUndoStale` (an edit was committed since) drops them at the next `ShowPage`; commands that change
   blocks directly call `DropDocUndo`.
@@ -117,6 +116,13 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   like [1] and the notes at the end, because the Rich Edit drops RTF footnotes silently.
 - Paragraph formats on all pages also go to table cells, as in Word. With one page selected the Rich Edit does not
   give them to the cells.
+
+## Merged cells (unreleased)
+- `Table::props` keeps each row's w:trPr and each cell's w:tcPr as XML. The editor shows a row with merged cells filled
+  up with empty cells; `KeepTableDetails` (from `MergePage`) matches the edited rows with the old ones, takes the filling
+  away and gives the properties back; `TableXml` writes them. Text typed in a filling cell divides that row's merged
+  cells, and text typed in a cell merged with the one above gives it its own cell: Word would hide it otherwise.
+- A table inside a table is still shown as plain paragraphs of its cell, and is written so when the table is edited.
 
 ## What the format keys and headings say (unreleased)
 - `ToggleEffect`: "Selected text is bold." (no selection: "Bold on"). Partly bold text becomes bold, as in Word.

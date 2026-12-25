@@ -789,6 +789,116 @@ static void TestAnnouncements() {
     g_doc.modified = false;
 }
 
+// ---------------------------------------------------------------- tables of a Word file, edited on their page
+// The XML of the table that has this text.
+static std::string TableWith(const std::string& doc, const std::string& text) {
+    size_t at = doc.find(">" + text), a = at == std::string::npos ? at : doc.rfind("<w:tbl>", at);
+    size_t e = at == std::string::npos ? at : doc.find("</w:tbl>", at);
+    return a == std::string::npos || e == std::string::npos ? "" : doc.substr(a, e - a);
+}
+
+// The XML of the row that has this text.
+static std::string RowWith(const std::string& table, const std::string& text) {
+    size_t at = table.find(">" + text), a = std::string::npos;
+    if (at == a) return "";
+    for (size_t q = 0; (q = table.find("<w:tr", q)) != std::string::npos && q < at; ++q)
+        if (table[q + 5] == '>' || table[q + 5] == ' ') a = q;
+    return a == std::string::npos ? "" : table.substr(a, table.find("</w:tr>", at) - a);
+}
+
+static void TestTableEdit(const std::wstring& dir) {
+    Log(L"== Editing a table with merged cells");
+    std::wstring word = dir + L"\\word_sample.docx", saved = dir + L"\\word_table_edited.docx";
+    if (GetFileAttributesW(word.c_str()) == INVALID_FILE_ATTRIBUTES) { Log(L"word_sample.docx not found, skipped"); return; }
+    auto open = [&](const wchar_t* text) {  // the page with the text, the caret after it
+        SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+        OpenPath(word, true);
+        for (int pg = 0; pg < g_doc.PageCount(); ++pg)
+            if (PageText(pg).find(text) != std::wstring::npos) { ShowPage(pg, 0, 0); break; }
+        SetCaret((LONG)(EditorText().find(text) + wcslen(text)));
+    };
+    auto save = [&]() {
+        std::string x;
+        zipx::Reader z;
+        if (!SaveTo(saved) || !z.Open(saved) || !z.Read("word/document.xml", x)) return std::string();
+        return x;
+    };
+    auto reads = [&](const std::wstring& what) {  // opened again it is the same
+        std::vector<Block> want = g_doc.blocks;
+        std::wstring first;
+        bool ok = OpenPath(saved, true) && !DifferentBlocks(want, g_doc.blocks, first);
+        Check(ok, what + L": opens the same " + first);
+    };
+    auto has = [](const std::string& s, std::initializer_list<const char*> parts) {
+        for (const char* p : parts) if (s.find(p) == std::string::npos) return false;
+        return true;
+    };
+
+    // a cell changed, and a new paragraph above the table in the same visit
+    open(L"Left");
+    Type(L" EDITED");
+    SetCaret((LONG)EditorText().find(L"Another table"));
+    Type(L"New line\r");
+    std::string t = TableWith(save(), "Merged heading");
+    Check(has(t, {"Left EDITED"}) && has(RowWith(t, "Merged heading"), {"<w:tblHeader/>", "<w:gridSpan w:val=\"2\"/>", "w:fill=\"FFCC00\"", "w:w=\"9016\""}) &&
+              CountOf(t, "<w:tc>") == 3, L"a cell edited: the merged heading, its shading and the repeated heading row stay");
+    reads(L"a cell edited");
+
+    // text in the merged cell itself, and cells merged down
+    open(L"Wide");
+    Type(L" EDITED");
+    SetCaret((LONG)(EditorText().find(L"Three") + 5));
+    Type(L" EDITED");
+    t = TableWith(save(), "Wide EDITED");
+    Check(has(RowWith(t, "Wide EDITED"), {"<w:gridSpan w:val=\"2\"/>"}) && has(t, {"<w:vMerge w:val=\"restart\"/>", "<w:vMerge/>", "<w:cantSplit/>",
+              "w:fill=\"00CCFF\"", "Three EDITED", "<w:gridCol w:w=\"3006\"/>"}) && CountOf(t, "<w:tc>") == 8 && CountOf(t, "<w:keepNext/>") == 8,
+          L"cells merged across and down stay, with the details of their paragraphs");
+    reads(L"merged cells edited");
+
+    // text typed where Word would hide it: beside a merged cell, and under one
+    open(L"Four");
+    size_t four = EditorText().find(L"Four");
+    SetCaret((LONG)four - 1);  // the empty cell under "Tall"
+    Type(L"under");
+    t = TableWith(save(), "Tall");
+    Check(has(t, {">under<", "<w:vMerge w:val=\"restart\"/>"}) && !has(t, {"<w:vMerge/>"}), L"text typed in a cell merged with the one above is not hidden");
+    reads(L"typed under a merged cell");
+    open(L"Merged heading");
+    SetCaret(Caret() + 1);  // the empty cell the editor shows beside it
+    Type(L"beside");
+    t = TableWith(save(), "Merged heading");
+    Check(has(t, {">beside<"}) && !has(t, {"<w:gridSpan"}) && CountOf(t, "<w:tc>") == 4, L"text typed beside a merged cell gets its own cell");
+    reads(L"typed beside a merged cell");
+
+    // a new row at the end (Tab in the last cell)
+    open(L"Five");
+    size_t rows = 0;
+    SendMessageW(g_edit, WM_KEYDOWN, VK_TAB, 0);
+    SendMessageW(g_edit, WM_CHAR, VK_TAB, 0);
+    CommitPage();
+    for (auto& b : g_doc.blocks) if (b.isTable && b.First().Text() == L"Wide") rows = b.t.rows.size();
+    t = TableWith(save(), "Wide");
+    Check(rows == 4 && has(t, {"<w:gridSpan w:val=\"2\"/>", "<w:vMerge w:val=\"restart\"/>", "<w:vMerge/>"}) && CountOf(t, "<w:tc>") == 11,
+          L"a new row (rows " + std::to_wstring(rows) + L") leaves the merged cells");
+    reads(L"a new row");
+
+    // changes to the whole document
+    open(L"Left");
+    g_testInputs = {L"Four", L"FOUR"};
+    HandleCommand(IDM_EDIT_REPLACE);
+    t = TableWith(save(), "Wide");
+    Check(has(t, {"FOUR", "<w:gridSpan w:val=\"2\"/>", "<w:vMerge/>"}), L"replace all leaves the merged cells");
+    open(L"Left");
+    SelectAllAs(L"all");
+    HandleCommand(IDM_EDIT_COPY);
+    ResetDocument();
+    HandleCommand(IDM_EDIT_PASTE);
+    t = TableWith(save(), "Wide");
+    Check(has(t, {"<w:gridSpan w:val=\"2\"/>", "<w:vMerge/>", "<w:gridCol w:w=\"3006\"/>"}), L"pasting all pages in a new document keeps merged cells");
+    SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+    g_doc.modified = false;
+}
+
 static void TestNewDocument(const std::wstring& dir) {
     Log(L"== New document");
     ResetDocument();
@@ -1264,6 +1374,7 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestBigDocument(workDir);
     TestWordSample(workDir);
     TestSelectAll(workDir);
+    TestTableEdit(workDir);
     TestCommands(workDir);
     Log(L"== Done in " + std::to_wstring(Now() - t0) + L" ms: " + std::to_wstring(g_pass) + L" passed, " +
         std::to_wstring(g_fail) + L" failed");

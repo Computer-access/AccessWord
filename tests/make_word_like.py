@@ -45,6 +45,14 @@ body.append(p('Another table'))
 body.append('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4508"/><w:gridCol w:w="4508"/></w:tblGrid>'
             '<w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:tcPr><w:tcW w:w="9016" w:type="dxa"/><w:gridSpan w:val="2"/><w:shd w:val="clear" w:color="auto" w:fill="FFCC00"/></w:tcPr>' + p('Merged heading') + '</w:tc></w:tr>'
             '<w:tr><w:tc><w:tcPr><w:tcW w:w="4508" w:type="dxa"/></w:tcPr>' + p('Left') + '</w:tc><w:tc><w:tcPr><w:tcW w:w="4508" w:type="dxa"/></w:tcPr>' + p('Right') + '</w:tc></w:tr></w:tbl>')
+def tc(props, text):
+    return f'<w:tc><w:tcPr>{props}</w:tcPr>' + p(text, ppr='<w:pPr><w:keepNext/></w:pPr>') + '</w:tc>'
+W1 = '<w:tcW w:w="3005" w:type="dxa"/>'
+body.append(p('Table with cells merged down'))
+body.append('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3005"/><w:gridCol w:w="3005"/><w:gridCol w:w="3006"/></w:tblGrid>'
+            '<w:tr>' + tc('<w:tcW w:w="6010" w:type="dxa"/><w:gridSpan w:val="2"/>', 'Wide') + tc(W1, 'One') + '</w:tr>'
+            '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + tc(W1 + '<w:vMerge w:val="restart"/>', 'Tall') + tc(W1, 'Two') + tc(W1 + '<w:shd w:val="clear" w:color="auto" w:fill="00CCFF"/>', 'Three') + '</w:tr>'
+            '<w:tr>' + tc(W1 + '<w:vMerge/>', '') + tc(W1, 'Four') + tc(W1, 'Five') + '</w:tr></w:tbl>')
 body.append('<w:p><w:pPr><w:keepNext/><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:rPr><w:smallCaps/><w:highlight w:val="yellow"/><w:lang w:val="kn-IN"/></w:rPr><w:t>Marked</w:t></w:r>'
             '<w:hyperlink w:anchor="here" w:history="1"><w:r><w:t xml:space="preserve"> back to the first paragraph</w:t></w:r></w:hyperlink></w:p>')
 for i in range(60):
