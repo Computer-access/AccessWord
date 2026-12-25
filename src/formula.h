@@ -55,6 +55,9 @@ struct Compiled {
     bool unknownName = false;  // "cannot" is a function or name that Excel does not have either
 };
 
+std::vector<std::wstring> FunctionNames();                             // the ones that can be calculated
+bool FunctionTakes(const std::wstring& name, int lo, int hi);          // hi -1: any number
+
 // text is without the leading "=". sheet is the sheet the formula stands in.
 std::shared_ptr<Compiled> Compile(const std::wstring& text, int sheet, const CellSource& src);
 

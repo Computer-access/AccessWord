@@ -14,7 +14,9 @@
 
 #include "app.h"
 #include "gridacc.h"
+#include "sheetdlg.h"
 #include "sheetres.h"
+#include "sort.h"
 
 using namespace xl;
 
@@ -97,6 +99,10 @@ static int Ask(const std::wstring& text, UINT flags) {
     return Msg(text, flags, g_book);
 }
 static void Refuse(const std::wstring& why) { Ask(why, MB_ICONEXCLAMATION); }
+
+static std::wstring Low(std::wstring s);
+static Area Used(Area a);
+static bool IsText(int r, int c);
 
 // ---------------------------------------------------------------- the cursor
 int SheetNow() { return g_sheet; }
@@ -769,6 +775,121 @@ static void AutoSum() {
     if (f == L"=SUM()") SendMessageW(SheetEditBox(), EM_SETSEL, 5, 5);
 }
 
+// Choose a Formula: at the caret when a formula is being typed, or into a cell. With cells selected they go into
+// the first box, and the result goes under them (beside them for one row).
+static void ChooseFormula() {
+    bool typing = g_editing;
+    Area a = SheetSelection();
+    std::wstring first, place = Addr(g_r, g_c), f;
+    int r = g_r, c = g_c;
+    if (!typing) {
+        if (!OneCell()) {
+            Area u = a;
+            int rows, cols;
+            g_wb.Extent(g_sheet, rows, cols);
+            if (a.r2 == kMaxRow - 1) { first = ColName(a.c1) + L":" + ColName(a.c2); place = L""; }
+            else if (a.c2 == kMaxCol - 1) { first = std::to_wstring(a.r1 + 1) + L":" + std::to_wstring(a.r2 + 1); place = L""; }
+            else { first = RangeName(u.r1, u.c1, u.r2, u.c2); if (a.r1 == a.r2) { r = a.r1; c = std::min(kMaxCol - 1, a.c2 + 1); } else { r = std::min(kMaxRow - 1, a.r2 + 1); c = a.c1; } place = Addr(r, c); }
+        } else {
+            auto num = [&](int rr, int cc) { return rr >= 0 && cc >= 0 && g_wb.Get(g_sheet, rr, cc).t == V_NUM; };
+            int k = r - 1;
+            if (num(k, c)) { while (num(k - 1, c)) --k; first = RangeName(k, c, r - 1, c); }
+            else if (k = c - 1; num(r, k)) { while (num(r, k - 1)) --k; first = RangeName(r, k, r, c - 1); }
+        }
+    }
+    LeaveCells();
+    const FnHelp* h = nullptr;
+    for (;;) {
+        h = PickFormula(g_book, h);
+        if (!h) { if (typing) SetFocus(SheetEditBox()); return; }
+        // numbers beside the cell are a guess for formulas that take a list of cells first
+        std::wstring n = Low(h->needs);
+        bool list = n.compare(0, 4, L"cell") == 0 || n.compare(0, 3, L"all") == 0 || n.compare(0, 5, L"numbe") == 0;
+        FillEnd e = FillFormula(g_book, *h, g_sheet, r, c, OneCell() && !(list && n.compare(0, 7, L"number;") != 0 && n != L"number") ? L"" : first, typing ? nullptr : &place, f);
+        if (e == FILL_BACK) continue;
+        if (e == FILL_CANCEL) { if (typing) SetFocus(SheetEditBox()); return; }
+        break;
+    }
+    if (typing) {
+        HWND b = SheetEditBox();
+        SetFocus(b);
+        SendMessageW(b, EM_REPLACESEL, TRUE, (LPARAM)((BoxText().empty() ? L"=" : L"") + f).c_str());
+        g_overwrite = false;
+        return;
+    }
+    if (!ParseAddr(place, r, c)) return;
+    Settle(r, c);
+    std::wstring was = g_wb.Shown(g_sheet, r, c), note;
+    g_r = g_er = r;
+    g_c = g_ec = c;
+    if (Change(L"the formula " + std::wstring(h->name) + L" in " + Addr(r, c), false, [&] { return g_wb.Enter(g_sheet, r, c, L"=" + f, note); })) {
+        ReadCursor(was.empty() ? L"Formula inserted" : L"Formula inserted in place of " + was);
+        SayAfter(note);
+    }
+}
+
+// ---------------------------------------------------------------- sort and filter
+static std::vector<std::wstring> ColumnNames(const Area& a, bool head) {
+    std::vector<std::wstring> v;
+    for (int c = a.c1; c <= a.c2; ++c) { std::wstring t = head ? CellText(g_sheet, a.r1, c) : L""; v.push_back(t.empty() ? L"Column " + ColName(c) : t + L", column " + ColName(c)); }
+    return v;
+}
+static void SortRows() {
+    Area a = OneCell() ? g_wb.Region(g_sheet, g_r, g_c) : Used(SheetSelection());
+    if (a.r1 == a.r2) { Say(L"Go to a cell of the list first, or select its rows."); return; }
+    SortChoice2 k;
+    k.col = std::max(0, std::min(a.c2, g_c) - a.c1);
+    // headings: only texts in the first row, and the second row is not like it
+    bool texts = true, other = false;
+    for (int c = a.c1; c <= a.c2; ++c) {
+        VType x = g_wb.Get(g_sheet, a.r1, c).t, y = g_wb.Get(g_sheet, a.r1 + 1, c).t;
+        texts &= x == V_STR || x == V_EMPTY;
+        other |= x == V_STR && y != V_STR;
+        if (g_wb.Font(g_wb.StyleAt(g_sheet, a.r1, c)).b && !g_wb.Font(g_wb.StyleAt(g_sheet, a.r1 + 1, c)).b) other = true;
+    }
+    Area t;
+    int table;
+    bool inTable = g_wb.FilterAt(g_sheet, a.r1, a.c1, t, table) && table >= 0 && t.r1 == a.r1;
+    k.head = inTable || (texts && (other || a.c1 == a.c2));
+    LeaveCells();
+    if (!SortDialog(g_book, [&](bool head) { return ColumnNames(a, head); }, k)) return;
+    Area body = a;
+    if (k.head) ++body.r1;
+    int c = std::min(a.c2, a.c1 + k.col);
+    std::wstring sample;
+    for (int r = body.r1; r <= body.r2 && sample.size() < 4000; ++r) if (IsText(r, c)) sample += g_wb.Shown(g_sheet, r, c) + L" ";
+    std::wstring loc = SortLocale(sample);
+    if (Change(L"sorting", true, [&] { return g_wb.Sort(g_sheet, body, c, k.down, [&](const std::wstring& x, const std::wstring& y) { return CompareWords(x, y, loc); }); }))
+        GoTo(body.r1, c, L"Sorted " + Count(body.r2 - body.r1 + 1, L"row", L"rows"));
+}
+static void FilterRows() {
+    Area a;
+    int table;
+    if (!g_wb.FilterAt(g_sheet, g_r, g_c, a, table) || !a.Has(g_r, g_c)) a = OneCell() ? g_wb.Region(g_sheet, g_r, g_c) : Used(SheetSelection());
+    if (a.r1 == a.r2) { Say(L"Go to a cell of the list first. Its first row has the headings."); return; }
+    FilterChoice k;
+    k.col = std::max(0, std::min(a.c2, g_c) - a.c1);
+    if (g_r > a.r1 && a.Has(g_r, g_c)) k.value = g_wb.Shown(g_sheet, g_r, g_c);
+    auto values = [&](int col) {
+        std::vector<std::wstring> v;
+        for (int r = a.r1 + 1; r <= a.r2 && v.size() < 5000; ++r) { std::wstring t = g_wb.Shown(g_sheet, r, a.c1 + col); if (!t.empty()) v.push_back(t); }
+        std::sort(v.begin(), v.end());
+        v.erase(std::unique(v.begin(), v.end()), v.end());
+        return v;
+    };
+    LeaveCells();
+    if (!FilterDialog(g_book, ColumnNames(a, true), values, k)) return;
+    int shown = 0, c = a.c1 + k.col;
+    if (!Change(L"the filter", true, [&] { return g_wb.Filter(g_sheet, a, c, (FilterOp)k.op, k.value, shown); })) return;
+    int r = a.r1 + 1;
+    while (r <= a.r2 && g_wb.RowHidden(g_sheet, r)) ++r;
+    GoTo(r <= a.r2 ? r : a.r1, c, Count(shown, L"row", L"rows") + L" shown of " + std::to_wstring(a.r2 - a.r1));
+}
+static void ShowAll() {
+    int back = 0;
+    if (Change(L"showing all rows", true, [&] { return g_wb.ShowAllRows(g_sheet, g_r, g_c, back); })) ReadCursor(L"All rows shown, " + std::to_wstring(back) + L" came back");
+}
+
 static void Today() {
     SYSTEMTIME st;
     GetLocalTime(&st);
@@ -1052,10 +1173,11 @@ static void FindDialog(bool replace) {
 
 // ---------------------------------------------------------------- sheets
 static std::wstring SheetWords() {
-    int n = 0, at = 0;
+    int n = 0, at = 0, hidden = 0;
+    for (auto& r : g_wb.sheets[g_sheet].rows) hidden += r.second.hidden;
     for (int i = 0; i < (int)g_wb.sheets.size(); ++i) if (g_wb.sheets[i].grid && !g_wb.sheets[i].hidden) { ++n; if (i == g_sheet) at = n; }
     return g_wb.sheets[g_sheet].name + (at ? L", sheet " + std::to_wstring(at) + L" of " + std::to_wstring(n) : L", hidden sheet") +
-           (g_wb.sheets[g_sheet].isProtected ? L", protected" : L"");
+           (g_wb.sheets[g_sheet].isProtected ? L", protected" : L"") + (hidden ? L", " + Count(hidden, L"row", L"rows") + L" hidden" : L"");
 }
 static void OpenSheet(int s, const std::wstring& before = L"") {
     SwitchSheet(s);
@@ -1251,6 +1373,8 @@ static const wchar_t* kSheetKeys =
     L"Type to replace a cell; F2 changes what is there.  Enter: down.  Tab: right.  Escape: leave it as it was\r\n"
     L"Alt+Enter: a new line in the cell.  Alt+Down: choose from the list of values\r\n"
     L"A formula starts with =, for example =SUM(B2:B10).  Alt+=: sum of the numbers above or to the left\r\n"
+    L"Shift+F3: choose a formula from a list, by name or by what it does (English or Kannada), and fill it in box by box.\r\n"
+    L"  Select the cells first and they are filled in for you; the result goes under them. Also while typing a formula\r\n"
     L"Ctrl+;: today's date.  Delete: clear.  Ctrl+Z / Ctrl+Y: undo / redo\r\n"
     L"\r\nSelecting and changing\r\n"
     L"Shift+arrows: select.  Ctrl+Space: column.  Shift+Space: row.  Ctrl+A: all filled cells\r\n"
@@ -1258,9 +1382,10 @@ static const wchar_t* kSheetKeys =
     L"Ctrl+D / Ctrl+R: fill down / right.  Ctrl++ / Ctrl+-: insert / delete rows or columns\r\n"
     L"Ctrl+1: number format.  Ctrl+B, I, U: bold, italic, underline.  Ctrl+L, E, Ctrl+Shift+R: left, center, right\r\n"
     L"Ctrl+Shift+J: merge cells.  Shift+F11: add a sheet\r\n"
+    L"F9: sort rows.  Ctrl+Shift+L: show only some rows (filter); Data menu, Show All Rows brings the others back\r\n"
     L"\r\nFiles and finding\r\n"
     L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+F4 close the workbook\r\n"
-    L"Ctrl+F find, F3 / Shift+F3 next / previous, Ctrl+H replace\r\n"
+    L"Ctrl+F find, F3 / Ctrl+F3 next / previous, Ctrl+H replace\r\n"
     L"Ctrl+F6: to the Word document window and back\r\n";
 
 // ---------------------------------------------------------------- files
@@ -1389,7 +1514,7 @@ void AskWorkbook() {
 void SheetCommand(int id) {
     if (!g_book) return;
     Work work;
-    if (g_editing && id != IDX_KEYS && id != IDX_ABOUT && !FinishEdit()) return;
+    if (g_editing && id != IDX_KEYS && id != IDX_ABOUT && id != IDX_FUNCTION && !FinishEdit()) return;
     switch (id) {
     case IDX_NEW: NewWorkbook(); return;
     case IDX_OPEN: AskWorkbook(); return;
@@ -1448,6 +1573,10 @@ void SheetCommand(int id) {
     case IDX_DELCOLS: InsertDelete(false, false); break;
     case IDX_SUM: AutoSum(); return;
     case IDX_TODAY: Today(); break;
+    case IDX_FUNCTION: ChooseFormula(); return;
+    case IDX_SORT: SortRows(); break;
+    case IDX_FILTER: FilterRows(); break;
+    case IDX_SHOWALL: ShowAll(); break;
     case IDX_BOLD: FormatCells(ST_BOLD, L"Bold"); break;
     case IDX_ITALIC: FormatCells(ST_ITALIC, L"Italic"); break;
     case IDX_UNDERLINE: FormatCells(ST_UNDERLINE, L"Underlined"); break;
@@ -1862,7 +1991,7 @@ bool SheetKeys(MSG* msg) {
     if (g_editing && msg->message == WM_KEYDOWN) {
         // the box has its own keys; only these act on the workbook
         bool ctrl = CtrlDown();
-        if (!(ctrl && (msg->wParam == 'S' || msg->wParam == VK_F6 || msg->wParam == VK_F4)) && msg->wParam != VK_F1) return false;
+        if (!(ctrl && (msg->wParam == 'S' || msg->wParam == VK_F6 || msg->wParam == VK_F4)) && msg->wParam != VK_F1 && !(ShiftDown() && msg->wParam == VK_F3)) return false;
     } else if (g_editing) return false;
     return TranslateAcceleratorW(g_book, g_keys, msg) != 0;
 }

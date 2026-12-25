@@ -20,6 +20,28 @@
 #define IDC_XF_PREV        536
 #define IDC_XF_ALL         537
 
+#define IDD_FNPICK         540
+#define IDC_FP_FIND        541
+#define IDC_FP_GROUP       542
+#define IDC_FP_LIST        543
+#define IDC_FP_ABOUT       544
+#define IDD_FNFILL         550
+#define IDC_FA_LABEL       551   /* to 556 */
+#define IDC_FA_BOX         561   /* to 566 */
+#define IDC_FA_FORMULA     571
+#define IDC_FA_RESULT      572
+#define IDC_FA_PLACE       573
+#define IDC_FA_PLACELABEL  574
+#define IDC_FA_BACK        575
+#define IDD_XSORT          580
+#define IDC_XS_COL         581
+#define IDC_XS_ORDER       582
+#define IDC_XS_HEAD        583
+#define IDD_XFILTER        590
+#define IDC_XL_COL         591
+#define IDC_XL_OP          592
+#define IDC_XL_VALUE       593
+
 /* commands of the Word window */
 #define IDM_BOOK_NEW       41001
 #define IDM_BOOK_OPEN      41002
@@ -59,6 +81,10 @@
 #define IDX_DELCOLS        42206
 #define IDX_SUM            42207
 #define IDX_TODAY          42208
+#define IDX_FUNCTION       42209
+#define IDX_SORT           42250
+#define IDX_FILTER         42251
+#define IDX_SHOWALL        42252
 #define IDX_BOLD           42301
 #define IDX_ITALIC         42302
 #define IDX_UNDERLINE      42303

@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "app.h"
+#include "sheetdlg.h"
 #include "sheetres.h"
 #include "xml.h"
 #include "zip.h"
@@ -312,6 +313,110 @@ static void TestBig(const std::wstring& dir) {
     Check(one < 300 && moves < 3000, L"fast enough: made " + made + L", saved " + saved + L", opened " + opened + L", one change " + std::to_wstring(one) + L", 100 arrows " + std::to_wstring(moves) + L" ms");
 }
 
+// Choosing formulas, sorting and filtering
+static void TestLists(const std::wstring& dir) {
+    std::wstring missing, wrong;
+    for (auto& n : FunctionNames()) {
+        bool listed = FnSameAs(n) != nullptr;
+        for (auto& f : FnList()) listed |= n == f.name;
+        if (!listed) missing += L" " + n;
+    }
+    for (auto& f : FnList()) {
+        int need = 0, all = 0;
+        std::wstring s = f.needs;
+        bool any = s.find(L'+') != std::wstring::npos;
+        for (size_t b = 0; b < s.size();) { size_t e = std::min(s.find(L';', b), s.size()); ++all; if (s.substr(b, e - b).find(L'?') == std::wstring::npos) ++need; b = e + 1; }
+        if (!FunctionTakes(f.name, need, any ? -1 : all) && !(any && FunctionTakes(f.name, need, all))) wrong += L" " + std::wstring(f.name);
+    }
+    Check(missing.empty(), L"every formula that is calculated is in the list (" + std::to_wstring(FnList().size()) + L")" + missing);
+    Check(wrong.empty(), L"every formula in the list takes what the list says" + wrong);
+
+    CloseWorkbookWindow();
+    NewWorkbook();
+    static const wchar_t* rows[][3] = {{L"ಹೆಸರು", L"Marks", L"Date"}, {L"ರಮೇಶ", L"80", L"5-3-2026"}, {L"ಅನಿತಾ", L"95", L"1-3-2026"}, {L"ಗೀತಾ", L"60", L"9-3-2026"}, {L"ಕಮಲ", L"72", L"2-3-2026"}};
+    for (int r = 0; r < 5; ++r) for (int c = 0; c < 3; ++c) Put(Addr(r, c), rows[r][c]);
+    // the formula goes under the selected cells
+    Go(L"B2:B5");
+    g_testInputs = {L"SUM", L"", L"B7"};
+    SheetCommand(IDX_FUNCTION);
+    Check(g_wb.EditText(0, 6, 1) == L"=SUM(B2:B5)" && At(0, L"B7") == L"307", L"a chosen formula is put in with the selected cells: " + g_wb.EditText(0, 6, 1));
+    Is(g_lastSpoken, L"Formula inserted. 307  B7, formula", L"and its result is told");
+    SheetCommand(IDX_UNDO);
+    Check(At(0, L"B7").empty(), L"undo takes the formula out");
+    Go(L"E2");
+    g_testInputs = {L"IF", L"B2>=75|Pass|Fail", L""};
+    SheetCommand(IDX_FUNCTION);
+    Is(g_wb.EditText(0, 1, 4), L"=IF(B2>=75,\"Pass\",\"Fail\")", L"words get their quotes");
+    Go(L"E3");
+    g_testInputs = {L"ಒಟ್ಟು", L"B2:B5", L""};
+    SheetCommand(IDX_FUNCTION);
+    Is(g_wb.EditText(0, 2, 4), L"=SUM(B2:B5)", L"a formula is found by a Kannada word");
+    Go(L"E4");
+    g_testInputs = {L"COUNTIF", L"B2:B5|>70", L""};
+    SheetCommand(IDX_FUNCTION);
+    Check(g_wb.EditText(0, 3, 4) == L"=COUNTIF(B2:B5,\">70\")" && At(0, L"E4") == L"3", L"a condition gets its quotes: " + g_wb.EditText(0, 3, 4));
+    Is(FormulaPart(L"25-12-2026", 0) + FormulaPart(L" 1,500 ", 0) + FormulaPart(L"=A1", 0) + FormulaPart(L"10%", 0) + FormulaPart(L"Ravi Kumar", 0), L"DATE(2026,12,25)1500A110%\"Ravi Kumar\"", L"dates, numbers, cells and words in a box");
+    Go(L"F2");
+    Type(L"=2*");
+    g_testInputs = {L"MAX", L"B2:B5"};
+    SheetCommand(IDX_FUNCTION);
+    Check(SheetEditing(), L"choosing a formula while typing");
+    Key(VK_RETURN);
+    Is(At(0, L"F2"), L"190", L"it goes where the caret is");
+    SheetCommand(IDX_UNDO);
+
+    // sorting: whole rows, Kannada order, the headings stay
+    Go(L"A3");
+    g_testInputs = {L"0"};
+    SheetCommand(IDX_SORT);
+    Check(g_lastSpoken.find(L"Column") == std::wstring::npos && At(0, L"A1") == L"ಹೆಸರು" && At(0, L"A2") == L"ಅನಿತಾ" && At(0, L"B2") == L"95" && At(0, L"A3") == L"ಕಮಲ" && At(0, L"A4") == L"ಗೀತಾ" && At(0, L"A5") == L"ರಮೇಶ" && At(0, L"B5") == L"80", L"sorting by a Kannada name keeps the rows together: " + g_lastSpoken);
+    SheetCommand(IDX_UNDO);
+    Is(At(0, L"A2"), L"ರಮೇಶ", L"undo of sorting");
+    Go(L"B3");
+    g_testInputs = {L"1 down"};
+    SheetCommand(IDX_SORT);
+    Check(At(0, L"B2") == L"95" && At(0, L"B5") == L"60" && At(0, L"A5") == L"ಗೀತಾ", L"largest first");
+    Go(L"C3");
+    g_testInputs = {L"2"};
+    SheetCommand(IDX_SORT);
+    Check(At(0, L"A2") == L"ಅನಿತಾ" && At(0, L"A5") == L"ಗೀತಾ", L"by date");
+
+    // filter
+    Put(L"B9", L"=SUBTOTAL(9,B2:B5)");
+    Go(L"B3");
+    g_testInputs = {L"1370"};
+    SheetCommand(IDX_FILTER);
+    Check(g_lastSpoken.find(L"3 rows shown of 4") == 0, L"filter: " + g_lastSpoken);
+    Is(At(0, L"B9"), L"247", L"SUBTOTAL counts only the rows that are shown");
+    Go(L"B4");
+    Key(VK_DOWN);
+    Is(g_lastSpoken.substr(0, 9), L"blank  B6", L"arrows pass over hidden rows");
+    std::wstring w = Heard(IDX_WHERE);
+    Check(w.find(L"1 row hidden") != std::wstring::npos, L"where am I tells of hidden rows: " + w);
+    std::wstring file = dir + L"\\excel_filter.xlsx";
+    Check(SaveWorkbookTo(file) && OpenPath(file, true), L"saving with a filter");
+    Check(g_wb.RowHidden(0, 4) && At(0, L"B9") == L"247", L"the filter is in the file");
+    Go(L"B3");
+    SheetCommand(IDX_SHOWALL);
+    Check(g_lastSpoken.find(L"All rows shown, 1 came back") == 0 && !g_wb.RowHidden(0, 4) && At(0, L"B9") == L"307", L"all rows again: " + g_lastSpoken);
+    SheetCommand(IDX_UNDO);
+    Check(g_wb.RowHidden(0, 4), L"undo of showing all rows");
+
+    // in the sample: a table, and a list that cannot be sorted here
+    if (!OpenPath(dir + L"\\excel_sample.xlsx", true)) return;
+    Go(L"A2");
+    g_testInputs = {L"0"};
+    SheetCommand(IDX_SORT);
+    Check(g_lastSpoken.find(L"C4 has a comment") == 0 && !g_wb.modified, L"rows with a comment are not sorted: " + g_lastSpoken);
+    SheetCommand(IDX_NEXTSHEET);
+    std::wstring first = At(1, L"A2");
+    Go(L"A2");
+    g_testInputs = {L"00" + first};
+    SheetCommand(IDX_FILTER);
+    Check(g_lastSpoken.find(L"1 row shown of ") == 0, L"filter in a table: " + g_lastSpoken);
+    Check(SaveWorkbookTo(dir + L"\\excel_table.xlsx"), L"saving a filtered table");
+}
+
 static void TestTrouble(const std::wstring& dir) {
     // another program writes the file while it is open here (the self-test answers No)
     std::wstring shared = dir + L"\\excel_shared.xlsx";
@@ -349,5 +454,6 @@ void TestWorkbooks(const std::wstring& dir, void (*check)(bool, const std::wstri
     TestTyping();
     TestSample(dir);
     TestBig(dir);
+    TestLists(dir);
     TestTrouble(dir);
 }

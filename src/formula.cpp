@@ -382,7 +382,7 @@ std::wstring RenameSheetIn(const std::wstring& text, const std::wstring& from, c
 static const wchar_t* kNewFns[] = {
     L"ACOT", L"AGGREGATE", L"ARABIC", L"BASE", L"BETA.DIST", L"BINOM.DIST", L"BITAND", L"BITOR", L"CEILING.MATH", L"CEILING.PRECISE",
     L"CHISQ.DIST", L"COMBINA", L"CONCAT", L"CONFIDENCE.NORM", L"COVARIANCE.P", L"COVARIANCE.S", L"DAYS", L"DECIMAL", L"ENCODEURL",
-    L"EXPON.DIST", L"F.DIST", L"FLOOR.MATH", L"FLOOR.PRECISE", L"FORMULATEXT", L"IFNA", L"IFS", L"ISFORMULA", L"ISOWEEKNUM",
+    L"EXPON.DIST", L"F.DIST", L"FLOOR.MATH", L"FLOOR.PRECISE", L"FORECAST.LINEAR", L"FORMULATEXT", L"IFNA", L"IFS", L"ISFORMULA", L"ISOWEEKNUM",
     L"MAXIFS", L"MINIFS", L"MODE.MULT", L"MODE.SNGL", L"NEGBINOM.DIST", L"NORM.DIST", L"NORM.INV", L"NORM.S.DIST", L"NORM.S.INV",
     L"NUMBERVALUE", L"PDURATION", L"PERCENTILE.EXC", L"PERCENTILE.INC", L"PERCENTRANK.EXC", L"PERCENTRANK.INC", L"POISSON.DIST",
     L"QUARTILE.EXC", L"QUARTILE.INC", L"RANK.AVG", L"RANK.EQ", L"RRI", L"SHEET", L"SHEETS", L"STDEV.P", L"STDEV.S", L"SWITCH",
@@ -392,14 +392,14 @@ static const wchar_t* kSeveral[] = {L"FILTER", L"SORT", L"SORTBY", L"UNIQUE", L"
     L"BYROW", L"BYCOL", L"MAP", L"REDUCE", L"SCAN", L"MAKEARRAY", L"GROUPBY", L"PIVOTBY", L"TRANSPOSE", L"MMULT", L"FREQUENCY", L"LINEST"};
 // Functions of Excel that AccessWord cannot calculate (others are unknown to Excel too).
 static const wchar_t* kKnown =
-    L" ACCRINT ADDRESS AREAS ASC AVEDEV BESSELI BESSELJ BESSELK BESSELY BETADIST BETAINV BIN2DEC BIN2HEX BINOMDIST BYCOL BYROW CELL "
-    L"CHIDIST CHITEST COMBIN COMPLEX CONFIDENCE CONVERT CORREL COUPDAYS COVAR CRITBINOM CUBEVALUE CUMIPMT CUMPRINC DAVERAGE DAYS360 DB "
-    L"DCOUNT DCOUNTA DDB DEC2BIN DEC2HEX DEC2OCT DELTA DEVSQ DGET DISC DMAX DMIN DOLLAR DOLLARDE DPRODUCT DSUM DURATION DVAR EFFECT "
-    L"ERF ERFC ERROR.TYPE EUROCONVERT EXPONDIST FDIST FINV FISHER FIXED FORECAST GAMMADIST GAMMALN GEOMEAN GETPIVOTDATA GROWTH HARMEAN "
-    L"HEX2DEC HEX2BIN HYPERLINK HYPGEOMDIST IMAGE IMSUM INDIRECT INFO INTERCEPT INTRATE IPMT IRR ISPMT ISREF JIS KURT LOGEST LOGINV "
-    L"MDETERM MDURATION MINVERSE MIRR MULTINOMIAL NOMINAL NORMDIST NORMINV NORMSDIST NORMSINV NPER OCT2DEC ODDFPRICE OFFSET PEARSON "
-    L"PERCENTRANK PERMUT PHONETIC POISSON PPMT PRICE PROB RATE RECEIVED ROMAN RSQ RTD SERIESSUM SKEW SLN SLOPE STANDARDIZE STEYX SYD "
-    L"TBILLEQ TDIST TINV TREND TRIMMEAN TTEST TYPE VDB WEBSERVICE WEIBULL XIRR XNPV YEARFRAC YIELD ZTEST AVERAGEA MAXA MINA STDEVA "
+    L" ACCRINT AREAS ASC BESSELI BESSELJ BESSELK BESSELY BETADIST BETAINV BIN2HEX BINOMDIST BYCOL BYROW CELL "
+    L"CHIDIST CHITEST COMPLEX CONFIDENCE COUPDAYS CRITBINOM CUBEVALUE DAVERAGE DB "
+    L"DCOUNT DCOUNTA DELTA DGET DISC DMAX DMIN DOLLAR DOLLARDE DPRODUCT DSUM DURATION DVAR "
+    L"ERF ERFC ERROR.TYPE EUROCONVERT EXPONDIST FDIST FINV FISHER GAMMADIST GAMMALN GETPIVOTDATA GROWTH "
+    L"HEX2BIN HYPGEOMDIST IMAGE IMSUM INDIRECT INFO INTRATE ISPMT JIS LOGEST LOGINV "
+    L"MDETERM MDURATION MINVERSE MULTINOMIAL ODDFPRICE OFFSET "
+    L"PHONETIC POISSON PRICE PROB RECEIVED RTD SERIESSUM "
+    L"TBILLEQ TDIST TINV TREND TTEST VDB WEBSERVICE WEIBULL YIELD ZTEST STDEVA "
     L"VARA STDEVPA VARPA CHOOSE.COLS TRANSLATE DETECTLANGUAGE REGEXTEST REGEXEXTRACT REGEXREPLACE STOCKHISTORY COPILOT PY ";
 
 static bool InList(const std::wstring& up, const wchar_t* const* list, size_t n) {
@@ -948,6 +948,7 @@ static std::wstring FormatOf(const Node& n, const std::function<std::wstring(int
     case N_FUNC: {
         const std::wstring& f = n.name;
         for (const wchar_t* d : {L"TODAY", L"DATE", L"EDATE", L"EOMONTH", L"DATEVALUE", L"WORKDAY"}) if (f == d) return L"mm-dd-yy";
+        for (const wchar_t* d : {L"RATE", L"IRR", L"XIRR", L"MIRR", L"EFFECT", L"NOMINAL", L"RRI"}) if (f == d) return L"0.00%";
         if (f == L"NOW") return L"m/d/yy h:mm";
         if (f == L"TIME" || f == L"TIMEVALUE") return L"h:mm AM/PM";
         for (const wchar_t* d : {L"SUM", L"AVERAGE", L"MIN", L"MAX", L"MEDIAN", L"LARGE", L"SMALL", L"ROUND", L"ROUNDUP", L"ROUNDDOWN",
@@ -1885,6 +1886,424 @@ static Res FFv(ARGS) { NUMARG(0, r); NUMARG(1, n); NUMARG(2, pmt); NUMOPT(3, pv,
 static Res FPv(ARGS) { NUMARG(0, r); NUMARG(1, n); NUMARG(2, pmt); NUMOPT(3, fv, 0); NUMOPT(4, ty, 0); if (r == 0) return Finite(-(fv + pmt * n)); double p = std::pow(1 + r, n); return Finite(-(fv + pmt * (ty != 0 ? 1 + r : 1) * (p - 1) / r) / p); }
 static Res FNpv(ARGS) { NUMARG(0, r); if (r == -1) return Value::Error(E_DIV0); std::vector<double> v; Value er; if (!Numbers(e, a, 1, er, v)) return er; double s = 0, f = 1; for (double d : v) { f *= 1 + r; s += d / f; } return Finite(s); }
 
+// ---- money: loans, savings, depreciation
+static double PmtOf(double r, double n, double pv, double fv, double ty) {
+    if (r == 0) return -(pv + fv) / n;
+    double p = std::pow(1 + r, n);
+    return -(pv * p + fv) * r / ((p - 1) * (ty != 0 ? 1 + r : 1));
+}
+static double FvOf(double r, double n, double pmt, double pv, double ty) {
+    if (r == 0) return -(pv + pmt * n);
+    double p = std::pow(1 + r, n);
+    return -(pv * p + pmt * (ty != 0 ? 1 + r : 1) * (p - 1) / r);
+}
+static double IpmtOf(double r, double per, double n, double pv, double fv, double ty) {
+    double pmt = PmtOf(r, n, pv, fv, ty);
+    if (per == 1 && ty != 0) return 0;
+    double i = FvOf(r, per - 1, pmt, pv, ty) * r;
+    return ty != 0 ? i / (1 + r) : i;
+}
+static Res FNper(ARGS) {
+    NUMARG(0, r); NUMARG(1, pmt); NUMARG(2, pv); NUMOPT(3, fv, 0); NUMOPT(4, ty, 0);
+    if (r == 0) { if (pmt == 0) return Value::Error(E_NUM); return Finite(-(pv + fv) / pmt); }
+    double k = pmt * (ty != 0 ? 1 + r : 1) / r;
+    return Finite(std::log((k - fv) / (k + pv)) / std::log(1 + r));
+}
+// The rate at which f is 0: Newton steps from the guess, and a search between two signs when they fail.
+static Value RateOf(const std::function<double(double)>& f, double guess) {
+    double r = guess;
+    for (int i = 0; i < 60; ++i) {
+        double y = f(r), h = std::max(1e-7, std::fabs(r) * 1e-6), d = (f(r + h) - y) / h;
+        if (!std::isfinite(y) || !std::isfinite(d) || d == 0) break;
+        double next = r - y / d;
+        if (next <= -1) next = (r - 1) / 2;
+        if (std::fabs(next - r) < 1e-13 * std::max(1.0, std::fabs(next))) return Value::Num(next);
+        r = next;
+    }
+    double a = -0.9999, fa = f(a);
+    for (double b = -0.99; b < 1e4; b += std::max(0.01, std::fabs(b) * 0.05)) {
+        double fb = f(b);
+        if (std::isfinite(fa) && std::isfinite(fb) && (fa < 0) != (fb < 0)) {
+            for (int i = 0; i < 200; ++i) { double m = (a + b) / 2, fm = f(m); if ((fm < 0) == (fa < 0)) { a = m; fa = fm; } else b = m; }
+            return Value::Num((a + b) / 2);
+        }
+        a = b;
+        fa = fb;
+    }
+    return Value::Error(E_NUM);
+}
+static Res FRate(ARGS) {
+    NUMARG(0, n); NUMARG(1, pmt); NUMARG(2, pv); NUMOPT(3, fv, 0); NUMOPT(4, ty, 0); NUMOPT(5, g, 0.1);
+    if (n <= 0) return Value::Error(E_NUM);
+    return RateOf([&](double r) { return std::fabs(r) < 1e-12 ? pv + pmt * n + fv : -FvOf(r, n, pmt, pv, ty) + fv; }, g);
+}
+static Res FIrr(ARGS) {
+    std::vector<Res> x{a[0]};
+    std::vector<double> v;
+    Value er;
+    if (!Numbers(e, x, 0, er, v)) return er;
+    NUMOPT(1, g, 0.1);
+    bool in = false, out = false;
+    for (double d : v) { in |= d > 0; out |= d < 0; }
+    if (!in || !out) return Value::Error(E_NUM);
+    return RateOf([&](double r) { double s = 0, f = 1; for (double d : v) { s += d / f; f *= 1 + r; } return s; }, g);
+}
+static Res FMirr(ARGS) {
+    std::vector<Res> x{a[0]};
+    std::vector<double> v;
+    Value er;
+    if (!Numbers(e, x, 0, er, v)) return er;
+    NUMARG(1, fr); NUMARG(2, rr);
+    double pos = 0, neg = 0;
+    size_t n = v.size();
+    for (size_t i = 0; i < n; ++i) { if (v[i] > 0) pos += v[i] * std::pow(1 + rr, (double)(n - 1 - i)); else neg += v[i] / std::pow(1 + fr, (double)i); }
+    if (pos == 0 || neg == 0) return Value::Error(E_DIV0);
+    return Finite(std::pow(-pos / neg, 1.0 / (n - 1)) - 1);
+}
+static bool Dated(Eval& e, const Res& vals, const Res& dates, std::vector<double>& v, std::vector<double>& d, Value& er) {
+    std::vector<Res> x{vals}, y{dates};
+    if (!Numbers(e, x, 0, er, v) || !Numbers(e, y, 0, er, d)) return false;
+    er = Value::Error(E_NUM);
+    if (v.size() != d.size() || v.empty()) return false;
+    for (auto& t : d) { t = std::floor(t); if (t < std::floor(d[0])) return false; }
+    return true;
+}
+static Res FXnpv(ARGS) {
+    NUMARG(0, r);
+    std::vector<double> v, d;
+    Value er;
+    if (!Dated(e, a[1], a[2], v, d, er)) return er;
+    if (r <= -1) return Value::Error(E_NUM);
+    double s = 0;
+    for (size_t i = 0; i < v.size(); ++i) s += v[i] / std::pow(1 + r, (d[i] - d[0]) / 365);
+    return Finite(s);
+}
+static Res FXirr(ARGS) {
+    std::vector<double> v, d;
+    Value er;
+    if (!Dated(e, a[0], a[1], v, d, er)) return er;
+    NUMOPT(2, g, 0.1);
+    bool in = false, out = false;
+    for (double x : v) { in |= x > 0; out |= x < 0; }
+    if (!in || !out) return Value::Error(E_NUM);
+    return RateOf([&](double r) { double s = 0; for (size_t i = 0; i < v.size(); ++i) s += v[i] / std::pow(1 + r, (d[i] - d[0]) / 365); return s; }, g);
+}
+template <bool Interest> static Res FPart(ARGS) {  // IPMT, PPMT
+    NUMARG(0, r); NUMARG(1, per); NUMARG(2, n); NUMARG(3, pv); NUMOPT(4, fv, 0); NUMOPT(5, ty, 0);
+    if (n <= 0 || per < 1 || per > n) return Value::Error(E_NUM);
+    double i = IpmtOf(r, per, n, pv, fv, ty);
+    return Finite(Interest ? i : PmtOf(r, n, pv, fv, ty) - i);
+}
+template <bool Interest> static Res FCumulative(ARGS) {  // CUMIPMT, CUMPRINC
+    NUMARG(0, r); NUMARG(1, n); NUMARG(2, pv); NUMARG(3, from); NUMARG(4, to); NUMARG(5, ty);
+    if (r <= 0 || n <= 0 || pv <= 0 || from < 1 || to < from || to > n) return Value::Error(E_NUM);
+    double s = 0, pmt = PmtOf(r, n, pv, 0, ty);
+    for (double p = std::ceil(from); p <= to && p < 1e6; ++p) { double i = IpmtOf(r, p, n, pv, 0, ty); s += Interest ? i : pmt - i; }
+    return Finite(s);
+}
+static Res FSln(ARGS) { NUMARG(0, c); NUMARG(1, s); NUMARG(2, l); if (l == 0) return Value::Error(E_DIV0); return Finite((c - s) / l); }
+static Res FSyd(ARGS) { NUMARG(0, c); NUMARG(1, s); NUMARG(2, l); NUMARG(3, p); if (l <= 0 || p < 1 || p > l) return Value::Error(E_NUM); return Finite((c - s) * (l - p + 1) * 2 / (l * (l + 1))); }
+static Res FDdb(ARGS) {
+    NUMARG(0, c); NUMARG(1, s); NUMARG(2, l); NUMARG(3, p); NUMOPT(4, k, 2);
+    if (c < 0 || s < 0 || l <= 0 || p < 1 || p > l || k <= 0) return Value::Error(E_NUM);
+    double was = p == 1 ? c : c * std::pow(1 - std::min(1.0, k / l), p - 1), now = c * std::pow(1 - std::min(1.0, k / l), p);
+    return Finite(std::max(0.0, std::max(was, s) - std::max(now, s)));
+}
+static Res FEffect(ARGS) { NUMARG(0, r); NUMARG(1, n); n = std::floor(n); if (r <= 0 || n < 1) return Value::Error(E_NUM); return Finite(std::pow(1 + r / n, n) - 1); }
+static Res FNominal(ARGS) { NUMARG(0, r); NUMARG(1, n); n = std::floor(n); if (r <= 0 || n < 1) return Value::Error(E_NUM); return Finite((std::pow(1 + r, 1 / n) - 1) * n); }
+static Res FRri(ARGS) { NUMARG(0, n); NUMARG(1, pv); NUMARG(2, fv); if (n <= 0 || pv == 0) return Value::Error(E_NUM); return Finite(std::pow(fv / pv, 1 / n) - 1); }
+static Res FPduration(ARGS) { NUMARG(0, r); NUMARG(1, pv); NUMARG(2, fv); if (r <= 0 || pv <= 0 || fv <= 0) return Value::Error(E_NUM); return Finite(std::log(fv / pv) / std::log(1 + r)); }
+
+// ---- more statistics
+template <int K> static Res FAllStat(ARGS) {  // AVERAGEA, MAXA, MINA: text in cells is 0, TRUE is 1
+    std::vector<double> v;
+    Value er;
+    bool ok = true;
+    for (auto& x : a) {
+        auto take = [&](VType t, double n) { if (t == V_ERR) { if (ok) er = Value::Error((int)n); ok = false; } else if (t != V_EMPTY) v.push_back(t == V_STR ? 0 : n); };
+        if (x.k == Res::RANGE) e.Src().Each(x.ref, [&](int, int, const CV& c) { take(c.t, c.n); });
+        else if (x.k == Res::ARRAY) { for (auto& c : x.a->v) take(c.t, c.n); }
+        else { double n; if (!Eval::Num(x.v, n, er)) return er; v.push_back(n); }
+    }
+    return ok ? Stat(K, v) : er;
+}
+template <int K> static Res FShape(ARGS) {
+    std::vector<double> v;
+    Value er;
+    if (!Numbers(e, a, 0, er, v)) return er;
+    double n = (double)v.size(), s = 0, m = 0;
+    if (K == 0) { for (double d : v) s += d * d; return Finite(s); }                       // SUMSQ
+    if (v.empty()) return Value::Error(E_NUM);
+    if (K == 1) { for (double d : v) { if (d <= 0) return Value::Error(E_NUM); s += std::log(d); } return Finite(std::exp(s / n)); }  // GEOMEAN
+    if (K == 2) { for (double d : v) { if (d <= 0) return Value::Error(E_NUM); s += 1 / d; } return Finite(n / s); }                  // HARMEAN
+    for (double d : v) m += d / n;
+    if (K == 3) { for (double d : v) s += (d - m) * (d - m); return Finite(s); }           // DEVSQ
+    if (K == 4) { for (double d : v) s += std::fabs(d - m); return Finite(s / n); }        // AVEDEV
+    double q = 0;
+    for (double d : v) q += (d - m) * (d - m);
+    double sd = std::sqrt(q / (n - 1));
+    if (n < (K == 5 ? 3 : 4) || sd == 0) return Value::Error(E_DIV0);
+    if (K == 5) { for (double d : v) s += std::pow((d - m) / sd, 3); return Finite(s * n / ((n - 1) * (n - 2))); }                    // SKEW
+    for (double d : v) s += std::pow((d - m) / sd, 4);                                     // KURT
+    return Finite(s * n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) - 3 * (n - 1) * (n - 1) / ((n - 2) * (n - 3)));
+}
+static bool Pairs(Eval& e, const Res& x, const Res& y, std::vector<double>& p, std::vector<double>& q, Value& er) {
+    auto l = e.ToArray(x), r = e.ToArray(y);
+    er = Value::Error(E_NA);
+    if (l->v.size() != r->v.size()) return false;
+    for (size_t i = 0; i < l->v.size(); ++i) {
+        for (auto* v : {&l->v[i], &r->v[i]}) if (v->t == V_ERR) { er = *v; return false; }
+        if (l->v[i].t == V_NUM && r->v[i].t == V_NUM) { p.push_back(l->v[i].n); q.push_back(r->v[i].n); }
+    }
+    er = Value::Error(E_DIV0);
+    return !p.empty();
+}
+// CORREL and COVAR(x, y); SLOPE, INTERCEPT, RSQ, STEYX(known y, known x); FORECAST(x, known y, known x)
+enum { P_CORREL, P_COVP, P_COVS, P_SLOPE, P_CUT, P_RSQ, P_STEYX, P_FORECAST };
+template <int K> static Res FPair(ARGS) {
+    double at = 0;
+    size_t o = K == P_FORECAST ? 1 : 0;
+    if (o) { NUMARG(0, x); at = x; }
+    std::vector<double> y, x;
+    Value er;
+    if (!Pairs(e, a[o], a[o + 1], y, x, er)) return er;
+    double n = (double)x.size(), mx = 0, my = 0, xx = 0, yy = 0, xy = 0;
+    for (size_t i = 0; i < x.size(); ++i) { mx += x[i] / n; my += y[i] / n; }
+    for (size_t i = 0; i < x.size(); ++i) { xx += (x[i] - mx) * (x[i] - mx); yy += (y[i] - my) * (y[i] - my); xy += (x[i] - mx) * (y[i] - my); }
+    if (K == P_COVP) return Finite(xy / n);
+    if (K == P_COVS) return n < 2 ? Value::Error(E_DIV0) : Finite(xy / (n - 1));
+    if (xx == 0 || ((K == P_CORREL || K == P_RSQ) && yy == 0)) return Value::Error(E_DIV0);
+    if (K == P_CORREL) return Finite(xy / std::sqrt(xx * yy));
+    if (K == P_RSQ) return Finite(xy * xy / (xx * yy));
+    if (K == P_SLOPE) return Finite(xy / xx);
+    if (K == P_CUT) return Finite(my - xy / xx * mx);
+    if (K == P_STEYX) return n < 3 ? Value::Error(E_DIV0) : Finite(std::sqrt((yy - xy * xy / xx) / (n - 2)));
+    return Finite(my + xy / xx * (at - mx));
+}
+static Res FRankAvg(ARGS) {
+    Res first = FRank(e, a);
+    if (first.v.t != V_NUM) return first;
+    NUMARG(0, x);
+    std::vector<Res> f{a[1]};
+    std::vector<double> v;
+    Value er;
+    if (!Numbers(e, f, 0, er, v)) return er;
+    return Value::Num(first.v.n + (std::count(v.begin(), v.end(), x) - 1) / 2.0);
+}
+static Res FPercentRank(ARGS) {
+    std::vector<Res> f{a[0]};
+    std::vector<double> v;
+    Value er;
+    if (!Numbers(e, f, 0, er, v)) return er;
+    NUMARG(1, x); NUMOPT(2, digits, 3);
+    if (v.empty() || digits < 1) return Value::Error(E_NUM);
+    std::sort(v.begin(), v.end());
+    if (x < v[0] || x > v.back()) return Value::Error(E_NA);
+    if (v.size() == 1) return Value::Num(1);
+    size_t i = std::lower_bound(v.begin(), v.end(), x) - v.begin();
+    double p = v[i] == x ? (double)i : i - 1 + (x - v[i - 1]) / (v[i] - v[i - 1]);
+    return Value::Num(Cut(p / (v.size() - 1), (int)digits, 2));
+}
+static Res FTrimMean(ARGS) {
+    std::vector<Res> f{a[0]};
+    std::vector<double> v;
+    Value er;
+    if (!Numbers(e, f, 0, er, v)) return er;
+    NUMARG(1, p);
+    if (p < 0 || p >= 1 || v.empty()) return Value::Error(E_NUM);
+    std::sort(v.begin(), v.end());
+    size_t k = (size_t)(v.size() * p / 2);
+    double s = 0;
+    for (size_t i = k; i < v.size() - k; ++i) s += v[i];
+    return Finite(s / (v.size() - 2 * k));
+}
+static double Phi(double z) { return 0.5 * std::erfc(-z / std::sqrt(2.0)); }
+static double Bell(double z) { return std::exp(-z * z / 2) / std::sqrt(2 * 3.14159265358979323846); }
+static double PhiBack(double p) {
+    double lo = -40, hi = 40;
+    for (int i = 0; i < 200; ++i) { double m = (lo + hi) / 2; if (Phi(m) < p) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+}
+static Res FNormDist(ARGS) { NUMARG(0, x); NUMARG(1, m); NUMARG(2, s); BOOLOPT(3, c, true); if (s <= 0) return Value::Error(E_NUM); return Finite(c ? Phi((x - m) / s) : Bell((x - m) / s) / s); }
+static Res FNormSDist(ARGS) { NUMARG(0, x); BOOLOPT(1, c, true); return Finite(c ? Phi(x) : Bell(x)); }
+static Res FNormInv(ARGS) { NUMARG(0, p); NUMOPT(1, m, 0); NUMOPT(2, s, 1); if (p <= 0 || p >= 1 || s <= 0) return Value::Error(E_NUM); return Finite(m + s * PhiBack(p)); }
+static Res FStandardize(ARGS) { NUMARG(0, x); NUMARG(1, m); NUMARG(2, s); if (s <= 0) return Value::Error(E_NUM); return Finite((x - m) / s); }
+
+// ---- more mathematics
+static double MSinh(double x) { return std::sinh(x); }
+static double MCosh(double x) { return std::cosh(x); }
+static double MTanh(double x) { return std::tanh(x); }
+static double MAsinh(double x) { return std::asinh(x); }
+static double MAcosh(double x) { return std::acosh(x); }
+static double MAtanh(double x) { return std::atanh(x); }
+static double MSqrtPi(double x) { return std::sqrt(x * 3.14159265358979323846); }
+static double Choose(double n, double k) { double r = 1; k = std::min(k, n - k); for (double i = 1; i <= k && std::isfinite(r); ++i) r = std::round(r * (n - k + i) / i * 1e6) / 1e6; return r; }
+static Res FCombin(ARGS) { NUMARG(0, n); NUMARG(1, k); n = std::trunc(n); k = std::trunc(k); if (n < 0 || k < 0 || k > n) return Value::Error(E_NUM); return Finite(Choose(n, k)); }
+static Res FCombina(ARGS) { NUMARG(0, n); NUMARG(1, k); n = std::trunc(n); k = std::trunc(k); if (n < 0 || k < 0 || (n == 0 && k > 0)) return Value::Error(E_NUM); return Finite(k == 0 ? 1 : Choose(n + k - 1, k)); }
+static Res FPermut(ARGS) { NUMARG(0, n); NUMARG(1, k); n = std::trunc(n); k = std::trunc(k); if (n <= 0 || k < 0 || k > n) return Value::Error(E_NUM); double r = 1; for (double i = 0; i < k && std::isfinite(r); ++i) r *= n - i; return Finite(r); }
+static const wchar_t kDigits[] = L"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+static std::wstring InBase(double n, int base, int places) {
+    std::wstring s;
+    for (; n >= 1; n = std::floor(n / base)) s.insert(s.begin(), kDigits[(int)std::fmod(n, base)]);
+    if (s.empty()) s = L"0";
+    while ((int)s.size() < places) s = L"0" + s;
+    return s;
+}
+static bool FromBase(const std::wstring& t, int base, double& n) {
+    n = 0;
+    for (wchar_t c : Upper(t)) {
+        const wchar_t* p = wcschr(kDigits, c);
+        if (!c || !p || p - kDigits >= base) return false;
+        n = n * base + (p - kDigits);
+    }
+    return true;
+}
+static Res FBase(ARGS) { NUMARG(0, n); NUMARG(1, b); NUMOPT(2, len, 0); n = std::floor(n); if (n < 0 || n >= 9007199254740992.0 || b < 2 || b > 36 || len < 0 || len > 255) return Value::Error(E_NUM); return Value::Str(InBase(n, (int)b, (int)len)); }
+static Res FDecimal(ARGS) { TEXTARG(0, s); NUMARG(1, b); double n; if (b < 2 || b > 36 || s.size() > 255 || !FromBase(s, (int)b, n)) return Value::Error(E_NUM); return Finite(n); }
+template <int B> static Res FDecTo(ARGS) {  // negative numbers in ten digits, as in Excel
+    NUMARG(0, n); NUMOPT(1, p, 0);
+    n = std::trunc(n);
+    double half = std::pow((double)B, 10) / 2;
+    if (n < -half || n >= half) return Value::Error(E_NUM);
+    if (n < 0) return Value::Str(InBase(n + 2 * half, B, 10));
+    std::wstring s = InBase(n, B, 0);
+    if (p != 0 && (p < s.size() || p > 10)) return Value::Error(E_NUM);
+    return Value::Str(InBase(n, B, (int)p));
+}
+template <int B> static Res FToDec(ARGS) {
+    TEXTARG(0, s);
+    double n, half = std::pow((double)B, 10) / 2;
+    if (s.size() > 10 || !FromBase(s, B, n)) return Value::Error(E_NUM);
+    return Value::Num(s.size() == 10 && n >= half ? n - 2 * half : n);
+}
+static Res FRoman(ARGS) {
+    NUMARG(0, n);
+    static const struct { int v; const wchar_t* s; } k[] = {{1000, L"M"}, {900, L"CM"}, {500, L"D"}, {400, L"CD"}, {100, L"C"}, {90, L"XC"}, {50, L"L"}, {40, L"XL"}, {10, L"X"}, {9, L"IX"}, {5, L"V"}, {4, L"IV"}, {1, L"I"}};
+    if (n < 0 || n >= 4000) return Value::Error(E_VALUE);
+    std::wstring o;
+    int v = (int)n;
+    for (auto& x : k) while (v >= x.v) { o += x.s; v -= x.v; }
+    return Value::Str(o);
+}
+static Res FArabic(ARGS) {
+    TEXTARG(0, s);
+    int sum = 0, last = 0;
+    for (size_t i = s.size(); i-- > 0;) {
+        wchar_t c = (wchar_t)towupper(s[i]);
+        int v = c == L'M' ? 1000 : c == L'D' ? 500 : c == L'C' ? 100 : c == L'L' ? 50 : c == L'X' ? 10 : c == L'V' ? 5 : c == L'I' ? 1 : 0;
+        if (!v || sum > 1000000) return Value::Error(E_VALUE);
+        sum += v < last ? -v : v;
+        last = std::max(last, v);
+    }
+    return Value::Num(sum);
+}
+
+// ---- more text, dates and information
+static Res FFixed(ARGS) {
+    NUMARG(0, x); NUMOPT(1, d, 2); BOOLOPT(2, plain, false);
+    if (d > 127) return Value::Error(E_VALUE);
+    std::wstring f = plain ? L"0" : L"#,##0";
+    if (d >= 1) f += L"." + std::wstring((size_t)std::min(30.0, d), L'0');
+    return Value::Str(FormatValue(Value::Num(Cut(x, (int)std::max(-300.0, d), 0)), f, false));
+}
+template <bool Before> static Res FTextPart(ARGS) {
+    TEXTARG(0, s); TEXTARG(1, w); NUMOPT(2, k, 1); NUMOPT(3, noCase, 0); NUMOPT(4, end, 0);
+    if (k == 0 || w.empty()) return Value::Error(E_VALUE);
+    std::wstring t = noCase != 0 ? Fold(s) : s, u = noCase != 0 ? Fold(w) : w;
+    std::vector<size_t> at;
+    for (size_t p = t.find(u); p != std::wstring::npos; p = t.find(u, p + u.size())) at.push_back(p);
+    size_t n = (size_t)std::fabs(k);
+    if (n > at.size()) {
+        if (end != 0 && n == at.size() + 1) return Value::Str(Before == (k > 0) ? s : L"");
+        if (a.size() > 5 && !a[5].missing) return e.One(a[5]);
+        return Value::Error(E_NA);
+    }
+    size_t p = at[k > 0 ? n - 1 : at.size() - n];
+    return Value::Str(Before ? s.substr(0, p) : s.substr(p + w.size()));
+}
+static Res FNumberValue(ARGS) {
+    TEXTARG(0, s);
+    std::wstring dec = L".", group = L",", o;
+    if (a.size() > 1 && !a[1].missing) { TEXTARG(1, x); dec = x; }
+    if (a.size() > 2 && !a[2].missing) { TEXTARG(2, x); group = x; }
+    if (dec.empty()) return Value::Error(E_VALUE);
+    int pct = 0;
+    for (wchar_t c : s) { if (c == L' ' || (!group.empty() && c == group[0])) continue; if (c == L'%') { ++pct; continue; } o += c == dec[0] ? L'.' : c; }
+    double n = 0;
+    if (!o.empty() && !ParseNumber(o, n)) return Value::Error(E_VALUE);
+    return Finite(n / std::pow(100, pct));
+}
+static Res FHyperlink(ARGS) { return a.size() > 1 && !a[1].missing ? e.One(a[1]) : e.One(a[0]); }
+static double Days360(double s, double t, bool european, bool o) {
+    int y1, m1, d1, y2, m2, d2;
+    SerialToDate(s, o, y1, m1, d1);
+    SerialToDate(t, o, y2, m2, d2);
+    auto last = [&](int y, int m, int d) { return DateToSerial(y, m, d + 1, o) == DateToSerial(y, m + 1, 1, o); };
+    if (european) { d1 = std::min(d1, 30); d2 = std::min(d2, 30); }
+    else {
+        if (d1 == 31 || (m1 == 2 && last(y1, m1, d1))) d1 = 30;
+        if (d2 == 31) { if (d1 < 30) { ++m2; d2 = 1; } else d2 = 30; }
+    }
+    return (y2 - y1) * 360.0 + (m2 - m1) * 30 + d2 - d1;
+}
+static Res FDays360(ARGS) { SERIAL(0, s); SERIAL(1, t); BOOLOPT(2, eu, false); return Value::Num(Days360(s, t, eu, e.Src().date1904)); }
+static Res FYearFrac(ARGS) {
+    SERIAL(0, s); SERIAL(1, t); NUMOPT(2, basis, 0);
+    bool o = e.Src().date1904;
+    s = std::floor(s);
+    t = std::floor(t);
+    if (s > t) std::swap(s, t);
+    int b = (int)basis;
+    if (b == 0 || b == 4) return Finite(Days360(s, t, b == 4, o) / 360);
+    if (b == 2) return Finite((t - s) / 360);
+    if (b == 3) return Finite((t - s) / 365);
+    if (b != 1) return Value::Error(E_NUM);
+    int y1, m1, d1, y2, m2, d2;
+    SerialToDate(s, o, y1, m1, d1);
+    SerialToDate(t, o, y2, m2, d2);
+    auto leap = [](int y) { return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0); };
+    double len;
+    if (y1 == y2 || (y2 == y1 + 1 && (m2 < m1 || (m2 == m1 && d2 <= d1)))) {  // a year or less
+        bool feb29 = y1 == y2 ? leap(y1) : (leap(y1) && s <= DateToSerial(y1, 2, 29, o)) || (leap(y2) && t >= DateToSerial(y2, 2, 29, o));
+        len = feb29 ? 366 : 365;
+    } else {
+        double all = 0;
+        for (int y = y1; y <= y2; ++y) all += leap(y) ? 366 : 365;
+        len = all / (y2 - y1 + 1);
+    }
+    return Finite((t - s) / len);
+}
+static Res FType(ARGS) { if (Eval::Many(a[0])) return Value::Num(64); Value v = e.One(a[0]); return Value::Num(v.t == V_STR ? 2 : v.t == V_BOOL ? 4 : v.t == V_ERR ? 16 : 1); }
+static Res FIsRef(ARGS) { (void)e; return Value::Bool(a[0].k == Res::RANGE); }
+static Res FAddress(ARGS) {
+    NUMARG(0, r); NUMARG(1, c); NUMOPT(2, k, 1); BOOLOPT(3, a1, true);
+    if (r < 1 || c < 1 || r > kMaxRow || c > kMaxCol || k < 1 || k > 4 || !a1) return Value::Error(E_VALUE);
+    int kind = (int)k;
+    std::wstring s = (kind == 1 || kind == 3 ? L"$" : L"") + ColName((int)c - 1) + (kind <= 2 ? L"$" : L"") + std::to_wstring((int)r);
+    if (a.size() > 4 && !a[4].missing) { TEXTARG(4, sh); s = QuoteSheet(sh) + L"!" + s; }
+    return Value::Str(s);
+}
+struct Unit { const wchar_t* u; int kind; double k; };
+static Res FConvert(ARGS) {
+    NUMARG(0, x); TEXTARG(1, from); TEXTARG(2, to);
+    static const Unit u[] = {
+        {L"g", 0, 1}, {L"kg", 0, 1000}, {L"mg", 0, 0.001}, {L"lbm", 0, 453.59237}, {L"ozm", 0, 28.349523125}, {L"ton", 0, 907184.74}, {L"stone", 0, 6350.29318},
+        {L"m", 1, 1}, {L"km", 1, 1000}, {L"cm", 1, 0.01}, {L"mm", 1, 0.001}, {L"mi", 1, 1609.344}, {L"Nmi", 1, 1852}, {L"in", 1, 0.0254}, {L"ft", 1, 0.3048}, {L"yd", 1, 0.9144},
+        {L"yr", 2, 31557600}, {L"day", 2, 86400}, {L"d", 2, 86400}, {L"hr", 2, 3600}, {L"mn", 2, 60}, {L"min", 2, 60}, {L"sec", 2, 1}, {L"s", 2, 1},
+        {L"l", 3, 1}, {L"L", 3, 1}, {L"lt", 3, 1}, {L"ml", 3, 0.001}, {L"tsp", 3, 0.00492892159375}, {L"tbs", 3, 0.01478676478125}, {L"cup", 3, 0.2365882365}, {L"pt", 3, 0.473176473}, {L"qt", 3, 0.946352946}, {L"gal", 3, 3.785411784}, {L"m3", 3, 1000},
+        {L"m2", 4, 1}, {L"km2", 4, 1e6}, {L"cm2", 4, 1e-4}, {L"ha", 4, 1e4}, {L"ft2", 4, 0.09290304}, {L"in2", 4, 0.00064516}, {L"yd2", 4, 0.83612736}, {L"mi2", 4, 2589988.110336}, {L"uk_acre", 4, 4046.8564224},
+        {L"km/h", 5, 1 / 3.6}, {L"km/hr", 5, 1 / 3.6}, {L"m/s", 5, 1}, {L"m/sec", 5, 1}, {L"m/h", 5, 1 / 3600.0}, {L"m/hr", 5, 1 / 3600.0}, {L"mph", 5, 0.44704}, {L"kn", 5, 1852 / 3600.0},
+        {L"J", 6, 1}, {L"kJ", 6, 1000}, {L"cal", 6, 4.1868}, {L"kcal", 6, 4186.8}, {L"Wh", 6, 3600}, {L"kWh", 6, 3.6e6}, {L"BTU", 6, 1055.05585262},
+        {L"bit", 7, 1}, {L"byte", 7, 8}, {L"kbyte", 7, 8000}, {L"Mbyte", 7, 8e6}, {L"Gbyte", 7, 8e9}};
+    auto temp = [](const std::wstring& s) { return s == L"C" || s == L"cel" ? 1 : s == L"F" || s == L"fah" ? 2 : s == L"K" || s == L"kel" ? 3 : 0; };
+    int p = temp(from), q = temp(to);
+    if (p && q) { double k = p == 1 ? x + 273.15 : p == 2 ? (x + 459.67) / 1.8 : x; return p == q ? Value::Num(x) : Finite(q == 1 ? k - 273.15 : q == 2 ? k * 1.8 - 459.67 : k); }
+    const Unit *f = nullptr, *t = nullptr;
+    for (auto& i : u) { if (from == i.u) f = &i; if (to == i.u) t = &i; }
+    if (!f || !t || f->kind != t->kind) return Value::Error(E_NA);
+    return Finite(x * f->k / t->k);
+}
+
 static const std::map<std::wstring, FnInfo>& Functions() {
     static const std::map<std::wstring, FnInfo> m = {
         {L"SUM", {StatFn<9>, 1, -1, false, false}}, {L"AVERAGE", {StatFn<1>, 1, -1, false, false}},
@@ -1948,8 +2367,57 @@ static const std::map<std::wstring, FnInfo>& Functions() {
         {L"DATEVALUE", {FDateValue, 1, 1, true, false}}, {L"TIMEVALUE", {FTimeValue, 1, 1, true, false}},
         {L"WEEKNUM", {FWeeknum, 1, 2, true, false}}, {L"ISOWEEKNUM", {FIsoWeek, 1, 1, true, false}},
         {L"PMT", {FPmt, 3, 5, true, false}}, {L"FV", {FFv, 3, 5, true, false}}, {L"PV", {FPv, 3, 5, true, false}}, {L"NPV", {FNpv, 2, -1, false, false}},
+        {L"NPER", {FNper, 3, 5, true, false}}, {L"RATE", {FRate, 3, 6, true, false}}, {L"IRR", {FIrr, 1, 2, false, false}},
+        {L"MIRR", {FMirr, 3, 3, false, false}}, {L"XNPV", {FXnpv, 3, 3, false, false}}, {L"XIRR", {FXirr, 2, 3, false, false}},
+        {L"IPMT", {FPart<true>, 4, 6, true, false}}, {L"PPMT", {FPart<false>, 4, 6, true, false}},
+        {L"CUMIPMT", {FCumulative<true>, 6, 6, true, false}}, {L"CUMPRINC", {FCumulative<false>, 6, 6, true, false}},
+        {L"SLN", {FSln, 3, 3, true, false}}, {L"SYD", {FSyd, 4, 4, true, false}}, {L"DDB", {FDdb, 4, 5, true, false}},
+        {L"EFFECT", {FEffect, 2, 2, true, false}}, {L"NOMINAL", {FNominal, 2, 2, true, false}}, {L"RRI", {FRri, 3, 3, true, false}},
+        {L"PDURATION", {FPduration, 3, 3, true, false}}, {L"AVERAGEA", {FAllStat<1>, 1, -1, false, false}},
+        {L"MAXA", {FAllStat<4>, 1, -1, false, false}}, {L"MINA", {FAllStat<5>, 1, -1, false, false}},
+        {L"SUMSQ", {FShape<0>, 1, -1, false, false}}, {L"GEOMEAN", {FShape<1>, 1, -1, false, false}},
+        {L"HARMEAN", {FShape<2>, 1, -1, false, false}}, {L"DEVSQ", {FShape<3>, 1, -1, false, false}},
+        {L"AVEDEV", {FShape<4>, 1, -1, false, false}}, {L"SKEW", {FShape<5>, 1, -1, false, false}},
+        {L"KURT", {FShape<6>, 1, -1, false, false}}, {L"CORREL", {FPair<P_CORREL>, 2, 2, false, false}},
+        {L"PEARSON", {FPair<P_CORREL>, 2, 2, false, false}}, {L"COVAR", {FPair<P_COVP>, 2, 2, false, false}},
+        {L"COVARIANCE.P", {FPair<P_COVP>, 2, 2, false, false}}, {L"COVARIANCE.S", {FPair<P_COVS>, 2, 2, false, false}},
+        {L"SLOPE", {FPair<P_SLOPE>, 2, 2, false, false}}, {L"INTERCEPT", {FPair<P_CUT>, 2, 2, false, false}},
+        {L"RSQ", {FPair<P_RSQ>, 2, 2, false, false}}, {L"STEYX", {FPair<P_STEYX>, 2, 2, false, false}},
+        {L"FORECAST", {FPair<P_FORECAST>, 3, 3, false, false}}, {L"FORECAST.LINEAR", {FPair<P_FORECAST>, 3, 3, false, false}},
+        {L"RANK.AVG", {FRankAvg, 2, 3, false, false}}, {L"PERCENTRANK", {FPercentRank, 2, 3, false, false}},
+        {L"PERCENTRANK.INC", {FPercentRank, 2, 3, false, false}}, {L"TRIMMEAN", {FTrimMean, 2, 2, false, false}},
+        {L"NORMDIST", {FNormDist, 4, 4, true, false}}, {L"NORM.DIST", {FNormDist, 4, 4, true, false}},
+        {L"NORMSDIST", {FNormSDist, 1, 1, true, false}}, {L"NORM.S.DIST", {FNormSDist, 2, 2, true, false}},
+        {L"NORMINV", {FNormInv, 3, 3, true, false}}, {L"NORM.INV", {FNormInv, 3, 3, true, false}},
+        {L"NORMSINV", {FNormInv, 1, 1, true, false}}, {L"NORM.S.INV", {FNormInv, 1, 1, true, false}},
+        {L"STANDARDIZE", {FStandardize, 3, 3, true, false}}, {L"SINH", {Math1<MSinh>, 1, 1, true, false}},
+        {L"COSH", {Math1<MCosh>, 1, 1, true, false}}, {L"TANH", {Math1<MTanh>, 1, 1, true, false}},
+        {L"ASINH", {Math1<MAsinh>, 1, 1, true, false}}, {L"ACOSH", {Math1<MAcosh>, 1, 1, true, false}},
+        {L"ATANH", {Math1<MAtanh>, 1, 1, true, false}}, {L"SQRTPI", {Math1<MSqrtPi>, 1, 1, true, false}},
+        {L"COMBIN", {FCombin, 2, 2, true, false}}, {L"COMBINA", {FCombina, 2, 2, true, false}}, {L"PERMUT", {FPermut, 2, 2, true, false}},
+        {L"BASE", {FBase, 2, 3, true, false}}, {L"DECIMAL", {FDecimal, 2, 2, true, false}}, {L"DEC2BIN", {FDecTo<2>, 1, 2, true, false}},
+        {L"DEC2OCT", {FDecTo<8>, 1, 2, true, false}}, {L"DEC2HEX", {FDecTo<16>, 1, 2, true, false}},
+        {L"BIN2DEC", {FToDec<2>, 1, 1, true, false}}, {L"OCT2DEC", {FToDec<8>, 1, 1, true, false}},
+        {L"HEX2DEC", {FToDec<16>, 1, 1, true, false}}, {L"ROMAN", {FRoman, 1, 1, true, false}}, {L"ARABIC", {FArabic, 1, 1, true, false}},
+        {L"CONVERT", {FConvert, 3, 3, true, false}}, {L"FIXED", {FFixed, 1, 3, true, false}},
+        {L"TEXTBEFORE", {FTextPart<true>, 2, 6, true, false}}, {L"TEXTAFTER", {FTextPart<false>, 2, 6, true, false}},
+        {L"NUMBERVALUE", {FNumberValue, 1, 3, true, false}}, {L"HYPERLINK", {FHyperlink, 1, 2, true, false}},
+        {L"DAYS360", {FDays360, 2, 3, true, false}}, {L"YEARFRAC", {FYearFrac, 2, 3, true, false}}, {L"TYPE", {FType, 1, 1, false, false}},
+        {L"ISREF", {FIsRef, 1, 1, false, false}}, {L"ADDRESS", {FAddress, 2, 5, true, false}},
     };
     return m;
+}
+
+std::vector<std::wstring> FunctionNames() {
+    std::vector<std::wstring> v;
+    for (auto& f : Functions()) v.push_back(f.first);
+    return v;
+}
+bool FunctionTakes(const std::wstring& name, int lo, int hi) {
+    auto it = Functions().find(name);
+    if (it == Functions().end()) return false;
+    const FnInfo& f = it->second;
+    return lo >= f.lo && (f.hi < 0 || (hi >= 0 && hi <= f.hi));
 }
 
 }  // namespace xl

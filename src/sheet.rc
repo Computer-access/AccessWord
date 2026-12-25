@@ -35,7 +35,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Find...\tCtrl+F",                 IDX_FIND
         MENUITEM "Find &Next\tF3",                   IDX_FINDNEXT
-        MENUITEM "Find Pre&vious\tShift+F3",         IDX_FINDPREV
+        MENUITEM "Find Pre&vious\tCtrl+F3",         IDX_FINDPREV
         MENUITEM "Replace...\tCtrl+H",               IDX_REPLACE
         MENUITEM "G&o to Cell...\tCtrl+G",           IDX_GOTO
     END
@@ -49,6 +49,7 @@ BEGIN
         MENUITEM "D&elete Columns",                  IDX_DELCOLS
         MENUITEM "Delete Rows or Columns...\tCtrl+-", IDX_DELETE
         MENUITEM SEPARATOR
+        MENUITEM "Choose a &Formula...\tShift+F3",   IDX_FUNCTION
         MENUITEM "&Sum\tAlt+=",                      IDX_SUM
         MENUITEM "&Today's Date\tCtrl+;",            IDX_TODAY
     END
@@ -69,6 +70,12 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Column Width...",                 IDX_COLWIDTH
         MENUITEM "&Fit Columns to Their Text",       IDX_COLFIT
+    END
+    POPUP "&Data"
+    BEGIN
+        MENUITEM "&Sort Rows...\tF9",                IDX_SORT
+        MENUITEM "&Filter Rows...\tCtrl+Shift+L",    IDX_FILTER
+        MENUITEM "Show &All Rows",                   IDX_SHOWALL
     END
     POPUP "&Sheet"
     BEGIN
@@ -117,7 +124,10 @@ BEGIN
     VK_SPACE,   IDX_SELROW,      VIRTKEY, SHIFT
     "F",        IDX_FIND,        VIRTKEY, CONTROL
     VK_F3,      IDX_FINDNEXT,    VIRTKEY
-    VK_F3,      IDX_FINDPREV,    VIRTKEY, SHIFT
+    VK_F3,      IDX_FINDPREV,    VIRTKEY, CONTROL
+    VK_F3,      IDX_FUNCTION,    VIRTKEY, SHIFT
+    VK_F9,      IDX_SORT,        VIRTKEY
+    "L",        IDX_FILTER,      VIRTKEY, CONTROL, SHIFT
     "H",        IDX_REPLACE,     VIRTKEY, CONTROL
     "G",        IDX_GOTO,        VIRTKEY, CONTROL
     VK_F5,      IDX_GOTO,        VIRTKEY
@@ -188,4 +198,78 @@ BEGIN
     PUSHBUTTON      "Find Pre&vious", IDC_XF_PREV, 220, 25, 63, 14
     PUSHBUTTON      "Replace &All", IDC_XF_ALL, 220, 43, 63, 14
     PUSHBUTTON      "Close", IDCANCEL, 220, 71, 63, 14
+END
+
+IDD_FNPICK DIALOGEX 0, 0, 320, 214
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Choose a Formula"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "&Find by name or by what it does:", -1, 7, 7, 306, 9
+    EDITTEXT        IDC_FP_FIND, 7, 17, 306, 13, ES_AUTOHSCROLL
+    LTEXT           "&Group:", -1, 7, 37, 40, 9
+    COMBOBOX        IDC_FP_GROUP, 50, 35, 150, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "F&ormulas:", -1, 7, 54, 306, 9
+    LISTBOX         IDC_FP_LIST, 7, 64, 306, 84, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&About it:", -1, 7, 152, 60, 9
+    EDITTEXT        IDC_FP_ABOUT, 7, 162, 306, 30, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "&Next", IDOK, 204, 196, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 263, 196, 50, 14
+END
+
+IDD_FNFILL DIALOGEX 0, 0, 320, 226
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Formula"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "", IDC_FA_LABEL+0, 7, 7, 306, 9
+    EDITTEXT        IDC_FA_BOX+0, 7, 17, 306, 12, ES_AUTOHSCROLL
+    LTEXT           "", IDC_FA_LABEL+1, 7, 31, 306, 9
+    EDITTEXT        IDC_FA_BOX+1, 7, 41, 306, 12, ES_AUTOHSCROLL
+    LTEXT           "", IDC_FA_LABEL+2, 7, 55, 306, 9
+    EDITTEXT        IDC_FA_BOX+2, 7, 65, 306, 12, ES_AUTOHSCROLL
+    LTEXT           "", IDC_FA_LABEL+3, 7, 79, 306, 9
+    EDITTEXT        IDC_FA_BOX+3, 7, 89, 306, 12, ES_AUTOHSCROLL
+    LTEXT           "", IDC_FA_LABEL+4, 7, 103, 306, 9
+    EDITTEXT        IDC_FA_BOX+4, 7, 113, 306, 12, ES_AUTOHSCROLL
+    LTEXT           "", IDC_FA_LABEL+5, 7, 127, 306, 9
+    EDITTEXT        IDC_FA_BOX+5, 7, 137, 306, 12, ES_AUTOHSCROLL
+    LTEXT           "&Result now:", -1, 7, 155, 60, 9
+    EDITTEXT        IDC_FA_RESULT, 70, 153, 243, 12, ES_AUTOHSCROLL | ES_READONLY
+    LTEXT           "For&mula:", -1, 7, 171, 60, 9
+    EDITTEXT        IDC_FA_FORMULA, 70, 169, 243, 12, ES_AUTOHSCROLL | ES_READONLY
+    LTEXT           "&Put the result in cell:", IDC_FA_PLACELABEL, 7, 187, 80, 9
+    EDITTEXT        IDC_FA_PLACE, 90, 185, 50, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "&Insert", IDOK, 145, 205, 50, 14
+    PUSHBUTTON      "&Back", IDC_FA_BACK, 204, 205, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 263, 205, 50, 14
+END
+
+IDD_XSORT DIALOGEX 0, 0, 250, 86
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Sort Rows"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Sort &by:", -1, 7, 9, 50, 10
+    COMBOBOX        IDC_XS_COL, 60, 7, 183, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Order:", -1, 7, 27, 50, 10
+    COMBOBOX        IDC_XS_ORDER, 60, 25, 183, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    AUTOCHECKBOX    "The first row has &headings and stays", IDC_XS_HEAD, 60, 45, 183, 10
+    DEFPUSHBUTTON   "OK", IDOK, 134, 65, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 193, 65, 50, 14
+END
+
+IDD_XFILTER DIALOGEX 0, 0, 250, 86
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Show Only Some Rows"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Rows whose &column:", -1, 7, 9, 70, 10
+    COMBOBOX        IDC_XL_COL, 80, 7, 163, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Con&dition:", -1, 7, 27, 70, 10
+    COMBOBOX        IDC_XL_OP, 80, 25, 163, 100, CBS_DROPDOWNLIST | WS_TABSTOP
+    LTEXT           "&Value:", -1, 7, 45, 70, 10
+    COMBOBOX        IDC_XL_VALUE, 80, 43, 163, 160, CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 134, 65, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 193, 65, 50, 14
 END

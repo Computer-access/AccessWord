@@ -57,6 +57,8 @@ struct Row {
 struct ColInfo { int min, max; double width; int style; bool hidden, custom; std::string rest; };
 struct Link { Area a; std::wstring target; };
 struct Validation { std::vector<Area> on; std::wstring type, op, f1, f2, prompt, error; bool list = false, stop = true, shown = true, blank = false; };
+enum FilterOp { FO_IS, FO_NOT, FO_HAS, FO_MORE, FO_LESS, FO_EMPTY, FO_FILLED };
+struct FilterCond { int table, c; FilterOp op; std::wstring value; double num; };  // set here; the file has them as XML
 struct TableInfo { std::string part; std::wstring name; Area a; bool totals = false, header = true; };
 
 struct Sheet {
@@ -76,6 +78,7 @@ struct Sheet {
     std::map<std::pair<int, int>, std::wstring> comments;
     std::vector<std::string> rels; // parts this sheet uses
     bool isProtected = false, filtered = false;
+    std::vector<FilterCond> filters;
     bool dirty = false, colsChanged = false;
     int usedR = 0, usedC = 0;      // never too small
     int charts = 0, pictures = 0, pivots = 0;
@@ -154,6 +157,13 @@ public:
     void TakeBack() { std::wstring w; int s; Area a; if (Undo(w, s, a)) redo_.pop_back(); }  // the last step was not wanted
     void NoteWhere(int s, const Area& a) { stepSheet_ = s; stepArea_ = a; }
 
+    // Filter and sort. where: the heading row and the rows under it.
+    Area Region(int s, int r, int c) const;
+    bool FilterAt(int s, int r, int c, Area& a, int& table) const;
+    std::wstring Filter(int s, const Area& where, int c, FilterOp op, const std::wstring& value, int& shown);
+    std::wstring ShowAllRows(int s, int r, int c, int& back);
+    std::wstring Sort(int s, const Area& a, int c, bool down, const std::function<int(const std::wstring&, const std::wstring&)>& compare);
+
     // CellSource
     CV Get(int sheet, int r, int c) const override;
     void Each(const Ref& a, const std::function<void(int, int, const CV&)>& f) const override;
@@ -205,6 +215,9 @@ private:
     int StyleWith(int style, StyleWhat what, int value, const std::wstring& code);
     void RewriteFormulas(const std::function<std::wstring(const std::wstring&, int sheet)>& change);
     void BuildGraph();
+    void HideRow(int s, int r, bool hide);
+    void WriteFilter(int s, int table, const Area& a, int colId, const std::string& el, bool all);
+    void TouchSubtotals();
     Value RuleValue(const Validation& v, const std::wstring& f, int s, int r, int c) const;
     std::shared_ptr<Compiled> CodeOf(const std::shared_ptr<const CellFormula>& f, int s) const;
     std::wstring TableHeading(int s, int r, int c, const std::wstring* text);

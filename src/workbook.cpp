@@ -720,6 +720,7 @@ void Workbook::LoadTail(Sheet& s) {
                 if (!a.empty()) i.a = a[0];
                 i.totals = ToInt(t.Attr("totalsRowCount")) > 0;
                 i.header = !t.Has("headerRowCount") || ToInt(t.Attr("headerRowCount")) > 0;
+                if (x.find("filterColumn") != std::string::npos) s.filtered = true;
                 s.tables.push_back(i);
                 break;
             }
@@ -2063,6 +2064,10 @@ std::wstring Workbook::InsertDelete(int s, bool rows, int at, int count) {
     const wchar_t* w = rows ? L"rows" : L"columns";
     if (sh.isProtected) return std::wstring(L"The sheet is protected, so ") + w + L" cannot be inserted or deleted.";
     int limit = rows ? kMaxRow : kMaxCol, n = std::abs(count);
+    if (Area fa; !rows && sh.tail.find("filterColumn") != std::string::npos) {  // the filter counts its columns
+        int none;
+        if (FilterAt(s, kMaxRow - 1, kMaxCol - 1, fa, none) && at <= fa.c2 && at + (count < 0 ? n - 1 : -1) >= fa.c1) return L"These columns have a filter. Show all rows first.";
+    }
     for (auto& x : sheets) if (x.pivots) return std::wstring(L"This workbook has pivot tables, so ") + w + L" can only be inserted or deleted in Excel.";
     Area zone{rows ? at : 0, rows ? 0 : at, rows ? at + n - 1 : kMaxRow - 1, rows ? kMaxCol - 1 : at + n - 1};
     for (auto& a : sh.arrays) {
@@ -2085,6 +2090,7 @@ std::wstring Workbook::InsertDelete(int s, bool rows, int at, int count) {
         if ((rows ? er : ec) + n > limit) return std::wstring(L"The last filled ") + w + L" would fall off the sheet.";
     }
     if (count < 0) RebaseRules(s, rows, at, n);
+    sh.filters.clear();  // the filter stays in the file; its columns may have moved
     RewriteFormulas([&](const std::wstring& t, int fs) { return ShiftFormula(t, fs == s, sheets[s].name, rows, at, count); });
     // formats of new rows and columns come from the ones before them
     if (rows) {
@@ -2663,6 +2669,261 @@ bool Workbook::Save(const std::wstring& to, std::wstring& err) {
     for (auto& u : undo_) u.modified = true;
     for (auto& u : redo_) u.modified = true;
     return true;
+}
+
+// ---------------------------------------------------------------- filter and sort
+// Hides or shows a row; the rest of its tag stays.
+void Workbook::HideRow(int s, int r, bool hide) {
+    if (RowHidden(s, r) == hide) return;
+    Row& w = MakeRow(s, r);
+    size_t p;
+    for (const char* q : {" hidden=\"1\"", " hidden=\"true\"", " hidden=\"0\"", " hidden=\"false\""}) while ((p = w.tag.find(q)) != std::string::npos) w.tag.erase(p, strlen(q));
+    if (hide) w.tag += " hidden=\"1\"";
+    w.hidden = hide;
+    sheets[s].dirty = modified = true;
+}
+
+// The rows with a filter: of the table at a cell, or of the sheet. table is -1 for the sheet.
+bool Workbook::FilterAt(int s, int r, int c, Area& a, int& table) const {
+    for (size_t i = 0; i < sheets[s].tables.size(); ++i) if (sheets[s].tables[i].a.Has(r, c) && sheets[s].tables[i].header) {
+        a = sheets[s].tables[i].a;
+        if (sheets[s].tables[i].totals) --a.r2;
+        table = (int)i;
+        return true;
+    }
+    table = -1;
+    XmlReader q(sheets[s].tail);
+    XTok t;
+    while (q.Next(t)) {
+        if (t.type != XTok::START) continue;
+        if (Local(t.name) == "autoFilter") { auto v = Areas(W(t.Attr("ref"))); if (v.empty()) return false; a = v[0]; return true; }
+        q.SkipElement(t);
+    }
+    return false;
+}
+
+// Changes the columns of the filter's XML: colId -> element, "" takes it out. all: no column stays.
+void Workbook::WriteFilter(int s, int table, const Area& a, int colId, const std::string& el, bool all) {
+    std::string xml, pre;
+    Sheet& sh = sheets[s];
+    if (table >= 0) { if (!ReadPart(sh.tables[table].part, xml)) return; } else xml = sh.tail;
+    XmlReader q(xml);
+    XTok t;
+    size_t b = std::string::npos, e = 0, at = 0;
+    static const std::set<std::string_view> before = {"sheetCalcPr", "sheetProtection", "protectedRanges", "scenarios"};
+    pre = table >= 0 ? "" : sh.pre;
+    while (q.Next(t)) {
+        if (t.type != XTok::START) continue;
+        std::string_view n = Local(t.name);
+        if (n == "table") { at = t.end; pre = Prefix(t.name); continue; }
+        size_t tb = t.begin, te = q.SkipElement(t);
+        if (n == "autoFilter") { b = tb; e = te; break; }
+        if (table >= 0 || !before.count(n)) break;
+        at = te;
+    }
+    std::map<int, std::string> cols;
+    std::string tag = "<" + pre + "autoFilter ref=\"" + AreaText(a) + "\"";
+    if (b != std::string::npos) {
+        std::string old = xml.substr(b, e - b);
+        XmlReader z(old);
+        XTok k;
+        while (z.Next(k)) {
+            if (k.type != XTok::START) continue;
+            if (Local(k.name) == "autoFilter") {
+                tag = "<" + std::string(k.name);
+                for (auto& x : k.attrs) tag += " " + std::string(x.name) + "=\"" + Quoted(x.value) + "\"";
+                continue;
+            }
+            size_t kb = k.begin, ke = z.SkipElement(k);
+            if (Local(k.name) == "filterColumn" && !all) cols[ToInt(k.Attr("colId"))] = old.substr(kb, ke - kb);
+        }
+    } else b = e = at;
+    if (colId >= 0) { if (el.empty()) cols.erase(colId); else cols[colId] = el; }
+    std::string out = tag;
+    if (cols.empty()) out += "/>";
+    else { out += ">"; for (auto& c : cols) out += c.second; out += "</" + pre + "autoFilter>"; }
+    xml.replace(b, e - b, out);
+    if (table >= 0) SetPart(sh.tables[table].part, xml); else { sh.tail = xml; sh.dirty = true; }
+    modified = true;
+}
+
+static const char* const kFilterOps[] = {"", "notEqual", "", "greaterThan", "lessThan", "", ""};
+
+std::wstring Workbook::Filter(int s, const Area& where, int c, FilterOp op, const std::wstring& value, int& shown) {
+    Sheet& sh = sheets[s];
+    if (sh.isProtected) return L"The sheet is protected, so its rows cannot be filtered.";
+    Area a;
+    int table;
+    bool had = FilterAt(s, where.r1, where.c1, a, table);
+    if (table < 0 && had && !(a.r1 == where.r1 && a.c1 == where.c1 && a.c2 == where.c2)) {
+        if (!sh.filters.empty() || sh.tail.find("filterColumn") != std::string::npos)
+            return L"The sheet has a filter on " + RangeName(a.r1, a.c1, a.r2, a.c2) + L" already. Show all rows there first.";
+        had = false;
+        size_t p = sh.tail.find("autoFilter");  // an unused one makes room
+        if (p != std::string::npos) { size_t b = sh.tail.rfind('<', p); XmlReader q(sh.tail); XTok t; while (q.Next(t)) if (t.type == XTok::START) { size_t tb = t.begin, te = q.SkipElement(t); if (tb == b) { sh.tail.erase(b, te - b); break; } } }
+    }
+    if (!had) a = where;
+    if (a.r2 < where.r2 && table < 0) a.r2 = where.r2;
+    double num = 0;
+    std::wstring f;
+    bool isNum = false;
+    if (op == FO_MORE || op == FO_LESS) {
+        Value v = ParseEntry(value, f, date1904, 2026);
+        if (v.t != V_NUM) return L"Type a number or a date to compare with.";
+        num = v.n;
+        isNum = true;
+    }
+    bool again = false;
+    for (auto& k : sh.filters) again |= k.table == table && k.c == c;
+    if (!again && sh.filters.empty()) {  // conditions that came with the file
+        std::string xml = sh.tail;
+        if (table >= 0) ReadPart(sh.tables[table].part, xml);
+        if (xml.find("colId=\"" + std::to_string(c - a.c1) + "\"") != std::string::npos) return L"This column has a filter from Excel already. Show all rows first.";
+    }
+    auto fits = [&](const FilterCond& k, int r) {
+        std::wstring t = Shown(s, r, k.c);
+        CV v = Get(s, r, k.c);
+        switch (k.op) {
+        case FO_IS: return SameText(t, k.value);
+        case FO_NOT: return !SameText(t, k.value);
+        case FO_HAS: { std::wstring x = t, y = k.value; for (auto& ch : x) ch = (wchar_t)towlower(ch); for (auto& ch : y) ch = (wchar_t)towlower(ch); return x.find(y) != std::wstring::npos; }
+        case FO_MORE: return v.t == V_NUM && v.n > k.num;
+        case FO_LESS: return v.t == V_NUM && v.n < k.num;
+        case FO_EMPTY: return t.empty();
+        default: return !t.empty();
+        }
+    };
+    FilterCond now{table, c, op, value, num};
+    std::vector<FilterCond> old = sh.filters;
+    if (again) {
+        // the column's old condition goes: its rows come back unless another condition hides them
+        std::vector<FilterCond> others;
+        for (auto& k : old) if (k.table == table && k.c != c) others.push_back(k);
+        for (int r = a.r1 + 1; r <= a.r2; ++r) if (RowHidden(s, r)) { bool ok = true; for (auto& k : others) ok &= fits(k, r); if (ok) HideRow(s, r, false); }
+        sh.filters.erase(std::remove_if(sh.filters.begin(), sh.filters.end(), [&](const FilterCond& k) { return k.table == table && k.c == c; }), sh.filters.end());
+    }
+    shown = 0;
+    for (int r = a.r1 + 1; r <= a.r2; ++r) {
+        if (RowHidden(s, r)) continue;
+        if (fits(now, r)) ++shown; else HideRow(s, r, true);
+    }
+    sh.filters.push_back(now);
+    sh.filtered = true;
+    std::string p = sh.pre;
+    if (table >= 0) p = "";
+    std::string el = "<" + p + "filterColumn colId=\"" + std::to_string(c - a.c1) + "\">", v = XmlEscapeW(value, true);
+    if (op == FO_IS && value.empty()) op = FO_EMPTY;
+    if (op == FO_IS) el += "<" + p + "filters><" + p + "filter val=\"" + v + "\"/></" + p + "filters>";
+    else if (op == FO_EMPTY) el += "<" + p + "filters blank=\"1\"/>";
+    else {
+        std::string val = op == FO_HAS ? "*" + v + "*" : op == FO_FILLED ? " " : isNum ? Num(num) : v;
+        std::string name = op == FO_FILLED ? "notEqual" : kFilterOps[op];
+        el += "<" + p + "customFilters><" + p + "customFilter" + (name.empty() ? "" : " operator=\"" + name + "\"") + " val=\"" + val + "\"/></" + p + "customFilters>";
+    }
+    el += "</" + p + "filterColumn>";
+    WriteFilter(s, table, a, c - a.c1, el, false);
+    if (table < 0) {
+        std::wstring to = QuoteSheet(sh.name) + L"!$" + ColName(a.c1) + L"$" + std::to_wstring(a.r1 + 1) + L":$" + ColName(a.c2) + L"$" + std::to_wstring(a.r2 + 1);
+        NameInfo* n = nullptr;
+        for (auto& x : names_) if (x.sheet == s && SameText(x.name, L"_xlnm._FilterDatabase")) n = &x;
+        if (!n) { names_.push_back({L"_xlnm._FilterDatabase", L"", s, " name=\"_xlnm._FilterDatabase\" hidden=\"1\"", true}); n = &names_.back(); }
+        n->text = to;
+        wbChanged_ = true;
+    }
+    TouchSubtotals();
+    return L"";
+}
+
+std::wstring Workbook::ShowAllRows(int s, int r, int c, int& back) {
+    back = 0;
+    Area a;
+    int table;
+    if (sheets[s].isProtected) return L"The sheet is protected.";
+    if (!FilterAt(s, r, c, a, table)) return L"There is no filter here.";
+    for (int i = a.r1 + 1; i <= a.r2; ++i) if (RowHidden(s, i)) { HideRow(s, i, false); ++back; }
+    auto& f = sheets[s].filters;
+    f.erase(std::remove_if(f.begin(), f.end(), [&](const FilterCond& k) { return k.table == table; }), f.end());
+    WriteFilter(s, table, a, -1, "", true);
+    TouchSubtotals();
+    return L"";
+}
+
+void Workbook::TouchSubtotals() {
+    for (int s = 0; s < (int)sheets.size(); ++s)
+        for (auto& r : sheets[s].rows) for (auto& c : r.second.cells)
+            if (c.second.f && (c.second.f->text.find(L"SUBTOTAL(") != std::wstring::npos)) touched_.insert(Key(s, r.first, c.first));
+}
+
+// The filled cells around a cell, up to an empty row and column on each side. In a table: the table.
+Area Workbook::Region(int s, int r, int c) const {
+    Area a;
+    int table;
+    if (FilterAt(s, r, c, a, table) && table >= 0) return a;
+    int rows, cols;
+    Extent(s, rows, cols);
+    auto any = [&](int r1, int c1, int r2, int c2) { bool f = false; if (r1 >= 0 && c1 >= 0) Each(Ref{s, r1, c1, r2, c2}, [&](int, int, const CV&) { f = true; }); return f; };
+    a = {r, c, r, c};
+    for (bool more = true; more;) {
+        more = false;
+        if (a.r1 > 0 && any(a.r1 - 1, a.c1, a.r1 - 1, a.c2)) { --a.r1; more = true; }
+        if (a.r2 + 1 < rows && any(a.r2 + 1, a.c1, a.r2 + 1, a.c2)) { ++a.r2; more = true; }
+        if (a.c1 > 0 && any(a.r1, a.c1 - 1, a.r2, a.c1 - 1)) { --a.c1; more = true; }
+        if (a.c2 + 1 < cols && any(a.r1, a.c2 + 1, a.r2, a.c2 + 1)) { ++a.c2; more = true; }
+    }
+    return a;
+}
+
+std::wstring Workbook::Sort(int s, const Area& a, int c, bool down, const std::function<int(const std::wstring&, const std::wstring&)>& compare) {
+    std::wstring no = MayChange(s, a);
+    if (!no.empty()) return no;
+    for (auto& m : sheets[s].merges) if (m.Meets(a)) return L"There are merged cells here, " + RangeName(m.r1, m.c1, m.r2, m.c2) + L". Split them first.";
+    for (auto& k : sheets[s].comments) if (a.Has(k.first.first, k.first.second)) return Addr(k.first.first, k.first.second) + L" has a comment, and AccessWord cannot move comments with their rows. Sort in Excel.";
+    for (int r = a.r1; r <= a.r2; ++r) if (RowHidden(s, r)) return L"Some rows are hidden. Show all rows first.";
+    if ((double)(a.r2 - a.r1 + 1) * (a.c2 - a.c1 + 1) > 2000000) return L"That is too many cells at once.";
+    struct K { int r, rank; double n; std::wstring t; };
+    std::vector<K> k;
+    for (int r = a.r1; r <= a.r2; ++r) {  // numbers, texts, FALSE and TRUE, errors; empty cells are always last
+        Value v = ValueOf(s, r, c);
+        k.push_back({r, v.t == V_NUM ? 0 : v.t == V_STR ? 1 : v.t == V_BOOL ? 2 : v.t == V_ERR ? 3 : 4, v.n, v.t == V_STR ? v.s : L""});
+    }
+    std::stable_sort(k.begin(), k.end(), [&](const K& x, const K& y) {
+        if (x.rank == 4 || y.rank == 4) return x.rank < y.rank;
+        int d = x.rank != y.rank ? x.rank - y.rank : x.rank == 1 ? compare(x.t, y.t) : x.rank == 3 ? 0 : x.n < y.n ? -1 : x.n > y.n ? 1 : 0;
+        return down ? d > 0 : d < 0;
+    });
+    std::vector<std::vector<std::pair<bool, Cell>>> old(k.size());
+    for (size_t i = 0; i < k.size(); ++i) for (int x = a.c1; x <= a.c2; ++x) { const Cell* p = At(s, a.r1 + (int)i, x); old[i].push_back({p != nullptr, p ? *p : Cell()}); }
+    for (size_t i = 0; i < k.size(); ++i) {
+        int to = a.r1 + (int)i, from = k[i].r;
+        if (to == from) continue;
+        for (int x = a.c1; x <= a.c2; ++x) {
+            auto& o = old[from - a.r1][x - a.c1];
+            if (!o.first && !At(s, to, x)) continue;
+            no = Put(s, to, x, o.second, from, x, true);
+            if (!no.empty()) return no;
+        }
+    }
+    // links go with their cells
+    std::map<int, int> to;
+    for (size_t i = 0; i < k.size(); ++i) to[k[i].r] = a.r1 + (int)i;
+    auto moved = [&](const Area& l) { return l.One() && a.Has(l.r1, l.c1) && to[l.r1] != l.r1; };
+    Patch p(sheets[s].tail);
+    XmlReader q(sheets[s].tail);
+    XTok t;
+    bool any = false;
+    while (q.Next(t)) {
+        if (t.type != XTok::START || Local(t.name) != "hyperlink") continue;
+        auto l = Areas(W(t.Attr("ref")));
+        if (l.size() != 1 || !moved(l[0])) continue;
+        std::string ref = WideToUtf8(Addr(to[l[0].r1], l[0].c1));
+        p.Put(t.begin, t.end, WithAttr(t, "ref", &ref));
+        any = true;
+    }
+    if (any) {
+        sheets[s].tail = p.Done();
+        for (auto& l : sheets[s].links) if (moved(l.a)) l.a.r1 = l.a.r2 = to[l.a.r1];
+    }
+    return L"";
 }
 
 }  // namespace xl
