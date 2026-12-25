@@ -54,5 +54,9 @@ step("", 1)
 for s in sys.stdin.read().split("\n") if False else open("citmp/steps.txt", encoding="utf-8").read().splitlines():
     if s and not s.startswith("#"): step(s)
 app.terminate()
+seen=set()
+for m in re.finditer(r"^Traceback.*?(?=^\w+ - )", read(), re.M|re.S):
+    k=m.group(0)
+    if k not in seen and len(seen)<4: seen.add(k); print("====", k[-1500:])
 print("---- log end"); print(read()[-1500:])
 subprocess.run([exe, "-q"])

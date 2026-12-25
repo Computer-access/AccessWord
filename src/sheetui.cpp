@@ -49,14 +49,16 @@ static const int kNameBox = 601, kLine = 602, kLines = 603;
 
 // ---------------------------------------------------------------- speech and messages
 static void Status(const std::wstring& s) { if (g_bookStatus) SendMessageW(g_bookStatus, SB_SETTEXTW, 1, (LPARAM)s.c_str()); }
-// During a command the cells can get the focus (a dialog or the edit line closes) before it is known what to
-// read. The focus event then waits until the end of the command, so that one reading says it all.
+// A command can close a dialog or the edit line. The cells get the focus at the end of the command, when it is
+// known what to read, so that one reading says it all.
 static int g_working;
-static bool g_focusWaits;
+static bool g_focusWaits, g_fromMenu;
 static std::wstring g_onFocus, g_said;
 static const UINT_PTR kPlain = 2, kLineText = 3;
 
+static void SayAfter(const std::wstring& s);
 static void Say(const std::wstring& s, bool interrupt = true) {
+    if (g_fromMenu && !g_focusWaits) { SayAfter(s); return; }  // a menu that closes stops the speech
     KillTimer(g_book, kLater);
     g_later.clear();
     Status(s);
@@ -137,7 +139,7 @@ static int Scale(int px) {
     return MulDiv(px, d ? d : 96, 96);
 }
 static int RowPx(int r) { return g_wb.RowHidden(g_sheet, r) ? 0 : Scale(24); }
-static int ColPx(int c) { return g_wb.ColHidden(g_sheet, c) ? 0 : Scale(std::max(12, std::min(700, (int)(g_wb.ColWidth(g_sheet, c) * 8 + 5)))); }
+static int ColPx(int c) { return g_wb.ColHidden(g_sheet, c) ? 0 : Scale(std::max(12, std::min(700, (int)(g_wb.ColWidth(g_sheet, c) * 9 + 8)))); }
 static int HeadW() { return Scale(56); }
 static int HeadH() { return Scale(24); }
 
@@ -239,13 +241,14 @@ struct Work {
     Work() { ++g_working; }
     ~Work() {
         if (--g_working) return;
-        if (g_focusWaits && g_grid && !g_editing && GetFocus() == g_grid) {
-            std::wstring t = g_onFocus.empty() ? HereWords() : g_onFocus;
-            if (!g_said.empty()) t = g_said + (g_said.back() == L'.' ? L" " : L". ") + t;
-            TellFocus(t);
-            g_onFocus.clear();
-        }
+        bool waits = g_focusWaits;
         g_focusWaits = false;
+        if (waits && g_grid && !g_editing) {
+            if (g_onFocus.empty()) g_onFocus = HereWords();
+            if (!g_said.empty()) g_onFocus = g_said + (g_said.back() == L'.' ? L" " : L". ") + g_onFocus;
+            if (GetFocus() != g_grid) SetFocus(g_grid);
+            else { TellFocus(g_onFocus); g_onFocus.clear(); }
+        }
         g_said.clear();
     }
 };
@@ -388,8 +391,7 @@ static void StartEdit(const std::wstring& text, bool typed) {
 }
 static void StopEdit() {
     g_editing = false;
-    SetFocus(g_grid);
-    if (SheetEditBox() == g_lines) UseLines(false, L"");
+    g_focusWaits = true;
     SetTimer(g_book, kLineText, 200, nullptr);
 }
 
@@ -1615,7 +1617,6 @@ static LRESULT CALLBACK GridProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE: if (g_book && !g_wb.sheets.empty()) Bars(); return 0;
     case WM_SETFOCUS:
         InvalidateRect(h, nullptr, FALSE);
-        if (g_working) { g_focusWaits = true; return 0; }
         if (!g_wb.sheets.empty()) TellFocus(g_onFocus.empty() ? HereWords() : g_onFocus);
         g_onFocus.clear();
         return 0;
@@ -1727,10 +1728,12 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SETTINGCHANGE: case WM_SYSCOLORCHANGE: case WM_THEMECHANGED: InvalidateRect(g_grid, nullptr, TRUE); break;
     case WM_SETFOCUS: SetFocus(g_editing ? SheetEditBox() : g_grid); return 0;
     case WM_ACTIVATE:
-        if (LOWORD(w) != WA_INACTIVE) SetFocus(g_editing ? SheetEditBox() : g_grid);
+        if (LOWORD(w) == WA_INACTIVE) return 0;
+        if (g_working && !g_editing) g_focusWaits = true;
+        else SetFocus(g_editing ? SheetEditBox() : g_grid);
         return 0;
     case WM_TIMER:
-        if (w == kLineText) { KillTimer(h, kLineText); if (!g_editing) SetWindowTextW(g_line, g_wb.EditText(g_sheet, g_r, g_c).c_str()); }
+        if (w == kLineText) { KillTimer(h, kLineText); if (!g_editing) UseLines(false, g_wb.EditText(g_sheet, g_r, g_c)); }
         if (w == kPlain) { KillTimer(h, kPlain); GridText(HereWords()); }
         if (w == kLater) {
             KillTimer(h, kLater);
@@ -1741,11 +1744,16 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     case WM_COMMAND:
         if (l && (HWND)l != h) return 0;  // the edit boxes
+        g_fromMenu = HIWORD(w) == 0;
         SheetCommand(LOWORD(w));
+        g_fromMenu = false;
         return 0;
     case WM_CLOSE:
+    {
+        Work work;
         if (MayLeave()) CloseWorkbookWindow();
         return 0;
+    }
     case WM_QUERYENDSESSION: return g_wb.modified ? FALSE : TRUE;
     }
     return DefWindowProcW(h, m, w, l);
