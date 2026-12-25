@@ -447,6 +447,28 @@ static void TestSelectAll(const std::wstring& dir) {
     ResetDocument();
     HandleCommand(IDM_EDIT_PASTE);
     CommitPage();
+    Check(!DifferentBlocks(before, g_doc.blocks, first) && CountNotes(g_doc, false) == 4 && g_doc.PageCount() == 4,
+          L"pasted in a new document: every page the same, with real footnotes. Says: " + g_lastSpoken + L" " + first);
+    Check(SaveTo(saved) && OpenPath(saved, true) && CountNotes(g_doc, false) == 4 && g_doc.PageCount() == 4 &&
+              !DifferentBlocks(before, g_doc.blocks, first), L"saved and opened again " + first);
+    // into the middle of a document, then undo
+    ShowPage(1, 0, 0);
+    SetCaret((LONG)EditorText().find(L"start of page 2"));
+    CommitPage();
+    HandleCommand(IDM_EDIT_PASTE);
+    CommitPage();
+    Check(g_doc.blocks.size() == before.size() * 2 + 1 && CountNotes(g_doc, false) == 8 && g_doc.PageCount() == 9 &&
+              g_doc.blocks[6].p.Text() == L"Plain " && g_doc.blocks[7].p.Text().find(L"Plain start of page 1") == 0 &&
+              g_doc.blocks[7 + before.size()].p.Text().find(L"start of page 2") == 0,
+          L"pasted inside page 2: " + std::to_wstring(g_doc.PageCount()) + L" pages, " + g_lastSpoken);
+    HandleCommand(IDM_EDIT_UNDO);
+    CommitPage();
+    Check(!DifferentBlocks(before, g_doc.blocks, first) && g_doc.PageCount() == 4, L"Ctrl+Z: " + g_lastSpoken + L" " + first);
+    // from another AccessWord window
+    ForgetCopied();
+    ResetDocument();
+    HandleCommand(IDM_EDIT_PASTE);
+    CommitPage();
     std::wstring pasted = BlockTexts();
     Check(pasted.find(L"With a note[3]") != std::wstring::npos && pasted.find(L"[3] Note of page 3") != std::wstring::npos,
           L"with the footnotes as marks and their text at the end");
@@ -539,14 +561,14 @@ static void TestSelectAll(const std::wstring& dir) {
     struct { int id; const wchar_t* name; } cmds[] = {
         {IDM_FMT_BOLD, L"bold"}, {IDM_FMT_ITALIC, L"italic"}, {IDM_FMT_UNDERLINE, L"underline"}, {IDM_FMT_STRIKE, L"strikethrough"},
         {IDM_FMT_SUB, L"subscript"}, {IDM_FMT_LARGER, L"larger font"}, {IDM_FMT_SMALLER, L"smaller font"},
-        {IDM_FMT_PLUS1, L"one point larger"}, {IDM_FMT_MINUS1, L"one point smaller"}, {0, L"font Arial 16"},
+        {IDM_FMT_PLUS1, L"one point larger"}, {IDM_FMT_MINUS1, L"one point smaller"}, {0, L"font Nirmala UI 16"},
         {IDM_FMT_NORMAL, L"normal text"}, {IDM_FMT_H1 + 2, L"heading 3"}, {IDM_FMT_ALIGN_C, L"centre"},
         {IDM_FMT_ALIGN_J, L"justify"}, {IDM_FMT_BULLETS, L"bullets"}, {IDM_FMT_NUMBERING, L"numbering"},
         {IDM_FMT_INDENT, L"indent"}, {IDM_FMT_LS_15, L"line spacing 1.5"}};
     CHARFORMAT2W cf{};
     cf.cbSize = sizeof(cf);
     cf.dwMask = CFM_FACE | CFM_SIZE | CFM_BOLD | CFM_ITALIC | CFM_UNDERLINE | CFM_STRIKEOUT | CFM_COLOR;
-    wcscpy(cf.szFaceName, L"Arial");
+    wcscpy(cf.szFaceName, L"Nirmala UI");
     cf.yHeight = 320;
     cf.dwEffects = CFE_ITALIC;
     cf.crTextColor = RGB(200, 0, 0);
@@ -580,6 +602,15 @@ static void TestSelectAll(const std::wstring& dir) {
         bad2 = DifferentBlocks(once, g_doc.blocks, f2);
         Check(!bad && !bad2, std::wstring(L"  shown, saved and opened again the same") + (bad ? L" SHOWN " + first : L"") + (bad2 ? L" OPENED " + f2 : L""));
     }
+    // a font without Kannada letters goes to all the text; Windows and Word show those letters in another font
+    wcscpy(cf.szFaceName, L"Arial");
+    reopen(0);
+    SelectAllAs(L"all");
+    ApplyFont(cf);
+    size_t arial = 0, others = 0;
+    for (auto& b : g_doc.blocks)
+        if (!b.isTable) for (auto& r : b.p.runs) if (r.kind == RK_TEXT) (r.font >= 0 && g_doc.fonts[r.font] == L"Arial" ? arial : others)++;
+    Check(arial > 0 && !others && g_lastSpoken == L"Font Arial, size 16, all 4 pages.", L"says: " + g_lastSpoken);
     // several commands one after the other, then Ctrl+Z for each
     reopen(3);
     SelectAllAs(L"all");
@@ -618,6 +649,15 @@ static void TestSelectAll(const std::wstring& dir) {
                                  "w14:paraId=", "wp:docPr", "c:chart"})
             Check(read && x.find(keep) != std::string::npos, L"  kept: " + Utf8ToWide(keep));
         Check(OpenPath(word2, true) && !DifferentBlocks(want, g_doc.blocks, first), L"Word file opens with the new format " + first);
+        SelectAllAs(L"all");
+        HandleCommand(IDM_EDIT_COPY);
+        int charts = CountObjs(g_doc, OK_CHART), notes = CountNotes(g_doc, false);
+        ResetDocument();
+        HandleCommand(IDM_EDIT_PASTE);
+        Check(SaveTo(dir + L"\\word_sample_pasted.docx") && OpenPath(dir + L"\\word_sample_pasted.docx", true) &&
+                  CountObjs(g_doc, OK_CHART) == charts && CountNotes(g_doc, false) == notes,
+              L"Word file pasted in a new document, saved and opened: chart and footnotes are there");
+        OpenPath(word2, true);
         size_t plain = 0;
         for (auto& b : g_doc.blocks)
             if (!b.isTable) for (auto& r : b.p.runs) if (r.kind == RK_TEXT && !(r.flags & RF_ITALIC)) ++plain;

@@ -25,6 +25,7 @@ void HandleCommand(int id);
 void ResetDocument();
 LONG Caret();
 bool AllPagesSelected();
+void ForgetCopied();  // self-test: paste as if copied in another AccessWord window
 void ApplyFont(const CHARFORMAT2W& nf);
 extern bool g_tomHidden;
 bool BackspaceWaiting();

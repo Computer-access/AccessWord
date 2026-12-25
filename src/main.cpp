@@ -1969,6 +1969,15 @@ static INT_PTR CALLBACK FindProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 
 // ---------------------------------------------------------------- all pages: selecting and changing
+static LONG ParagraphStart();
+template <class F>
+static bool ChangeParas(Block& b, F f) {
+    bool changed = false;
+    if (!b.isTable) return f(b.p);
+    for (auto& row : b.t.rows) for (auto& cell : row) for (auto& p : cell) changed |= f(p);
+    return changed;
+}
+
 static void EndAllPages(bool backToCaret) {
     if (!g_all.on) return;
     g_all.on = false;
@@ -2037,8 +2046,21 @@ static bool PutOnClipboard(UINT format, const void* data, size_t bytes) {
     return true;
 }
 
-// This editor cannot take in a rich text footnote: it would be lost without a word. So for pasting
-// in AccessWord there is a format of its own, with marks like [1] and the notes after the text.
+// What was copied with all pages selected, for pasting in this window: the paragraphs themselves,
+// with real footnotes and charts, and fast (the editor would need minutes for 2000 pages).
+static struct {
+    DWORD clipboard = 0;  // the clipboard still holds this copy while its number is the same
+    std::vector<Block> blocks;
+    std::vector<Note> notes;
+    std::vector<Obj> objs;
+    std::vector<std::wstring> fonts;
+    Numbers nums;
+    std::shared_ptr<zipx::Reader> pkg;  // pictures can only go into the file they come from
+} g_copied;
+void ForgetCopied() { g_copied = {}; }
+
+// For another AccessWord window. The editor cannot take in a rich text footnote: it would be lost
+// without a word. So there is a format of its own, with marks like [1] and the notes at the end.
 static UINT OwnFormat() {
     static UINT f = RegisterClipboardFormatW(L"AccessWord Document Text");
     return f;
@@ -2080,6 +2102,16 @@ static bool CopyAllPages() {
         ok = PutOnClipboard(OwnFormat(), own.c_str(), own.size() + 1) && ok;
         CloseClipboard();
     }
+    g_copied = {};
+    if (ok) {
+        g_copied.clipboard = GetClipboardSequenceNumber();
+        g_copied.blocks = g_doc.blocks;
+        g_copied.notes = g_doc.notes;
+        g_copied.objs = g_doc.objs;
+        g_copied.fonts = g_doc.fonts;
+        g_copied.nums = n;
+        g_copied.pkg = g_doc.pkg;
+    }
     SetCursor(old);
     if (!ok) Speak(L"Could not copy. Another program is using the clipboard. Try again.");
     return ok;
@@ -2111,8 +2143,127 @@ static void ReplaceAllPages() {
     Speak(what + L" replaced. Ctrl+Z brings them back.", false);
 }
 
+// The copied paragraphs as new ones of this document.
+static std::vector<Block> CopiedBlocks() {
+    Document& d = g_doc;
+    bool same = g_copied.pkg && g_copied.pkg == d.pkg;
+    Document from;  // for the words of a picture that cannot come along
+    from.notes = g_copied.notes;
+    from.objs = g_copied.objs;
+    std::vector<int> note(g_copied.notes.size(), -1), obj(g_copied.objs.size(), -1), font;
+    for (auto& f : g_copied.fonts) font.push_back(d.FontIndex(f));
+    std::vector<Block> out = g_copied.blocks;
+    for (auto& b : out) {
+        ChangeParas(b, [&](Para& p) {
+            p.numId = 0;
+            p.sectPr.clear();
+            p.sectNewPage = false;
+            p.rbAtStart = false;
+            p.rbInside = 0;
+            if (!same) { p.styleId.clear(); p.extra.clear(); }
+            for (auto& r : p.runs) {
+                if (r.font >= 0) r.font = r.font < (int)font.size() ? (int16_t)font[r.font] : (int16_t)-1;
+                if (r.kind == RK_NOTE && r.ref >= 0) {
+                    int& to = note[r.ref];
+                    if (to < 0) {
+                        Note n = g_copied.notes[r.ref];
+                        n.id = 0;
+                        n.raw.clear();
+                        n.dirty = true;
+                        for (auto& np : n.paras) for (auto& nr : np.runs)
+                            if (nr.font >= 0) nr.font = nr.font < (int)font.size() ? (int16_t)font[nr.font] : (int16_t)-1;
+                        d.notes.push_back(std::move(n));
+                        to = (int)d.notes.size() - 1;
+                    }
+                    r.ref = to;
+                } else if (r.kind == RK_OBJECT && r.ref >= 0) {
+                    const Obj& o = g_copied.objs[r.ref];
+                    if (!same && o.kind != OK_CHART && !(o.kind == OK_EQUATION && o.paraLevel)) {
+                        Run t;
+                        t.text = MarkerText(from, r, g_copied.nums);
+                        r = t;
+                        continue;
+                    }
+                    int& to = obj[r.ref];
+                    if (to < 0) {
+                        Obj n = o;
+                        if (o.kind == OK_CHART) {
+                            n.raw.clear();
+                            n.chartPart.clear();
+                            n.rid.clear();
+                            n.isNew = n.dirty = true;
+                        }
+                        d.objs.push_back(std::move(n));
+                        to = (int)d.objs.size() - 1;
+                    }
+                    r.ref = to;
+                }
+            }
+            return true;
+        });
+        if (b.isTable && !same) { b.t.tblPr.clear(); b.t.tblGrid.clear(); }
+        b.raw.clear();
+        b.dirty = true;
+        b.runChanges.clear();
+        b.paraChanged = false;
+    }
+    return out;
+}
+
+static bool PasteCopied() {
+    if (!g_copied.clipboard || g_copied.clipboard != GetClipboardSequenceNumber()) return false;
+    HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+    CommitPage();
+    KeepForUndo(Caret(), L"Paste undone.");
+    Document& d = g_doc;
+    if (HasSelection()) SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)L"");
+    CommitPage();
+    // the paragraphs go in before block k: in the middle of a paragraph it is divided first
+    int k = BlockAt(Layout(g_page), Caret());
+    if (d.blocks[k].isTable) ++k;
+    else if (Caret() > ParagraphStart()) {
+        SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)L"\r");
+        CommitPage();
+        ++k;
+    }
+    g_docUndoStale = false;  // these edits are part of the paste
+    std::vector<Block> in = CopiedBlocks();
+    int n = (int)in.size();
+    bool only = d.blocks.size() == 1 && !d.blocks[0].isTable && !d.blocks[0].p.HasContent();
+    if (only) {
+        d.blocks = std::move(in);
+        Paginate(d, false);
+        k = 0;
+    } else {
+        Document part;
+        part.page = d.page;
+        part.blocks = in;
+        Paginate(part, false);
+        int a = d.PageBegin(g_page), e = d.PageEnd(g_page), first = d.wordPage[g_page];
+        std::vector<int> starts;
+        for (int s : part.pageStart) if (s || k > a) starts.push_back(k + s);
+        if (k < e) starts.push_back(k + n);
+        for (int p = g_page + 1; p < d.PageCount(); ++p) { d.pageStart[p] += n; d.wordPage[p] += (int)starts.size(); }
+        std::vector<int> printed;
+        for (size_t i = 0; i < starts.size(); ++i) printed.push_back(first + 1 + (int)i);
+        d.pageStart.insert(d.pageStart.begin() + g_page + 1, starts.begin(), starts.end());
+        d.wordPage.insert(d.wordPage.begin() + g_page + 1, printed.begin(), printed.end());
+        d.blocks.insert(d.blocks.begin() + k, std::make_move_iterator(in.begin()), std::make_move_iterator(in.end()));
+    }
+    d.modified = true;
+    SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+    int last = k + n - 1;
+    ShowPage(d.PageOfBlock(last), 0, 0);
+    if (g_page + 1 < d.PageCount() || last + 1 < d.PageEnd(g_page)) SetCaret(Layout(g_page).blockStart[last - d.PageBegin(g_page)]);
+    else SetCaret(-1);
+    SetCursor(old);
+    Speak(L"Pasted. " + PageOf(g_page) + L".");
+    return true;
+}
+
 // Paste all pages copied in AccessWord. In a document of one page they are split into pages again.
 static bool PasteOwn() {
+    if (PasteCopied()) return true;
     if (!IsClipboardFormatAvailable(OwnFormat()) || !OpenClipboard(g_main)) return false;
     std::string rtf;
     if (HANDLE h = GetClipboardData(OwnFormat())) {
@@ -2189,13 +2340,6 @@ static bool AllPagesMessage(UINT m, WPARAM w) {
 }
 
 // ---------------------------------------------------------------- formatting: all pages
-template <class F>
-static bool ChangeParas(Block& b, F f) {
-    bool changed = false;
-    if (!b.isTable) return f(b.p);
-    for (auto& row : b.t.rows) for (auto& cell : row) for (auto& p : cell) changed |= f(p);
-    return changed;
-}
 
 // One change to the whole document, with undo. All pages stay selected for the next command.
 static void ChangeAllPages(const std::function<void()>& change, bool afterDialog, const std::function<std::wstring()>& say) {
