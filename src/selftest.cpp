@@ -1371,13 +1371,13 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestLetters();
     TestSort();
     TestAnnouncements();
+    TestWorkbooks(workDir, Check);
     TestNewDocument(workDir);
     TestBigDocument(workDir);
     TestWordSample(workDir);
     TestSelectAll(workDir);
     TestTableEdit(workDir);
     TestCommands(workDir);
-    TestWorkbooks(workDir, Check);
     Log(L"== Done in " + std::to_wstring(Now() - t0) + L" ms: " + std::to_wstring(g_pass) + L" passed, " +
         std::to_wstring(g_fail) + L" failed");
     fclose(g_log);
