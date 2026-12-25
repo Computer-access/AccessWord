@@ -356,6 +356,7 @@ static void TestLists(const std::wstring& dir) {
     SheetCommand(IDX_FUNCTION);
     Check(g_wb.EditText(0, 3, 4) == L"=COUNTIF(B2:B5,\">70\")" && At(0, L"E4") == L"3", L"a condition gets its quotes: " + g_wb.EditText(0, 3, 4));
     Is(FormulaPart(L"25-12-2026", 0) + FormulaPart(L" 1,500 ", 0) + FormulaPart(L"=A1", 0) + FormulaPart(L"10%", 0) + FormulaPart(L"Ravi Kumar", 0), L"DATE(2026,12,25)1500A110%\"Ravi Kumar\"", L"dates, numbers, cells and words in a box");
+    Is(FormulaPart(L"B2:B5, C2", 0), L"B2:B5,C2", L"several ranges in one box");
     Go(L"F2");
     Type(L"=2*");
     g_testInputs = {L"MAX", L"B2:B5"};
@@ -413,11 +414,17 @@ static void TestLists(const std::wstring& dir) {
     std::wstring file = dir + L"\\excel_filter.xlsx";
     Check(SaveWorkbookTo(file) && OpenPath(file, true), L"saving with a filter");
     Check(g_wb.RowHidden(0, 4) && At(0, L"B9") == L"247", L"the filter is in the file");
-    Go(L"B3");
+    Go(L"J20");
     SheetCommand(IDX_SHOWALL);
     Check(g_lastSpoken.find(L"All rows shown, 1 came back") == 0 && !g_wb.RowHidden(0, 4) && At(0, L"B9") == L"307", L"all rows again: " + g_lastSpoken);
+    Is(Heard(IDX_SHOWALL), L"No rows are hidden.", L"nothing to show");
     SheetCommand(IDX_UNDO);
     Check(g_wb.RowHidden(0, 4), L"undo of showing all rows");
+    // deleting rows leaves the hidden one between them
+    Go(L"A4:A6");
+    SheetCommand(IDX_DELROWS);
+    Check(At(0, L"B4") == L"60" && g_wb.RowHidden(0, 3) && g_lastSpoken.find(L"2 rows deleted. 1 hidden row stays as it is") == 0, L"deleting rows leaves hidden rows: " + g_lastSpoken);
+    SheetCommand(IDX_UNDO);
 
     // in the sample: a table, and a list that cannot be sorted here
     if (!OpenPath(dir + L"\\excel_sample.xlsx", true)) return;

@@ -147,6 +147,19 @@ std::wstring FormulaPart(const std::wstring& typed, int sheet) {
     } else if (v.t == V_NUM && s.find(L'%') == std::wstring::npos) return FullNumber(v.n);
     auto k = Compile(s, sheet, g_wb);
     if (k->root && !k->unknownName) return s;
+    if (s.find(L',') != std::wstring::npos) {  // B2:B6, D2:D6
+        std::wstring part, all;
+        bool cells = true;
+        for (wchar_t c : s + L",") {
+            if (c != L',') { part += c; continue; }
+            int r1, c1, r2, c2;
+            part = Trimmed(part);
+            cells &= ParseRange(part, r1, c1, r2, c2);
+            all += (all.empty() ? L"" : L",") + part;
+            part.clear();
+        }
+        if (cells) return all;
+    }
     if (s[0] == L'"') return s;
     // a formula with a mistake in it is told as such; anything else is a text
     for (wchar_t c : {L'(', L'"'}) if (s.find(c) != std::wstring::npos && k->root == nullptr) return s;
@@ -247,7 +260,10 @@ static INT_PTR CALLBACK FillProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return FALSE;
 }
 FillEnd FillFormula(HWND owner, const FnHelp& f, int sheet, int r, int c, const std::wstring& first, std::wstring* place, std::wstring& formula) {
-    FillState d{&f, FnNeeds(f, kBoxes), sheet, r, c, first, place, L""};
+    // one part that may be repeated gets two boxes more, to keep the way to the result short
+    std::wstring n = f.needs;
+    size_t more = std::count(n.begin(), n.end(), L'+'), parts = std::count(n.begin(), n.end(), L';') + 1;
+    FillState d{&f, FnNeeds(f, more == 1 ? std::min<size_t>(kBoxes, parts + 2) : kBoxes), sheet, r, c, first, place, L""};
     std::wstring v;
     if (TestInput(v)) {  // the parts with | between them, then the place
         std::vector<std::wstring> t;

@@ -161,7 +161,7 @@ public:
     Area Region(int s, int r, int c) const;
     bool FilterAt(int s, int r, int c, Area& a, int& table) const;
     std::wstring Filter(int s, const Area& where, int c, FilterOp op, const std::wstring& value, int& shown);
-    std::wstring ShowAllRows(int s, int r, int c, int& back);
+    std::wstring ShowAllRows(int s, int& back);
     std::wstring Sort(int s, const Area& a, int c, bool down, const std::function<int(const std::wstring&, const std::wstring&)>& compare);
 
     // CellSource

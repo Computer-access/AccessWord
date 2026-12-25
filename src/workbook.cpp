@@ -2834,16 +2834,28 @@ std::wstring Workbook::Filter(int s, const Area& where, int c, FilterOp op, cons
     return L"";
 }
 
-std::wstring Workbook::ShowAllRows(int s, int r, int c, int& back) {
+// Takes every filter of the sheet off and shows the rows that were hidden, by a filter or by hand.
+std::wstring Workbook::ShowAllRows(int s, int& back) {
     back = 0;
+    Sheet& sh = sheets[s];
+    std::vector<int> rows;
+    for (auto& r : sh.rows) if (r.second.hidden) rows.push_back(r.first);
+    bool any = !rows.empty();
     Area a;
     int table;
-    if (sheets[s].isProtected) return L"The sheet is protected.";
-    if (!FilterAt(s, r, c, a, table)) return L"There is no filter here.";
-    for (int i = a.r1 + 1; i <= a.r2; ++i) if (RowHidden(s, i)) { HideRow(s, i, false); ++back; }
-    auto& f = sheets[s].filters;
-    f.erase(std::remove_if(f.begin(), f.end(), [&](const FilterCond& k) { return k.table == table; }), f.end());
-    WriteFilter(s, table, a, -1, "", true);
+    if (sh.isProtected && any) return L"The sheet is protected, so its rows cannot be shown.";
+    if (sh.tail.find("filterColumn") != std::string::npos && FilterAt(s, kMaxRow - 1, kMaxCol - 1, a, table)) { WriteFilter(s, -1, a, -1, "", true); any = true; }
+    for (size_t i = 0; i < sh.tables.size(); ++i) {
+        std::string x;
+        if (!ReadPart(sh.tables[i].part, x) || x.find("filterColumn") == std::string::npos) continue;
+        a = sh.tables[i].a;
+        if (sh.tables[i].totals) --a.r2;
+        WriteFilter(s, (int)i, a, -1, "", true);
+        any = true;
+    }
+    if (!any) return L"No rows are hidden.";
+    for (int r : rows) { HideRow(s, r, false); ++back; }
+    sh.filters.clear();
     TouchSubtotals();
     return L"";
 }

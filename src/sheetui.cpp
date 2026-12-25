@@ -937,7 +937,7 @@ static void FilterRows() {
 }
 static void ShowAll() {
     int back = 0;
-    if (Change(L"showing all rows", true, [&] { return g_wb.ShowAllRows(g_sheet, g_r, g_c, back); })) ReadCursor(L"All rows shown, " + std::to_wstring(back) + L" came back");
+    if (Change(L"showing all rows", true, [&] { return g_wb.ShowAllRows(g_sheet, back); })) ReadCursor(L"All rows shown, " + std::to_wstring(back) + L" came back");
 }
 
 static void Today() {
