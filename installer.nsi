@@ -73,12 +73,14 @@ Section "Install"
     CreateShortcut "$SMPROGRAMS\${APP_TITLE}\Instruction.lnk" "$INSTDIR\Instruction.txt"
     CreateShortcut "$SMPROGRAMS\${APP_TITLE}\Uninstall ${APP_TITLE}.lnk" "$INSTDIR\Uninstall.exe"
 
+    SetRegView 64  ; the installer is a 32-bit program, and Windows looks for these among the 64-bit ones
     WriteRegStr HKLM "Software\Classes\Applications\AccessWord.exe" "FriendlyAppName" "${APP_TITLE}"
     WriteRegStr HKLM "Software\Classes\Applications\AccessWord.exe\shell\open\command" "" '"$INSTDIR\AccessWord.exe" "%1"'
     WriteRegStr HKLM "Software\AccessWord\Capabilities" "ApplicationName" "${APP_TITLE}"
     WriteRegStr HKLM "Software\AccessWord\Capabilities" "ApplicationDescription" "Word, Excel, PowerPoint and PDF files for screen reader users"
     WriteRegStr HKLM "Software\RegisteredApplications" "${APP_TITLE}" "Software\AccessWord\Capabilities"
     !insertmacro ForEachType OfferType
+    SetRegView 32
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
@@ -92,9 +94,13 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\${APP_TITLE}\Uninstall ${APP_TITLE}.lnk"
     RMDir "$SMPROGRAMS\${APP_TITLE}"
     RMDir "$INSTDIR"
+    SetRegView 64
     !insertmacro ForEachType ForgetType
     DeleteRegKey HKLM "Software\Classes\Applications\AccessWord.exe"
     DeleteRegValue HKLM "Software\RegisteredApplications" "${APP_TITLE}"
+    DeleteRegKey HKLM "Software\AccessWord\Capabilities"
+    DeleteRegKey /ifempty HKLM "Software\AccessWord"
+    SetRegView 32
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
     DeleteRegKey HKLM "${UNINST_KEY}"
     DeleteRegKey HKLM "Software\${APP_NAME}"

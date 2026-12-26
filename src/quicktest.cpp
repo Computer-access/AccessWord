@@ -62,6 +62,7 @@ static void TestOld(const std::wstring& dir) {
     Check(ok && !e.origin.old && !e.origin.password.empty() && Words(e) == w, L"it opens with its password, after a wrong one " + err);
     g_testInputs.clear();
 
+    if (LoadDocx(dir + L"\\sample.doc", d, err)) Check(SaveDocx(d, dir + L"\\old_plain.docx", err), L"an old Word file is saved without a password too " + err);
     xl::Workbook b;
     ok = b.Load(dir + L"\\sample.xls", err);
     Check(ok && b.origin.old && b.sheets.size() == 2, L"an old Excel file (.xls) opens " + err);
@@ -80,6 +81,8 @@ static void TestOld(const std::wstring& dir) {
         g_testInputs = {L"abc"};
         Check(c.Load(to, err) && c.Shown(0, 1, 3) == L"95.5", L"which opens again " + err);
         g_testInputs.clear();
+        b.origin.password.clear();
+        Check(b.Save(dir + L"\\old_plain.xlsx", err), L"and without one " + err);
     }
     pp::Deck k;
     ok = k.Load(dir + L"\\sample.ppt", err);
@@ -133,7 +136,6 @@ static void TestTools(const std::wstring& dir) {
     Has(Best(g_main, L"tab ins"), L"Insert menu", L"several beginnings of words, in any order");
     Check(QuickMatch(CommandsOf(g_main), L"qqzz").empty(), L"nothing fits a word without sense");
     ResetDocument();
-    SetWindowTextW(g_edit, L"");
     SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)L"Helo world. Teh cat sat, helo COVID 19 a@b.com teh");
     CommitPage();
     SetCaret(0);

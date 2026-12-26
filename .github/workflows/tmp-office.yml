@@ -25,7 +25,7 @@ jobs:
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 installer.nsi
           $s = Get-ChildItem build\AccessWord-Setup-*.exe; $s.FullName
           Start-Process $s.FullName -ArgumentList '/S' -Wait
-          foreach ($k in 'HKLM:\Software\Classes\SystemFileAssociations\.doc\shell\AccessOffice\command', 'HKLM:\Software\Classes\AccessOffice.xls\shell\open\command', 'HKLM:\Software\Classes\.pptx\OpenWithProgids', 'HKLM:\Software\AccessWord\Capabilities\FileAssociations', 'HKLM:\Software\RegisteredApplications', 'HKLM:\Software\Classes\.csv') { "== $k"; Get-ItemProperty $k -ErrorAction SilentlyContinue | Out-String }
+          foreach ($k in 'HKLM:\Software\Classes\SystemFileAssociations\.doc\shell\AccessOffice\command', 'HKLM:\Software\Classes\AccessOffice.xls\shell\open\command', 'HKLM:\Software\Classes\.pptx\OpenWithProgids', 'HKLM:\Software\AccessWord\Capabilities\FileAssociations', 'HKLM:\Software\RegisteredApplications', 'HKLM:\Software\Classes\.csv') { "== $k"; (Get-Item $k -ErrorAction SilentlyContinue).Property -join ' '; (Get-ItemProperty $k -ErrorAction SilentlyContinue).'(default)' }
           Start-Process "$env:ProgramFiles\AccessWord\Uninstall.exe" -ArgumentList '/S' -Wait; Start-Sleep 4
           "left: " + (Test-Path 'HKLM:\Software\Classes\AccessOffice.xls') + (Test-Path 'HKLM:\Software\Classes\SystemFileAssociations\.doc\shell\AccessOffice') + (Test-Path "$env:ProgramFiles\AccessWord")
       - uses: actions/upload-artifact@v4
