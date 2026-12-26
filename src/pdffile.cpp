@@ -415,7 +415,7 @@ std::string Md5(const std::string& in) {
     for (uint32_t x : h) for (int i = 0; i < 4; ++i) r += (char)(x >> (8 * i));
     return r;
 }
-static std::string Rc4(const std::string& key, std::string v) {
+std::string Rc4(const std::string& key, std::string v) {
     if (key.empty()) return v;
     uint8_t s[256];
     for (int i = 0; i < 256; ++i) s[i] = (uint8_t)i;
@@ -494,7 +494,7 @@ struct Aes {
 };
 uint8_t Aes::S[256], Aes::I[256];
 }  // namespace
-static std::string AesCbc(const std::string& key, const std::string& iv, const std::string& in, size_t from = 0) {
+std::string AesCbc(const std::string& key, const std::string& iv, const std::string& in, size_t from) {
     Aes a(key);
     std::string out;
     uint8_t last[16], cur[16], b[16];
@@ -509,7 +509,7 @@ static std::string AesCbc(const std::string& key, const std::string& iv, const s
     }
     return out;
 }
-static std::string AesCbcEncrypt(const std::string& key, const std::string& iv, const std::string& in) {
+std::string AesCbcEncrypt(const std::string& key, const std::string& iv, const std::string& in) {
     Aes a(key);
     std::string out;
     uint8_t b[16];
@@ -569,15 +569,15 @@ template <class W> static std::string Sha(const std::string& in, const W* start,
     r.resize(outBytes);
     return r;
 }
-static std::string Sha256(const std::string& s) {
+std::string Sha256(const std::string& s) {
     static const uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
     return Sha<uint32_t>(s, h, 64, 32);
 }
-static std::string Sha384(const std::string& s) {
+std::string Sha384(const std::string& s) {
     static const uint64_t h[8] = {0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939, 0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4};
     return Sha<uint64_t>(s, h, 80, 48);
 }
-static std::string Sha512(const std::string& s) {
+std::string Sha512(const std::string& s) {
     static const uint64_t h[8] = {0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1, 0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179};
     return Sha<uint64_t>(s, h, 80, 64);
 }
