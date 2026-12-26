@@ -125,10 +125,17 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   give them to the cells.
 
 ## Merged cells (unreleased)
-- `Table::props` keeps each row's w:trPr and each cell's w:tcPr as XML. The editor shows a row with merged cells filled
-  up with empty cells; `KeepTableDetails` (from `MergePage`) matches the edited rows with the old ones, takes the filling
-  away and gives the properties back; `TableXml` writes them. Text typed in a filling cell divides that row's merged
-  cells, and text typed in a cell merged with the one above gives it its own cell: Word would hide it otherwise.
+- `src/table.h`: every row of the model has all the columns of the grid. A cell that spans columns is followed by covered
+  cells (`RowProps::covered`), empty and not saved; cells merged down are cells with w:vMerge. `NormalizeGrid` (after
+  reading a file) adds the covered cells and drops grid columns where no cell starts, and edges less than 2 mm apart.
+  `RegionAt` / `AllRegions` give the merged cell of a place, `MergeRegion` / `SplitRegion` change it.
+- `Table::props` keeps each row's w:trPr and each cell's w:tcPr as XML. `KeepTableDetails` (from `MergePage`) matches
+  the edited rows with the old ones and gives the properties back; `TableXml` writes them. Text that gets into a hidden
+  cell anyway gives it its own cell (`ShowHiddenCell`): Word would not show it otherwise.
+- The Rich Edit knows nothing of merged cells: it has a cell for each place. `CellAt`/`TableCells` add the region from the
+  model (`TableOf`; none while a row was added and the page is not read back, see `KnowTable`), and the caret passes the
+  hidden cells (`ReportTableMove`, `TableMove`, `TableArrow`, `TableUpDown`, `TableTab`).
+- `MergeCells` (Ctrl+Shift+J, IDD_MERGE) works on the document and shows the page again; undo is `KeepForUndo`.
 - A table inside a table is still shown as plain paragraphs of its cell, and is written so when the table is edited.
 
 ## What the format keys and headings say (unreleased)

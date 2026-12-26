@@ -40,6 +40,7 @@
 #include "slideres.h"
 #include "slideui.h"
 #include "sort.h"
+#include "table.h"
 #include "xml.h"
 
 // ---------------------------------------------------------------- globals
@@ -2227,7 +2228,10 @@ template <class F>
 static bool ChangeParas(Block& b, F f) {
     bool changed = false;
     if (!b.isTable) return f(b.p);
-    for (auto& row : b.t.rows) for (auto& cell : row) for (auto& p : cell) changed |= f(p);
+    for (int r = 0; r < (int)b.t.rows.size(); ++r)
+        for (size_t c = 0; c < b.t.rows[r].size(); ++c)
+            if (!RowHasProps(b.t, r) || !b.t.props[r].covered[c])  // not the places a merged cell covers
+                for (auto& p : b.t.rows[r][c]) changed |= f(p);
     return changed;
 }
 
@@ -3025,9 +3029,10 @@ static int HeadingAtCaret() {
 // ---------------------------------------------------------------- table cells
 // Where the caret is in a table on this page. The editor text of a table row is
 // U+FFF9 CR, then each cell's text ending in U+0007, then U+FFFB CR.
-struct CellPos { LONG table = -1; int row = 0, col = 0, rows = 0, cols = 0; };
+// g: the merged cell it is in, with rows and columns from 1; the cell alone when not merged.
+struct CellPos { LONG table = -1; int row = 0, col = 0, rows = 0, cols = 0; CellRegion g; };
 
-static CellPos CellAt(const std::wstring& t, LONG c) {
+static CellPos TextCellAt(const std::wstring& t, LONG c) {
     CellPos p;
     LONG n = (LONG)t.size();
     if (n == 0) return p;
@@ -3071,9 +3076,16 @@ static CellPos CellAt(const std::wstring& t, LONG c) {
     return p;
 }
 
-static std::wstring CellWords(const CellPos& p) {
-    return L"Row " + std::to_wstring(p.row) + L", column " + std::to_wstring(p.col);
+// "Row 2", "Rows 2 to 3", "column 1", "columns 1 to 2"
+static std::wstring RowWords(const CellRegion& g) {
+    return g.r1 == g.r2 ? L"Row " + std::to_wstring(g.r1) : L"Rows " + std::to_wstring(g.r1) + L" to " + std::to_wstring(g.r2);
 }
+
+static std::wstring ColumnWords(const CellRegion& g) {
+    return g.c1 == g.c2 ? L"column " + std::to_wstring(g.c1) : L"columns " + std::to_wstring(g.c1) + L" to " + std::to_wstring(g.c2);
+}
+
+static std::wstring CellWords(const CellPos& p) { return RowWords(p.g) + L", " + ColumnWords(p.g); }
 
 static std::wstring TableWords(const CellPos& p) {
     return L"Table, " + std::to_wstring(p.rows) + (p.rows == 1 ? L" row, " : L" rows, ") +
@@ -3081,9 +3093,29 @@ static std::wstring TableWords(const CellPos& p) {
 }
 
 // All cells of the table that starts at `first` (its first U+FFF9).
-struct TCell { LONG s, e; int row, col; };  // text from s to e; e is the cell's end mark U+0007
+struct TCell {
+    LONG s, e;  // text from s to e; e is the cell's end mark U+0007
+    int row, col;
+    CellRegion g;  // see CellPos
+    // The editor has a cell for every column and row that a merged cell covers. They are empty,
+    // and the caret passes them.
+    bool Hidden() const { return row != g.r1 || col != g.c1; }
+};
 
-static std::vector<TCell> TableCells(const std::wstring& t, LONG first) {
+// The table of the document that is shown at `first`. The merged cells are only there: the
+// editor knows nothing of them. Null when the text has other rows by now (a row was added).
+static const Table* TableOf(const std::wstring& t, LONG first, int rows, int cols) {
+    int k = 0;
+    for (LONG i = 0; i < first; ++i) if (t[i] == 0xFFF9 && (i < 2 || t[i - 2] != 0xFFFB)) ++k;
+    for (int b = g_doc.PageBegin(g_page); b < g_doc.PageEnd(g_page); ++b) {
+        if (!g_doc.blocks[b].isTable || k-- > 0) continue;
+        const Table& tb = g_doc.blocks[b].t;
+        return (int)tb.rows.size() == rows && (int)tb.Columns() == cols ? &tb : nullptr;
+    }
+    return nullptr;
+}
+
+static std::vector<TCell> TextCells(const std::wstring& t, LONG first) {
     std::vector<TCell> out;
     LONG n = (LONG)t.size(), rs = first;
     int row = 1;
@@ -3093,7 +3125,8 @@ static std::vector<TCell> TableCells(const std::wstring& t, LONG first) {
         while (q < n && t[q] != 0xFFFB) {
             size_t e = t.find((wchar_t)7, q);
             if (e == std::wstring::npos) return out;
-            out.push_back({q, (LONG)e, row, col++});
+            out.push_back({q, (LONG)e, row, col, {row, col, row, col}});
+            ++col;
             q = (LONG)e + 1;
         }
         rs = q + 2;
@@ -3101,6 +3134,53 @@ static std::vector<TCell> TableCells(const std::wstring& t, LONG first) {
     }
     return out;
 }
+
+static std::vector<TCell> TableCells(const std::wstring& t, LONG first) {
+    std::vector<TCell> cells = TextCells(t, first);
+    int cols = 0;
+    for (auto& c : cells) cols = std::max(cols, c.col);
+    const Table* tb = cells.empty() ? nullptr : TableOf(t, first, cells.back().row, cols);
+    if (!tb || tb->props.empty()) return cells;
+    auto all = AllRegions(*tb);
+    for (auto& c : cells) {
+        if (c.col > (int)all[c.row - 1].size()) continue;
+        CellRegion g = all[c.row - 1][c.col - 1];
+        c.g = {g.r1 + 1, g.c1 + 1, g.r2 + 1, g.c2 + 1};
+    }
+    return cells;
+}
+
+static CellPos CellAt(const std::wstring& t, LONG c) {
+    CellPos p = TextCellAt(t, c);
+    p.g = {p.row, p.col, p.row, p.col};
+    if (p.table < 0) return p;
+    const Table* tb = TableOf(t, p.table, p.rows, p.cols);
+    if (!tb) return p;
+    CellRegion g = RegionAt(*tb, p.row - 1, p.col - 1);
+    p.g = {g.r1 + 1, g.c1 + 1, g.r2 + 1, g.c2 + 1};
+    return p;
+}
+
+// The keys below pass the cells a merged cell covers, so the document has to know the table as it
+// is in the editor: after a row was added or removed the page is read back first.
+static void KnowTable(const std::wstring& t) {
+    if (!EditorModified()) return;
+    CellPos p = TextCellAt(t, Caret());
+    if (p.table >= 0 && !TableOf(t, p.table, p.rows, p.cols)) CommitPage();
+}
+
+// index of the next cell that is shown from cell k, forward or back, or -1
+static int ShownCell(const std::vector<TCell>& cells, int k, int step) {
+    for (k += step; k >= 0 && k < (int)cells.size(); k += step) if (!cells[k].Hidden()) return k;
+    return -1;
+}
+
+static int CellNo(const std::vector<TCell>& cells, int row, int col) {
+    for (size_t i = 0; i < cells.size(); ++i) if (cells[i].row == row && cells[i].col == col) return (int)i;
+    return -1;
+}
+
+static LONG AfterTable(const std::vector<TCell>& cells) { return cells.back().e + 3; }  // past U+FFFB CR
 
 // index of the cell around caret c, or -1
 static int CellIndex(const std::vector<TCell>& cells, LONG c) {
@@ -3135,8 +3215,8 @@ static std::wstring SyncTableState() {
 // words for a move from one cell to another: only what changed, then the cell text
 static std::wstring MoveWords(const std::wstring& t, const TCell& from, const TCell& to) {
     std::wstring s;
-    if (to.row != from.row) s = L"Row " + std::to_wstring(to.row);
-    if (to.col != from.col) s += (s.empty() ? L"Column " : L", column ") + std::to_wstring(to.col);
+    if (to.g.r1 != from.g.r1 || to.g.r2 != from.g.r2) s = RowWords(to.g);
+    if (to.g.c1 != from.g.c1 || to.g.c2 != from.g.c2) s += s.empty() ? Capital(ColumnWords(to.g)) : L", " + ColumnWords(to.g);
     return (s.empty() ? L"" : s + L", ") + CellText(t, to);
 }
 
@@ -3159,9 +3239,26 @@ static void ReportTableMove() {
     if (p.table >= 0) {
         std::vector<TCell> cells = TableCells(t, p.table);
         int k = CellIndex(cells, cr.cpMax);
+        if (k >= 0 && cells[k].Hidden()) {
+            // a step from the cell beside it goes on in the same direction; anything else (mouse,
+            // going into the table) goes to the merged cell
+            int from = samePage && p.table == g_cell.table ? CellNo(cells, g_cell.row, g_cell.col) : -1;
+            int to = from == k - 1 ? ShownCell(cells, k, 1) : from == k + 1 ? ShownCell(cells, k, -1)
+                                                                          : CellNo(cells, cells[k].g.r1, cells[k].g.c1);
+            LONG at = to < 0 ? AfterTable(cells) : from == k + 1 ? cells[to].e : cells[to].s;
+            g_cellQuiet = true;
+            SetCaret(at);
+            g_cellQuiet = false;
+            p = CellAt(t, at);
+            k = to;
+        }
+    }
+    if (p.table >= 0) {
+        std::vector<TCell> cells = TableCells(t, p.table);
+        int k = CellIndex(cells, Caret());
         std::wstring text = k >= 0 ? L" " + CellText(t, cells[k]) : L"";
         if (!samePage || p.table != g_cell.table) Speak(TableWords(p) + L". " + CellWords(p) + L"." + text, false);
-        else if (p.row != g_cell.row || p.col != g_cell.col) Speak(CellWords(p) + L"." + text, false);
+        else if (!(p.g == g_cell.g)) Speak(CellWords(p) + L"." + text, false);
     } else if (samePage && g_cell.table >= 0) {
         Speak(L"Out of table.", false);
     }
@@ -3173,12 +3270,14 @@ static void ReportTableMove() {
 static void TableMove(int dr, int dc) {
     std::wstring t = RawText(g_edit);
     LONG c = Caret();
+    KnowTable(t);
     CellPos p = CellAt(t, c);
     if (p.table < 0) { Speak(L"Not in a table."); return; }
     std::vector<TCell> cells = TableCells(t, p.table);
     int k = CellIndex(cells, c);
     if (k < 0) { Speak(L"Not in a table."); return; }
-    int row = cells[k].row + dr, col = cells[k].col + dc;
+    const CellRegion& g = cells[k].g;
+    int row = dr > 0 ? g.r2 + 1 : g.r1 + dr, col = dc > 0 ? g.c2 + 1 : g.c1 + dc;
     if (row < 1) { Speak(L"First row."); return; }
     if (col < 1) { Speak(L"First column."); return; }
     int target = -1, rowLen = 0;
@@ -3193,6 +3292,7 @@ static void TableMove(int dr, int dc) {
         // a shorter row: its last cell
         for (size_t i = 0; i < cells.size(); ++i) if (cells[i].row == row) target = (int)i;
     }
+    if (cells[target].Hidden()) target = CellNo(cells, cells[target].g.r1, cells[target].g.c1);
     QuietCaret(cells[target].s);
     Speak(MoveWords(t, cells[k], cells[target]));
 }
@@ -3207,6 +3307,7 @@ static bool TableArrow(bool right) {
     std::wstring t = RawText(g_edit);
     if (t.find((wchar_t)0xFFF9) == std::wstring::npos) return false;
     LONG c = cr.cpMax;
+    KnowTable(t);
     CellPos p = CellAt(t, c);
     if (p.table < 0) return false;
     std::vector<TCell> cells = TableCells(t, p.table);
@@ -3215,9 +3316,11 @@ static bool TableArrow(bool right) {
     const TCell& cell = cells[k];
     if (right) {
         if (c == cell.e) {
-            if (k + 1 >= (int)cells.size()) return false;  // out of the table
-            QuietCaret(cells[k + 1].s);
-            Speak(MoveWords(t, cell, cells[k + 1]));
+            int next = ShownCell(cells, k, 1);
+            if (next < 0 && k + 1 == (int)cells.size()) return false;  // out of the table
+            if (next < 0) { SetCaret(AfterTable(cells)); return true; }
+            QuietCaret(cells[next].s);
+            Speak(MoveWords(t, cell, cells[next]));
             return true;
         }
         if (c + 1 == cell.e) {
@@ -3228,8 +3331,9 @@ static bool TableArrow(bool right) {
         return false;
     }
     if (c == cell.s) {
-        if (k == 0) return false;  // out of the table
-        QuietCaret(cells[k - 1].e);
+        int before = ShownCell(cells, k, -1);
+        if (before < 0) return false;  // out of the table
+        QuietCaret(cells[before].e);
         Speak(L"blank");
         return true;
     }
@@ -3248,11 +3352,166 @@ static bool TableUpDown(bool down) {
     if (cr.cpMin != cr.cpMax) return false;
     std::wstring t = RawText(g_edit);
     if (t.find((wchar_t)0xFFF9) == std::wstring::npos) return false;
+    KnowTable(t);
     CellPos p = CellAt(t, cr.cpMax);
     if (p.table < 0) return false;
+    if (down && p.g.r2 >= p.rows && p.row < p.rows) {  // the last row is under this merged cell
+        SetCaret(AfterTable(TableCells(t, p.table)));
+        return true;
+    }
     if (down ? p.row >= p.rows : p.row <= 1) return false;  // leave the table as usual
     TableMove(down ? 1 : -1, 0);
     return true;
+}
+
+// Tab and Shift+Tab in a table with merged cells. In other tables the editor does it.
+static bool TableTab(bool back) {
+    std::wstring t = RawText(g_edit);
+    if (t.find((wchar_t)0xFFF9) == std::wstring::npos) return false;
+    KnowTable(t);
+    CellPos p = CellAt(t, Caret());
+    if (p.table < 0) return false;
+    std::vector<TCell> cells = TableCells(t, p.table);
+    int k = CellIndex(cells, Caret()), to = k + (back ? -1 : 1);
+    if (k < 0 || to < 0 || to >= (int)cells.size() || !cells[to].Hidden()) return false;
+    to = ShownCell(cells, k, back ? -1 : 1);
+    if (to < 0) {  // the last cell: the editor adds a row, from its own last cell
+        QuietCaret(cells.back().s);
+        return false;
+    }
+    QuietCaret(cells[to].s);
+    Speak(MoveWords(t, cells[k], cells[to]));
+    return true;
+}
+
+// ---------------------------------------------------------------- merging table cells
+struct MergeChoice { CellRegion cell, want; int rows = 0, cols = 0; };  // from 0; want starts at cell
+
+static CellRegion FromOne(CellRegion g) { return {g.r1 + 1, g.c1 + 1, g.r2 + 1, g.c2 + 1}; }
+
+static INT_PTR CALLBACK MergeProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    MergeChoice* c = (MergeChoice*)GetWindowLongPtrW(h, DWLP_USER);
+    switch (m) {
+    case WM_INITDIALOG: {
+        c = (MergeChoice*)l;
+        SetWindowLongPtrW(h, DWLP_USER, l);
+        CellRegion g = FromOne(c->cell);
+        SetDlgItemTextW(h, IDC_MERGE_CELL, (RowWords(g) + L", " + ColumnWords(g) + (g.Merged() ? L", merged cell." : L".")).c_str());
+        for (int k = c->cell.c1; k < c->cols; ++k) {
+            CellRegion a{g.r1, g.c1, g.r1, k + 1};
+            std::wstring s = (k == c->cell.c1 ? L"Only " : L"") + ColumnWords(a);
+            SendDlgItemMessageW(h, IDC_MERGE_ACROSS, CB_ADDSTRING, 0, (LPARAM)Capital(s).c_str());
+        }
+        for (int k = c->cell.r1; k < c->rows; ++k) {
+            CellRegion a{g.r1, g.c1, k + 1, g.c1};
+            std::wstring s = k == c->cell.r1 ? L"Only row " + std::to_wstring(g.r1) : RowWords(a);
+            SendDlgItemMessageW(h, IDC_MERGE_DOWN, CB_ADDSTRING, 0, (LPARAM)s.c_str());
+        }
+        SendDlgItemMessageW(h, IDC_MERGE_ACROSS, CB_SETCURSEL, c->want.c2 - c->want.c1, 0);
+        SendDlgItemMessageW(h, IDC_MERGE_DOWN, CB_SETCURSEL, c->want.r2 - c->want.r1, 0);
+        std::wstring v;
+        if (g_autoTest) {  // self-test: "columns,rows" to merge, or "as it is"; nothing is Cancel
+            if (TestInput(v)) {
+                size_t q = v.find(L',');
+                if (v != L"as it is") SendDlgItemMessageW(h, IDC_MERGE_ACROSS, CB_SETCURSEL, _wtoi(v.c_str()) - 1, 0);
+                if (v != L"as it is") SendDlgItemMessageW(h, IDC_MERGE_DOWN, CB_SETCURSEL, q == std::wstring::npos ? 0 : _wtoi(v.c_str() + q + 1) - 1, 0);
+                PostMessageW(h, WM_COMMAND, IDOK, 0);
+            } else PostMessageW(h, WM_COMMAND, IDCANCEL, 0);
+        }
+        return TRUE;
+    }
+    case WM_COMMAND:
+        if (LOWORD(w) == IDOK) {
+            int across = (int)SendDlgItemMessageW(h, IDC_MERGE_ACROSS, CB_GETCURSEL, 0, 0);
+            int down = (int)SendDlgItemMessageW(h, IDC_MERGE_DOWN, CB_GETCURSEL, 0, 0);
+            c->want.c2 = c->want.c1 + std::max(0, across);
+            c->want.r2 = c->want.r1 + std::max(0, down);
+            if (!c->want.Merged() && !c->cell.Merged() && !g_autoTest) {
+                MessageBoxW(h, L"Only one cell is chosen. Choose how many columns or rows to merge.", L"Merge Table Cells", MB_ICONWARNING);
+                return TRUE;
+            }
+            EndDialog(h, IDOK);
+            return TRUE;
+        }
+        if (LOWORD(w) == IDCANCEL) { EndDialog(h, IDCANCEL); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+
+// Merges the cell at the caret with the ones to its right and below, or makes cells of it again.
+static void MergeCells(bool split) {
+    CommitPage();
+    CHARRANGE cr;
+    SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    std::wstring t = RawText(g_edit);
+    CellPos p;
+    if (t.find((wchar_t)0xFFF9) != std::wstring::npos) p = CellAt(t, cr.cpMin);
+    std::vector<TCell> cells;
+    if (p.table >= 0) cells = TableCells(t, p.table);
+    int k = CellIndex(cells, cr.cpMin);
+    // cells of more than one row are selected as whole rows, from the row mark
+    for (size_t i = 0; k < 0 && i < cells.size(); ++i) if (cells[i].s >= cr.cpMin && cells[i].s < cr.cpMax) k = (int)i;
+    if (k < 0) { Speak(L"Not in a table. Alt+Shift+T goes to the next table."); return; }
+    PageLayout L = Layout(g_page);
+    int bi = BlockAt(L, cells[k].s);
+    if (!g_doc.blocks[bi].isTable) { Speak(L"Not in a table."); return; }
+    // two tables with nothing between them are one in the editor
+    int above = 0;
+    for (auto& c : cells) if (c.s < L.blockStart[bi - g_doc.PageBegin(g_page)]) above = c.row;
+    const Table& tb = g_doc.blocks[bi].t;
+    MergeChoice ch;
+    ch.rows = (int)tb.rows.size();
+    ch.cols = (int)tb.Columns();
+    ch.cell = RegionAt(tb, cells[k].row - 1 - above, cells[k].col - 1);
+    ch.want = ch.cell;
+    int last = -1;
+    for (size_t i = 0; i < cells.size(); ++i) if (cells[i].s < cr.cpMax) last = (int)i;
+    if (last > k && cells[last].row - 1 - above < ch.rows) {  // the selected cells
+        int r = cells[last].row - 1 - above, c = cells[last].col - 1;
+        CellRegion s{ch.cell.r1, std::min(ch.cell.c1, c), std::max(ch.cell.r2, r), std::max(ch.cell.c2, c)};
+        ch.want = WholeRegion(tb, s);
+        ch.cell = RegionAt(tb, ch.want.r1, ch.want.c1);
+    }
+    if (split) {
+        if (!ch.cell.Merged()) { Speak(L"This cell is not merged."); return; }
+        ch.want = {ch.cell.r1, ch.cell.c1, ch.cell.r1, ch.cell.c1};
+    } else if (ch.cols - ch.cell.c1 < 2 && ch.rows - ch.cell.r1 < 2) {
+        Speak(L"There is no cell to the right or below to merge with.");
+        return;
+    } else if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_MERGE), g_main, MergeProc, (LPARAM)&ch) != IDOK) {
+        return;
+    }
+    auto say = [&](const std::wstring& s) { if (split) Speak(s); else SpeakAfterDialog(s); };
+    if (ch.want == ch.cell) { say(L"Nothing changed."); return; }
+    Table now = tb;
+    int width = std::max(1440, g_doc.page.width - g_doc.page.left - g_doc.page.right);
+    if (ch.cell.Merged()) SplitRegion(now, ch.cell.r1, ch.cell.c1, width);
+    if (ch.want.Merged() && !MergeRegion(now, ch.want, width)) { say(L"These cells cannot be merged."); return; }
+    KeepForUndo(cr.cpMin, ch.want.Merged() ? L"Merge undone." : L"Split undone.");
+    Block& b = g_doc.blocks[bi];
+    b.t = std::move(now);
+    b.dirty = true;
+    b.raw.clear();
+    b.runChanges.clear();
+    b.paraChanged = false;
+    g_doc.modified = true;
+    CellRegion g = RegionAt(b.t, ch.want.r1, ch.want.c1);
+    ShowPage(g_page, 0, 0);
+    // the first table on the page may stand lower now: find the cell again
+    t = RawText(g_edit);
+    LONG start = Layout(g_page).blockStart[bi - g_doc.PageBegin(g_page)];
+    std::wstring text;
+    p = CellAt(t, start + 2);
+    if (p.table >= 0) {
+        cells = TableCells(t, p.table);
+        k = CellNo(cells, g.r1 + 1 + above, g.c1 + 1);
+        if (k >= 0) { QuietCaret(cells[k].s); text = L" " + CellText(t, cells[k]); }
+    }
+    UpdateTitle();
+    std::wstring where = RowWords(FromOne(g)) + L", " + ColumnWords(FromOne(g)) + L".";
+    if (g.Merged()) say(L"Merged. " + where + text);
+    else say(L"Split into " + std::to_wstring((ch.cell.r2 - ch.cell.r1 + 1) * (ch.cell.c2 - ch.cell.c1 + 1)) + L" cells. " + where + text);
 }
 
 // ---------------------------------------------------------------- other commands
@@ -3465,6 +3724,7 @@ static const wchar_t* kKeys =
     L"Alt+Shift+T: next table.  Alt+Shift+H: next heading.  Alt+Shift+1, 2, 3: next heading at that level\r\n"
     L"Alt+Down / Alt+Up: next / previous of the same kind as the last Alt+Shift jump\r\n"
     L"In a table: Ctrl+Alt+arrows (or Alt+Shift+arrows) move by cell and say only that cell\r\n"
+    L"Ctrl+Shift+J in a table: merge cells across (columns), down (rows) or both, or split a merged cell again\r\n"
     L"Up / Down arrows in a table: the cell above / below in the same column\r\n"
     L"Left / Right arrows: \"blank\" between two cells, then the next cell's text once\r\n"
     L"Left / Right arrows in Indian scripts: move by whole letters and say the whole letter (ಕಾ, ಕ್ಷ)\r\n"
@@ -3679,6 +3939,8 @@ void HandleCommand(int id) {
     case IDM_FMT_SMALLER: ChangeFontSize(-1); break;
     case IDM_FMT_PLUS1: ChangeFontSize(2); break;
     case IDM_FMT_MINUS1: ChangeFontSize(-2); break;
+    case IDM_FMT_MERGE: MergeCells(false); break;
+    case IDM_FMT_SPLIT: MergeCells(true); break;
     case IDM_FMT_NORMAL: ApplyHeading(0); break;
     case IDM_FMT_ALIGN_L: SetAlign(PFA_LEFT, L"Left"); break;
     case IDM_FMT_ALIGN_C: SetAlign(PFA_CENTER, L"Centered"); break;
@@ -4113,9 +4375,13 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (g_bs.on && (m == WM_KEYDOWN || m == WM_SYSKEYDOWN || (m == WM_CHAR && w != VK_BACK) || m == WM_LBUTTONDOWN ||
                     m == WM_KILLFOCUS || m == EM_REPLACESEL || m == EM_UNDO || m == WM_UNDO || m == WM_CUT || m == WM_PASTE))
         FlushBackspace();
+    static bool eatTab = false;  // the Tab went to another cell, its character is not typed
+    if (m == WM_CHAR && w == VK_TAB && eatTab) { eatTab = false; return 0; }
     if (m == WM_KEYDOWN) {
         bool ctrl = GetKeyState(VK_CONTROL) < 0, shift = GetKeyState(VK_SHIFT) < 0, alt = GetKeyState(VK_MENU) < 0;
         bool none = !ctrl && !shift && !alt;
+        eatTab = w == VK_TAB && !ctrl && !alt && TableTab(shift);
+        if (eatTab) return 0;
         if ((w == VK_LEFT || w == VK_RIGHT) && none && TableArrow(w == VK_RIGHT)) return 0;
         if ((w == VK_LEFT || w == VK_RIGHT) && none && LetterArrow(w == VK_RIGHT)) return 0;
         if ((w == VK_DOWN || w == VK_UP) && none && TableUpDown(w == VK_DOWN)) return 0;

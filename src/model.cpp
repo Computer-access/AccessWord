@@ -5,6 +5,7 @@
 #include <set>
 
 #include "chart.h"
+#include "table.h"
 
 bool SameFormat(const Run& a, const Run& b) {
     return a.kind == b.kind && a.flags == b.flags && a.halfPts == b.halfPts && a.font == b.font &&
@@ -110,6 +111,7 @@ int SameRows(const Table& a, const Table& b) {
 }
 
 void KeepTableDetails(const Document& d, Table& n, const Table& o) {
+    std::vector<std::pair<int, int>> typed;  // cells that were empty
     n.tblPr = o.tblPr;
     n.tblGrid = o.tblGrid;
     n.props.clear();
@@ -133,15 +135,20 @@ void KeepTableDetails(const Document& d, Table& n, const Table& o) {
         if (!fill) continue;  // then the merged cells of this row are divided, and nothing is lost
         row.resize(was.size());
         n.props[i] = o.props[q];
-        for (size_t c = 0; c < row.size(); ++c) {
-            // Word does not show the text of a cell that is merged with the one above it
-            std::string& tc = n.props[i].tc[c];
-            size_t a = tc.find("<w:vMerge");
-            if (a == std::string::npos || CellEmpty(row[c]) || !CellEmpty(was[c])) continue;
-            size_t e = tc.find('>', a);
-            if (e != std::string::npos && tc.substr(a, e - a).find("restart") == std::string::npos) tc.erase(a, e + 1 - a);
-        }
+        for (size_t c = 0; c < row.size(); ++c)
+            if (!CellEmpty(row[c]) && CellEmpty(was[c])) typed.push_back({i, (int)c});
     }
+    // Word does not show the text of a cell that is merged with the one above or before it
+    int textWidth = std::max(1440, d.page.width - d.page.left - d.page.right);
+    for (auto& at : typed) {
+        CellRegion g = RegionAt(n, at.first, at.second);
+        bool left = RowHasProps(n, at.first) && n.props[at.first].covered[at.second];
+        if (left || g.r1 != at.first) ShowHiddenCell(n, at.first, at.second, textWidth);
+    }
+    // the places a merged cell covers have no format of their own
+    for (int r = 0; r < nn; ++r)
+        for (size_t c = 0; c < n.rows[r].size(); ++c)
+            if (RowHasProps(n, r) && n.props[r].covered[c]) n.rows[r][c].assign(1, Para());
 }
 
 // ---------------------------------------------------------------- numbering

@@ -10,6 +10,7 @@
 #include <functional>
 
 #include "chart.h"
+#include "table.h"
 #include "render.h"
 #include "xml.h"
 
@@ -513,6 +514,7 @@ void ParseBody(Ctx& c) {
             Block b;
             b.isTable = true;
             ParseTable(c, t, b.t);
+            NormalizeGrid(b.t);
             b.raw = c.src.substr(t.begin, c.r.Pos() - t.begin);
             b.dirty = false;
             c.d.blocks.push_back(std::move(b));
@@ -1307,8 +1309,12 @@ std::string ChangedRun(const std::string& run, const std::vector<RunChange>& cha
 // Returns "" when the XML and the model do not have the same paragraphs.
 std::string ChangedXml(SaveCtx& s, const Block& b) {
     std::vector<const Para*> paras;
-    if (b.isTable) { for (auto& row : b.t.rows) for (auto& c : row) for (auto& p : c) paras.push_back(&p); }
-    else paras.push_back(&b.p);
+    if (b.isTable) {
+        for (int r = 0; r < (int)b.t.rows.size(); ++r)
+            for (size_t c = 0; c < b.t.rows[r].size(); ++c)
+                if (!RowHasProps(b.t, r) || !b.t.props[r].covered[c])
+                    for (auto& p : b.t.rows[r][c]) paras.push_back(&p);
+    } else paras.push_back(&b.p);
     const std::string& src = b.raw;
     std::string x;
     size_t copied = 0, k = 0;
@@ -1420,19 +1426,10 @@ std::string TableXml(SaveCtx& s, const Table& t, bool pageStart) {
     }
     size_t gridCols = 0;
     for (size_t p = t.tblGrid.find("<w:gridCol"); p != std::string::npos; p = t.tblGrid.find("<w:gridCol", p + 1)) ++gridCols;
-    bool props = t.props.size() == t.rows.size();
-    auto rowProps = [&](size_t r) { return props && t.props[r].tc.size() == t.rows[r].size() ? &t.props[r] : nullptr; };
-    size_t kept = 0;  // columns of the grid used by the rows that keep Word's cells
-    for (size_t r = 0; r < t.rows.size(); ++r) {
-        if (!rowProps(r)) continue;
-        size_t n = 0;
-        for (auto& tc : t.props[r].tc) {
-            size_t at = tc.find("<w:gridSpan");
-            n += at == std::string::npos ? 1 : std::max(1, ToInt(AttrOf(tc.substr(at, tc.find('>', at) + 1 - at), "w:val"), 1));
-        }
-        kept = std::max(kept, n);
-    }
-    size_t grid = std::max(cols, std::max(kept, kept ? gridCols : 0));
+    auto rowProps = [&](size_t r) { return RowHasProps(t, (int)r) ? &t.props[r] : nullptr; };
+    bool kept = false;  // some rows keep the cells of the file
+    for (size_t r = 0; r < t.rows.size(); ++r) kept = kept || rowProps(r);
+    size_t grid = kept ? std::max(cols, gridCols) : cols;
     if (gridCols == grid) x += t.tblGrid;
     else {
         x += "<w:tblGrid>";
@@ -1447,6 +1444,7 @@ std::string TableXml(SaveCtx& s, const Table& t, bool pageStart) {
         if (rp) x += rp->tr;
         size_t cells = rp ? row.size() : cols;
         for (size_t c = 0; c < cells; ++c) {
+            if (rp && rp->covered[c]) continue;
             x += "<w:tc>";
             if (rp) x += rp->tc[c];
             else {

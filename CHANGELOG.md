@@ -66,6 +66,11 @@
   Ctrl+Z brings the document back, one step for each command.
 - All pages copied in Access Word can be pasted in another document with their footnotes, charts and pages.
 - A format given to all pages keeps what AccessWord does not show in a Word file: merged cells, bookmarks, links.
+- Merge Table Cells (Ctrl+Shift+J, Format menu): merge the cell at the cursor with the ones to its right, the ones
+  below, or both. The dialog lists the columns and the rows. The text of all the cells stays in the merged cell.
+  Split Merged Cell makes cells of it again, and Ctrl+Z undoes both.
+- A merged cell is one stop for the arrows, Tab and Ctrl+Alt+arrows, and is spoken as such: "Row 1, columns 1 to 2".
+  Word files with merged cells are read the same way, so a column has the same number in every row.
 - Editing a table of a Word file keeps its merged cells, column widths, shading and heading rows. Before, the whole
   table was written again with plain cells.
 - Bold, italic, underline and the others say the result: "Selected text is bold."
