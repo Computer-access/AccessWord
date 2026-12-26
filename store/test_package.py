@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import time
+import winreg
 import zipfile
 from ctypes import wintypes as w
 from xml.etree import ElementTree
@@ -134,6 +135,22 @@ class Package:
         out = powershell("(Get-Process AccessWord -ErrorAction SilentlyContinue).Id -join ' '")
         return [p for p in (Program(int(x)) for x in out.split()) if p.package() == self.full]
 
+    def open_with(self, path):
+        """Open with this program, as from the menu of File Explorer. "" when Windows took it."""
+        ending, classes = os.path.splitext(path)[1], r"Software\Classes"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"{classes}\{ending}\OpenWithProgids") as x:
+            names = [winreg.EnumValue(x, i)[0] for i in range(winreg.QueryInfoKey(x)[1])]
+        for name in names:
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"{classes}\{name}\Application") as x:
+                    if winreg.QueryValueEx(x, "AppUserModelID")[0] != self.family + "!App":
+                        continue
+            except OSError:
+                continue
+            i = ShellExecuteInfo(ctypes.sizeof(ShellExecuteInfo), 0x501, None, "open", path, None, None, 1, None, None, name)
+            return "" if ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(i)) else f"error {k.GetLastError()}"
+        return f"no entry for this program in {names}"
+
     def handlers(self, ending):
         """What File Explorer offers under Open with: [(name, Com)]."""
         e, out = P(), []
@@ -145,6 +162,12 @@ class Package:
                 return out
             Com(h).call(4, ctypes.byref(name), types=(P,))
             out.append((name.value, Com(h)))
+
+
+class ShellExecuteInfo(ctypes.Structure):
+    _fields_ = [("size", w.DWORD), ("mask", w.ULONG), ("window", w.HWND), ("verb", w.LPCWSTR), ("file", w.LPCWSTR), ("parameters", w.LPCWSTR),
+                ("directory", w.LPCWSTR), ("show", ctypes.c_int), ("instance", w.HINSTANCE), ("ids", P), ("name", w.LPCWSTR), ("key", P),
+                ("hotkey", w.DWORD), ("icon", P), ("process", P)]
 
 
 class Program:
@@ -253,15 +276,6 @@ def write(text, pause=0.5):
         send(0, ord(c), 6)
         time.sleep(0.02)
     time.sleep(pause)
-
-
-def pump(seconds):
-    """Waits, and answers Windows meanwhile."""
-    m, end = w.MSG(), time.time() + seconds
-    while time.time() < end:
-        while u.PeekMessageW(ctypes.byref(m), None, 0, 0, 1):
-            u.DispatchMessageW(ctypes.byref(m))
-        time.sleep(0.02)
 
 
 def documents():
@@ -373,7 +387,6 @@ def files(package):
     plain = {".rtf": r"{\rtf1\ansi A short text.\par}", ".txt": "A short text.", ".md": "# A short text", ".csv": "Name,Marks\nAsha,81\n", ".tsv": "Name\tMarks\nAsha\t81\n"}
     like = {"word": "word_sample.docx", "sheet": "excel_sample.xlsx", "slides": "powerpoint_sample.pptx", "pdf": "pdf_journal.pdf"}
     editor = {"word": "Access Word", "sheet": "Access Sheet", "slides": "Access Slides", "pdf": "Access PDF"}
-    bhid, idata, iitem = guid("B8C0BD9F-ED24-455C-83E6-D5390C4FE8C4"), guid("0000010E-0000-0000-C000-000000000046"), guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")
     for group, _, endings in make_msix.file_types():
         for e in endings:
             path = os.path.join(documents(), "ಕಡತ sample" + e)
@@ -383,18 +396,14 @@ def files(package):
             else:
                 shutil.copy(os.path.join(WORK, like[group]), path)
             offered = package.handlers(e)
-            ours = [h for n, h in offered if n == package.title]
-            if not check(bool(ours), f"{e}: File Explorer offers {package.title} (all: {[n for n, _ in offered]})"):
+            if not check(package.title in [n for n, _ in offered], f"{e}: File Explorer offers {package.title} (all: {[n for n, _ in offered]})"):
                 continue
-            item, data = P(), P()
-            ctypes.windll.shell32.SHCreateItemFromParsingName(ctypes.c_wchar_p(path), None, iitem, ctypes.byref(item))
-            Com(item).call(3, None, bhid, idata, ctypes.byref(data), types=(P, P, P, P))
-            r = ours[0].call(8, data, types=(P,))
-            end, got = time.time() + 15, ""
+            r = package.open_with(path)
+            end, got = time.time() + 10, ""
             while time.time() < end and not (os.path.basename(path) in got and editor[group] in got):
-                pump(0.5)
+                time.sleep(0.5)
                 got = " | ".join(t for p in package.ours() for _, t in p.windows())
-            check(os.path.basename(path) in got and editor[group] in got, f"{e}: opens from File Explorer: {got} ({r & 0xffffffff:x})")
+            check(os.path.basename(path) in got and editor[group] in got, f"{e}: opens from File Explorer: {got} ({r})")
             if not got:
                 print("      ", powershell("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.Name + ': ' + $_.MainWindowTitle }) -join ' / '; (Get-Process AccessWord -ErrorAction SilentlyContinue).Count"))
             for p in package.ours():
