@@ -1,0 +1,23 @@
+name: tmp-type
+on:
+  push:
+    branches: [claude/tmp-office-check]
+permissions: {contents: read, actions: read}
+jobs:
+  type:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix: {nvda: [nvda, none], n: [1, 2]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: binaries, path: build, run-id: 51897318617, github-token: "${{ github.token }}"}
+      - shell: pwsh
+        timeout-minutes: 10
+        run: |
+          copy lib\nvdaControllerClient64.dll build\
+          if ('${{ matrix.nvda }}' -eq 'nvda') { choco install nvda -y --no-progress | Select-Object -Last 1 }
+          New-Item -ItemType Directory -Force build\test | Out-Null
+          python tests\make_word_like.py build\test
+          python citmp\type.py ${{ matrix.nvda }}
