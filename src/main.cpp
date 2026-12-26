@@ -23,6 +23,9 @@
 #include "app.h"
 #include "chart.h"
 #include "docx.h"
+#include "pdfexport.h"
+#include "pdfres.h"
+#include "pdfui.h"
 #include "render.h"
 #include "resource.h"
 #include "sheetres.h"
@@ -143,6 +146,8 @@ static void RememberPosition() {
     if (g_autoTest || g_doc.path.empty()) return;
     IniSet(L"Positions", PathKey(g_doc.path).c_str(), std::to_wstring(g_page) + L"," + std::to_wstring(Caret()));
 }
+void KeepPosition(const std::wstring& path, const std::wstring& place) { IniSet(L"Positions", PathKey(path).c_str(), place); }
+std::wstring KeptPosition(const std::wstring& path) { return g_set.resume ? IniGet(L"Positions", PathKey(path).c_str(), L"") : L""; }
 
 // ---------------------------------------------------------------- speech
 typedef unsigned long(__stdcall* NvdaSpeak)(const wchar_t*);
@@ -688,6 +693,7 @@ void RefreshRecentMenu() {
 bool OpenPath(const std::wstring& path, bool quiet) {
     if (IsWorkbookPath(path)) return OpenWorkbook(path, quiet);
     if (IsDeckPath(path)) return OpenDeck(path, quiet);
+    if (IsPdfPath(path)) return OpenPdf(path, quiet);
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     Speak(L"Opening...");
     std::wstring ext = Ext(path), err;
@@ -827,7 +833,7 @@ static bool AskPath(std::wstring& out, bool save) {
         ofn.lpstrDefExt = L"docx";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     } else {
-        ofn.lpstrFilter = L"Documents (*.docx;*.rtf;*.txt;*.xlsx;*.pptx)\0*.docx;*.rtf;*.txt;*.md;*.xlsx;*.xlsm;*.pptx;*.pptm;*.ppsx;*.potx\0Word Document (*.docx)\0*.docx\0"
+        ofn.lpstrFilter = L"Documents (*.docx;*.rtf;*.txt;*.xlsx;*.pptx;*.pdf)\0*.docx;*.rtf;*.txt;*.md;*.xlsx;*.xlsm;*.pptx;*.pptm;*.ppsx;*.potx;*.pdf\0Word Document (*.docx)\0*.docx\0"
                           L"Rich Text (*.rtf)\0*.rtf\0Plain Text (*.txt)\0*.txt\0All Files (*.*)\0*.*\0";
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
@@ -860,6 +866,18 @@ static bool ConfirmDiscard() {
     if (r == IDCANCEL) return false;
     if (r == IDYES) return SaveDocument(false);
     return true;
+}
+
+// A document made by another window of the program, such as the text of a PDF file: a new one, not saved yet.
+void TakeDocument(Document&& d, const std::wstring& say) {
+    if (!ConfirmDiscard()) return;
+    RememberPosition();
+    ResetDocument();
+    d.displayFont = g_set.font;
+    g_doc = std::move(d);
+    ShowPage(0, 0, 0);
+    if (!g_autoTest) ShowWordWindow();
+    SpeakAfterDialog(say);
 }
 
 // ---------------------------------------------------------------- dialogs
@@ -3226,14 +3244,15 @@ static const wchar_t* kKeys =
     L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as. Page Setup is in the File menu\r\n"
     L"Ctrl+F find, F3 / Shift+F3 find next / previous, Ctrl+H replace\r\n"
     L"Ctrl+Shift+O: open an Excel workbook, in a window of its own (F1 there lists its keys).  Ctrl+F6: the other windows\r\n"
-    L"File menu, New or Open PowerPoint Presentation: slides, in a window of their own (F1 there lists its keys)\r\n";
+    L"File menu, New or Open PowerPoint Presentation: slides, in a window of their own (F1 there lists its keys)\r\n"
+    L"File menu, Open PDF File: to read it, in a window of its own (F1 there lists its keys).  Save As PDF: this document as a PDF file\r\n";
 
 // Commands that act on all pages, or do nothing to the selection. Any other command (jumps,
 // inserting a footnote, a table, a page break ...) goes on from where the caret was before
 // Ctrl+A, so that inserting never takes the pages away.
 static bool KeepsAllPages(int id) {
     return (id >= IDM_FMT_FONT && id <= IDM_FMT_MINUS1) || (id >= IDM_VIEW_STATUS && id <= IDM_VIEW_ZOOMRESET) ||
-           (id >= IDM_FILE_NEW && id <= IDM_FILE_SAVEAS) || (id >= IDM_EDIT_UNDO && id <= IDM_EDIT_SELALL) ||
+           (id >= IDM_FILE_NEW && id <= IDM_FILE_SAVEAS) || id == IDM_PDF_SAVE || (id >= IDM_EDIT_UNDO && id <= IDM_EDIT_SELALL) ||
            id == IDM_TOOLS_SORT || id == IDM_TOOLS_WORDCOUNT || id == IDM_HELP_KEYS || id == IDM_HELP_ABOUT;
 }
 
@@ -3241,7 +3260,8 @@ void ShowAbout(HWND owner) {
     Msg(L"Access Office " APP_VERSION_W L"\nOffice programs for screen reader users.\n"
         L"Access Word: large Word documents page by page, with footnotes, endnotes and charts you can read and edit.\n"
         L"Access Sheet: Excel workbooks in a window of their own, with formulas you choose from a list.\n"
-        L"Access Slides: PowerPoint presentations, with slides, objects and texts you reach with the arrow keys.",
+        L"Access Slides: PowerPoint presentations, with slides, objects and texts you reach with the arrow keys.\n"
+        L"Access PDF: PDF files read as text, page after page. The three editors save as PDF too.",
         MB_ICONINFORMATION, owner);
 }
 
@@ -3257,15 +3277,17 @@ void WindowClosed() {
     if (IsWindowVisible(g_main)) ShowWordWindow();
     else if (WorkbookOpen()) ShowWorkbook();
     else if (DeckOpen()) ShowDeck();
+    else if (PdfOpen()) ShowPdf();
     else { SaveSettings(); DestroyWindow(g_main); }
 }
 
-// Ctrl+F6: Word, the workbook, the presentation, and Word again.
+// Ctrl+F6: Word, the workbook, the presentation, the PDF file, and Word again.
 void NextWindow(HWND from) {
     if (from == g_main && WorkbookOpen()) ShowWorkbook();
-    else if (from != g_slideWin && DeckOpen()) ShowDeck();
+    else if (from != g_slideWin && from != g_pdfWin && DeckOpen()) ShowDeck();
+    else if (from != g_pdfWin && PdfOpen()) ShowPdf();
     else if (from != g_main) ShowWordWindow();
-    else Speak(L"No other window is open. Ctrl+Shift+O opens an Excel workbook, and the File menu a PowerPoint presentation.");
+    else Speak(L"No other window is open. Ctrl+Shift+O opens an Excel workbook, and the File menu a PowerPoint presentation or a PDF file.");
 }
 
 void HandleCommand(int id) {
@@ -3274,6 +3296,7 @@ void HandleCommand(int id) {
         size_t i = id - IDM_FILE_RECENT;
         if (i < g_set.recent.size() && IsWorkbookPath(g_set.recent[i])) OpenWorkbook(std::wstring(g_set.recent[i]), false);
         else if (i < g_set.recent.size() && IsDeckPath(g_set.recent[i])) OpenDeck(std::wstring(g_set.recent[i]), false);
+        else if (i < g_set.recent.size() && IsPdfPath(g_set.recent[i])) OpenPdf(std::wstring(g_set.recent[i]), false);
         else if (i < g_set.recent.size() && ConfirmDiscard()) {
             RememberPosition();
             OpenPath(g_set.recent[i], false);
@@ -3293,6 +3316,8 @@ void HandleCommand(int id) {
     }
     case IDM_FILE_SAVE: SaveDocument(false); break;
     case IDM_FILE_SAVEAS: SaveDocument(true); break;
+    case IDM_PDF_OPEN: AskPdf(); break;
+    case IDM_PDF_SAVE: { CommitPage(); std::wstring said = SaveDocumentAsPdf(); if (!said.empty()) SpeakAfterDialog(said); break; }
     case IDM_FILE_PAGESETUP:
         CommitPage();
         if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PAGESETUP), g_main, PageSetupProc, 0) == IDOK) {
@@ -4016,10 +4041,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (ConfirmDiscard()) {
             RememberPosition();
             SaveSettings();
-            if (WorkbookOpen() || DeckOpen()) {  // the other windows stay open
+            if (WorkbookOpen() || DeckOpen() || PdfOpen()) {  // the other windows stay open
                 ResetDocument();
                 ShowWindow(hwnd, SW_HIDE);
-                if (WorkbookOpen()) ShowWorkbook(); else ShowDeck();
+                if (WorkbookOpen()) ShowWorkbook(); else if (DeckOpen()) ShowDeck(); else ShowPdf();
                 return 0;
             }
             DestroyWindow(hwnd);
@@ -4070,7 +4095,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         OleUninitialize();
         return rc;
     }
-    bool other = IsWorkbookPath(openFile) || IsDeckPath(openFile);  // a window of its own
+    bool other = IsWorkbookPath(openFile) || IsDeckPath(openFile) || IsPdfPath(openFile);  // a window of its own
     if (!other || !OpenPath(openFile, false)) {
         ShowWindow(hwnd, show == SW_HIDE ? SW_SHOWNORMAL : show);
         UpdateWindow(hwnd);
@@ -4082,7 +4107,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         if (BackspaceWaiting() && (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)) FlushBackspace();
         bool book = WorkbookOpen() && (msg.hwnd == g_book || IsChild(g_book, msg.hwnd));
         bool deck = DeckOpen() && (msg.hwnd == g_slideWin || IsChild(g_slideWin, msg.hwnd) || msg.hwnd == SlideShowWindow());
-        if (deck ? !SlideKeys(&msg) : book ? !SheetKeys(&msg) : !TranslateAcceleratorW(hwnd, accel, &msg)) {
+        bool pdf = PdfOpen() && (msg.hwnd == g_pdfWin || IsChild(g_pdfWin, msg.hwnd));
+        if (pdf ? !PdfKeys(&msg) : deck ? !SlideKeys(&msg) : book ? !SheetKeys(&msg) : !TranslateAcceleratorW(hwnd, accel, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

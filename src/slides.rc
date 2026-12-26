@@ -1,5 +1,6 @@
 // The PowerPoint window: menu, shortcuts, dialogs. Included by app.rc.
 #include "slideres.h"
+#include "pdfres.h"
 
 IDR_SLIDEMENU MENU
 BEGIN
@@ -9,6 +10,7 @@ BEGIN
         MENUITEM "&Open Presentation...\tCtrl+O",    IDP_OPEN
         MENUITEM "&Save\tCtrl+S",                    IDP_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",        IDP_SAVEAS
+        MENUITEM "Save As &PDF...",                  IDP_PDF
         MENUITEM SEPARATOR
         MENUITEM "Presentation &Information...",     IDP_INFO
         MENUITEM "Next &Window\tCtrl+F6",            IDP_SWITCH

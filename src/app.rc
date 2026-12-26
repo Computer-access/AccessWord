@@ -2,6 +2,7 @@
 #include "resource.h"
 #include "sheet.rc"
 #include "slides.rc"
+#include "pdf.rc"
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
 IDI_APP ICON "app.ico"
@@ -38,11 +39,13 @@ BEGIN
         MENUITEM "&Open...\tCtrl+O",             IDM_FILE_OPEN
         MENUITEM "&Save\tCtrl+S",                IDM_FILE_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",    IDM_FILE_SAVEAS
+        MENUITEM "Save As &PDF...",              IDM_PDF_SAVE
         MENUITEM SEPARATOR
         MENUITEM "New &Excel Workbook",          IDM_BOOK_NEW
         MENUITEM "Open Exce&l Workbook...\tCtrl+Shift+O", IDM_BOOK_OPEN
         MENUITEM "New Po&werPoint Presentation",  IDM_DECK_NEW
         MENUITEM "Open Powe&rPoint Presentation...", IDM_DECK_OPEN
+        MENUITEM "Open P&DF File...",            IDM_PDF_OPEN
         MENUITEM "Nex&t Window\tCtrl+F6",        IDM_BOOK_SWITCH
         MENUITEM SEPARATOR
         MENUITEM "Page Set&up...",               IDM_FILE_PAGESETUP

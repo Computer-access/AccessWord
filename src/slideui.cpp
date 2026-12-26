@@ -16,6 +16,8 @@
 
 #include "app.h"
 #include "chart.h"
+#include "pdfexport.h"
+#include "pdfres.h"
 #include "sheetres.h"
 #include "slidedraw.h"
 #include "slideres.h"
@@ -1934,6 +1936,7 @@ void SlideCommand(int id) {
     case IDP_OPEN: AskDeck(); break;
     case IDP_SAVE: SaveDeck(false); break;
     case IDP_SAVEAS: SaveDeck(true); break;
+    case IDP_PDF: Say(SaveDeckAsPdf()); break;
     case IDP_INFO: Information(); break;
     case IDP_SWITCH: NextWindow(g_slideWin); break;
     case IDP_CLOSE: PostMessageW(g_slideWin, WM_CLOSE, 0, 0); break;

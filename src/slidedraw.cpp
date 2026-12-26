@@ -166,6 +166,7 @@ static std::vector<TextLine> Lines(HDC dc, const Deck& d, int s, const Obj* o, c
     return out;
 }
 
+TextSink* g_textSink;
 static void DrawText2(HDC dc, const Deck& d, int s, const Obj* o, const Node* tx, BodyLook f, RECT box, double k, const char* color = nullptr, bool bold = false) {
     double w = box.right - box.left - (f.l + f.r) * k, h = 0;
     auto lines = Lines(dc, d, s, o, tx, f, w, k, h);
@@ -173,9 +174,10 @@ static void DrawText2(HDC dc, const Deck& d, int s, const Obj* o, const Node* tx
     if (f.anchor == 1) y += (room - h) / 2; else if (f.anchor == 2) y += room - h;
     SetBkMode(dc, TRANSPARENT);
     SetTextAlign(dc, TA_BASELINE | TA_LEFT);
-    auto draw = [&](double x, double at, const std::wstring& t, CharLook c) {
+    auto draw = [&](double x, double at, const std::wstring& t, CharLook c, double wide, int para, int line, bool sign) {
         if (color) c.color = color;
         if (bold) c.b = true;
+        if (g_textSink) { g_textSink->Text(o, tx, para, line, sign, x, at - c.baseline / 100000.0 * c.size * f.scale * kPt * k, wide, t, c, c.size * f.scale * kPt * k * (c.baseline ? 0.67 : 1)); return; }
         HFONT font = Font(c, c.size * f.scale * kPt * k * (c.baseline ? 0.67 : 1)), old = (HFONT)SelectObject(dc, font);
         SetTextColor(dc, Rgb(c.color));
         at -= c.baseline / 100000.0 * c.size * f.scale * kPt * k;
@@ -187,9 +189,10 @@ static void DrawText2(HDC dc, const Deck& d, int s, const Obj* o, const Node* tx
         double x = box.left + f.l * k, space = w - l.x - l.w, dx = l.align == 1 ? space / 2 : l.align == 2 ? space : 0;
         if (!f.wrap && l.align == 0 && f.anchor == 1) dx = 0;
         double base = y + l.up;
-        if (!l.sign.empty()) draw(x + l.signX + dx, base, l.sign, l.signLook);
+        int line = (int)(&l - &lines[0]);
+        if (!l.sign.empty()) draw(x + l.signX + dx, base, l.sign, l.signLook, 0, l.para, line, true);
         double at = x + l.x + dx;
-        for (auto& b : l.bits) { draw(at, base, b.text, b.look); at += b.w; }
+        for (auto& b : l.bits) { draw(at, base, b.text, b.look, b.w, l.para, line, false); at += b.w; }
         y += l.step;
     }
     SetTextAlign(dc, TA_TOP | TA_LEFT);
@@ -494,6 +497,9 @@ struct Painter {
         std::string ink = d.SchemeColor(s, "tx1");
         double fs = std::max(7.0, 14 * kPt * k);
         if (!x || !ParseChartXml(*x, c) || c.cats.empty() || c.series.empty()) { Small(L"Chart", r, fs, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE); return; }
+        ChartPicture(c, r, fs, ink);
+    }
+    void ChartPicture(const Chart& c, const G::RectF& r, double fs, const std::string& ink) {
         G::RectF a = r;
         if (!c.title.empty()) { Small(c.title, G::RectF(a.X, a.Y, a.Width, (float)fs * 2), fs * 1.3, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE); a.Y += (float)fs * 2; a.Height -= (float)fs * 2; }
         auto col = [&](size_t i) { return d.SchemeColor(s, "accent" + std::to_string(i % 6 + 1)); };
@@ -643,6 +649,22 @@ struct Painter {
         }
     }
 };
+
+void DrawChart(HDC dc, const RECT& to, const Chart& c) {
+    Start();
+    static Deck* d;  // for its colors and font
+    if (!d) { d = new Deck; d->New(); }
+    double w, h;
+    d->Size(w, h);
+    G::RectF r((float)to.left, (float)to.top, (float)(to.right - to.left), (float)(to.bottom - to.top));
+    { G::Graphics g(dc); G::SolidBrush b(G::Color(255, 255, 255, 255)); g.FillRectangle(&b, r); }
+    if (c.cats.empty() || c.series.empty()) return;
+    Chart all = c;
+    for (auto& e : all.series) e.vals.resize(c.cats.size());
+    Painter p{dc, *d, 0, r.Width / w, -1, {}};
+    r.Inflate(-r.Width * 0.02f, -r.Height * 0.03f);
+    p.ChartPicture(all, r, r.Height / 21, "000000");
+}
 
 void DrawSlide(HDC dc, const RECT& to, const Deck& d, int s, int mark) {
     Start();

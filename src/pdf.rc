@@ -1,0 +1,160 @@
+// The PDF window: menu, shortcuts, dialogs. Included by app.rc.
+#include "pdfres.h"
+
+IDR_PDFMENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Open PDF File...\tCtrl+O",        IDV_OPEN
+        MENUITEM "&Save As Word Document or Text...\tCtrl+S", IDV_SAVEAS
+        MENUITEM "&Edit the Text in Access Word\tCtrl+E", IDV_EDIT
+        MENUITEM SEPARATOR
+        MENUITEM "About This &File...\tF8",          IDV_INFO
+        MENUITEM "Open with Another &Program",       IDV_OUTSIDE
+        MENUITEM "Next &Window\tCtrl+F6",            IDV_SWITCH
+        MENUITEM SEPARATOR
+        MENUITEM "&Close File\tCtrl+F4",             IDV_CLOSE
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Copy\tCtrl+C",                    IDV_COPY
+        MENUITEM "Select &All\tCtrl+A",              IDV_SELALL
+        MENUITEM SEPARATOR
+        MENUITEM "&Find...\tCtrl+F",                 IDV_FIND
+        MENUITEM "Find &Next\tF3",                   IDV_FINDNEXT
+        MENUITEM "Find Pre&vious\tShift+F3",         IDV_FINDPREV
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Headers and Footers\tCtrl+Shift+H", IDV_EDGES
+        MENUITEM "&Lines as on the Page\tCtrl+L",    IDV_LINES
+        MENUITEM SEPARATOR
+        MENUITEM "Larger &Text\tCtrl++",             IDV_LARGER
+        MENUITEM "&Smaller Text\tCtrl+-",            IDV_SMALLER
+        MENUITEM "&Normal Text Size\tCtrl+0",        IDV_NORMAL
+    END
+    POPUP "&Navigate"
+    BEGIN
+        MENUITEM "&Contents and Lists...\tF7",       IDV_LIST
+        MENUITEM "&Go to Page...\tCtrl+G",           IDV_GOTO
+        MENUITEM "&Where Am I\tCtrl+Shift+W",        IDV_WHERE
+        MENUITEM SEPARATOR
+        MENUITEM "&Next Page\tCtrl+Page Down",       IDV_NEXTPAGE
+        MENUITEM "&Previous Page\tCtrl+Page Up",     IDV_PREVPAGE
+        MENUITEM "&First Page\tAlt+Home",            IDV_FIRSTPAGE
+        MENUITEM "&Last Page\tAlt+End",              IDV_LASTPAGE
+        MENUITEM SEPARATOR
+        MENUITEM "Next &Heading\tH",                 IDV_NEXTHEAD
+        MENUITEM "Previous Heading\tShift+H",        IDV_PREVHEAD
+        MENUITEM "Next Heading Level &1\t1",         IDV_HEAD1
+        MENUITEM "Next Heading Level &2\t2",         IDV_HEAD1 + 1
+        MENUITEM "Next Heading Level &3\t3",         IDV_HEAD1 + 2
+        MENUITEM SEPARATOR
+        MENUITEM "Next Lin&k\tK",                    IDV_NEXTLINK
+        MENUITEM "Previous Link\tShift+K",           IDV_PREVLINK
+        MENUITEM "F&ollow the Link\tEnter",          IDV_FOLLOW
+        MENUITEM "&Back to Where You Were\tBackspace", IDV_BACK
+        MENUITEM SEPARATOR
+        MENUITEM "Next &Table\tT",                   IDV_NEXTTABLE
+        MENUITEM "Previous Table\tShift+T",          IDV_PREVTABLE
+        MENUITEM "Next P&icture\tG",                 IDV_NEXTPIC
+        MENUITEM "Previous Picture\tShift+G",        IDV_PREVPIC
+        MENUITEM "Next Form Fiel&d or Comment\tF",   IDV_NEXTFIELD
+        MENUITEM "Previous Form Field or Comment\tShift+F", IDV_PREVFIELD
+        MENUITEM SEPARATOR
+        MENUITEM "Next Cell in the Row\tCtrl+Alt+Right", IDV_CELLRIGHT
+        MENUITEM "Previous Cell in the Row\tCtrl+Alt+Left", IDV_CELLLEFT
+        MENUITEM "Cell Below\tCtrl+Alt+Down",        IDV_CELLDOWN
+        MENUITEM "Cell Above\tCtrl+Alt+Up",          IDV_CELLUP
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Keyboard Shortcuts\tF1",          IDV_KEYS
+        MENUITEM "&About Access Office",             IDV_ABOUT
+    END
+END
+
+IDR_PDFACCEL ACCELERATORS
+BEGIN
+    "O",        IDV_OPEN,        VIRTKEY, CONTROL
+    "S",        IDV_SAVEAS,      VIRTKEY, CONTROL
+    "S",        IDV_SAVEAS,      VIRTKEY, CONTROL, SHIFT
+    "E",        IDV_EDIT,        VIRTKEY, CONTROL
+    VK_F8,      IDV_INFO,        VIRTKEY
+    VK_F6,      IDV_SWITCH,      VIRTKEY, CONTROL
+    VK_F4,      IDV_CLOSE,       VIRTKEY, CONTROL
+    "W",        IDV_CLOSE,       VIRTKEY, CONTROL
+    "C",        IDV_COPY,        VIRTKEY, CONTROL
+    VK_INSERT,  IDV_COPY,        VIRTKEY, CONTROL
+    "A",        IDV_SELALL,      VIRTKEY, CONTROL
+    "F",        IDV_FIND,        VIRTKEY, CONTROL
+    VK_F3,      IDV_FINDNEXT,    VIRTKEY
+    VK_F3,      IDV_FINDPREV,    VIRTKEY, SHIFT
+    "H",        IDV_EDGES,       VIRTKEY, CONTROL, SHIFT
+    "L",        IDV_LINES,       VIRTKEY, CONTROL
+    VK_OEM_PLUS, IDV_LARGER,     VIRTKEY, CONTROL
+    VK_ADD,     IDV_LARGER,      VIRTKEY, CONTROL
+    VK_OEM_MINUS, IDV_SMALLER,   VIRTKEY, CONTROL
+    VK_SUBTRACT, IDV_SMALLER,    VIRTKEY, CONTROL
+    "0",        IDV_NORMAL,      VIRTKEY, CONTROL
+    VK_NEXT,    IDV_NEXTPAGE,    VIRTKEY, CONTROL
+    VK_PRIOR,   IDV_PREVPAGE,    VIRTKEY, CONTROL
+    VK_HOME,    IDV_FIRSTPAGE,   VIRTKEY, ALT
+    VK_END,     IDV_LASTPAGE,    VIRTKEY, ALT
+    "G",        IDV_GOTO,        VIRTKEY, CONTROL
+    "G",        IDV_GOTO,        VIRTKEY, CONTROL, SHIFT
+    VK_F7,      IDV_LIST,        VIRTKEY
+    "W",        IDV_WHERE,       VIRTKEY, CONTROL, SHIFT
+    VK_LEFT,    IDV_BACK,        VIRTKEY, ALT
+    "H",        IDV_NEXTHEAD,    VIRTKEY, ALT, SHIFT
+    "1",        IDV_HEAD1,       VIRTKEY, ALT, SHIFT
+    "2",        IDV_HEAD1 + 1,   VIRTKEY, ALT, SHIFT
+    "3",        IDV_HEAD1 + 2,   VIRTKEY, ALT, SHIFT
+    "T",        IDV_NEXTTABLE,   VIRTKEY, ALT, SHIFT
+    "P",        IDV_NEXTPIC,     VIRTKEY, ALT, SHIFT
+    VK_LEFT,    IDV_CELLLEFT,    VIRTKEY, CONTROL, ALT
+    VK_RIGHT,   IDV_CELLRIGHT,   VIRTKEY, CONTROL, ALT
+    VK_UP,      IDV_CELLUP,      VIRTKEY, CONTROL, ALT
+    VK_DOWN,    IDV_CELLDOWN,    VIRTKEY, CONTROL, ALT
+    VK_F1,      IDV_KEYS,        VIRTKEY
+    // like the keys of a web page in NVDA; the text cannot be typed in
+    VK_TAB,     IDV_NEXTLINK,    VIRTKEY
+    VK_TAB,     IDV_PREVLINK,    VIRTKEY, SHIFT
+    VK_RETURN,  IDV_FOLLOW,      VIRTKEY
+    VK_BACK,    IDV_BACK,        VIRTKEY
+    "H",        IDV_NEXTHEAD,    VIRTKEY
+    "H",        IDV_PREVHEAD,    VIRTKEY, SHIFT
+    "1",        IDV_HEAD1,       VIRTKEY
+    "2",        IDV_HEAD1 + 1,   VIRTKEY
+    "3",        IDV_HEAD1 + 2,   VIRTKEY
+    "4",        IDV_HEAD1 + 3,   VIRTKEY
+    "5",        IDV_HEAD1 + 4,   VIRTKEY
+    "6",        IDV_HEAD1 + 5,   VIRTKEY
+    "1",        IDV_PREV1,       VIRTKEY, SHIFT
+    "2",        IDV_PREV1 + 1,   VIRTKEY, SHIFT
+    "3",        IDV_PREV1 + 2,   VIRTKEY, SHIFT
+    "4",        IDV_PREV1 + 3,   VIRTKEY, SHIFT
+    "5",        IDV_PREV1 + 4,   VIRTKEY, SHIFT
+    "6",        IDV_PREV1 + 5,   VIRTKEY, SHIFT
+    "K",        IDV_NEXTLINK,    VIRTKEY
+    "K",        IDV_PREVLINK,    VIRTKEY, SHIFT
+    "T",        IDV_NEXTTABLE,   VIRTKEY
+    "T",        IDV_PREVTABLE,   VIRTKEY, SHIFT
+    "G",        IDV_NEXTPIC,     VIRTKEY
+    "G",        IDV_PREVPIC,     VIRTKEY, SHIFT
+    "F",        IDV_NEXTFIELD,   VIRTKEY
+    "F",        IDV_PREVFIELD,   VIRTKEY, SHIFT
+END
+
+IDD_VLIST DIALOGEX 0, 0, 340, 230
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Contents and Lists"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "&Show:", -1, 7, 9, 40, 10
+    COMBOBOX        IDC_VL_KIND, 50, 7, 150, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Items:", -1, 7, 26, 326, 10
+    LISTBOX         IDC_VL_ITEMS, 7, 37, 326, 166, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "&Go To", IDOK, 224, 209, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 283, 209, 50, 14
+END

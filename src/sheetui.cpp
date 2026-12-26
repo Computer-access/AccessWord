@@ -14,6 +14,8 @@
 
 #include "app.h"
 #include "gridacc.h"
+#include "pdfexport.h"
+#include "pdfres.h"
 #include "sheetdlg.h"
 #include "sheetres.h"
 #include "sort.h"
@@ -1584,6 +1586,7 @@ void SheetCommand(int id) {
     case IDX_OPEN: AskWorkbook(); return;
     case IDX_SAVE: SaveBook(false); break;
     case IDX_SAVEAS: SaveBook(true); break;
+    case IDX_PDF: if (FinishEdit()) Say(SaveWorkbookAsPdf()); break;
     case IDX_WORD: NextWindow(g_book); break;
     case IDX_CLOSE: PostMessageW(g_book, WM_CLOSE, 0, 0); break;
     case IDX_INFO: Information(); break;

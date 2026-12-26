@@ -1,5 +1,6 @@
 // The Excel workbook window: menu, shortcuts, dialogs. Included by app.rc.
 #include "sheetres.h"
+#include "pdfres.h"
 
 IDR_SHEETMENU MENU
 BEGIN
@@ -9,6 +10,7 @@ BEGIN
         MENUITEM "&Open Workbook...\tCtrl+O",        IDX_OPEN
         MENUITEM "&Save\tCtrl+S",                    IDX_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",        IDX_SAVEAS
+        MENUITEM "Save As &PDF...",                  IDX_PDF
         MENUITEM SEPARATOR
         MENUITEM "Workbook &Information...",         IDX_INFO
         MENUITEM "Next &Window\tCtrl+F6",            IDX_WORD

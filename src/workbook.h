@@ -164,6 +164,9 @@ public:
     std::wstring ShowAllRows(int s, int& back);
     std::wstring Sort(int s, const Area& a, int c, bool down, const std::function<int(const std::wstring&, const std::wstring&)>& compare);
 
+    const std::string& StylesXml() const { return stylesXml_; }     // for saving as PDF: colors and lines
+    bool PartData(const std::string& name, std::string& out) const { return ReadPart(name, out); }
+
     // CellSource
     CV Get(int sheet, int r, int c) const override;
     void Each(const Ref& a, const std::function<void(int, int, const CV&)>& f) const override;

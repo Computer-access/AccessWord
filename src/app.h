@@ -51,6 +51,9 @@ void RefreshRecentMenu();
 bool IsHighContrast();
 void ShowAbout(HWND owner);
 void ShowWordWindow();
+void KeepPosition(const std::wstring& path, const std::wstring& place);  // where the reader is in a file
+std::wstring KeptPosition(const std::wstring& path);
+void TakeDocument(Document&& d, const std::wstring& say);  // a new document made by another window
 void WindowClosed();          // a workbook or presentation was closed: the program ends with its last window
 void NextWindow(HWND from);  // Ctrl+F6
 bool ChartDialog(const std::wstring& title, Chart& chart, HWND owner = nullptr);
