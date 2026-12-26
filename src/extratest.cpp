@@ -393,6 +393,26 @@ static void TestDeck(const std::wstring& dir) {
     CloseDeckWindow();
 }
 
+static void TestSamples(const std::wstring& dir) {
+    std::wstring err;
+    xl::Workbook w;
+    if (w.Load(dir + L"\\excel_sample.xlsx", err)) {
+        Chart c;
+        ChartRefs refs;
+        std::wstring names;
+        if (xl::Workbook::ChartRange(w, 0, {0, 0, 5, 5}, c, refs)) for (auto& q : c.series) names += q.name + L" ";
+        Is(names, L"Qty Rate Amount ", L"a chart of a table leaves out its dates and words");
+    }
+    pp::Deck k;
+    if (k.Load(dir + L"\\powerpoint_sample.pptx", err)) {
+        PrintJob j = DeckJob(k, HO_OUTLINE, true, g_opt);
+        int pages = 0;
+        bool sign = false;
+        for (auto& t : PrintWords(j, pages)) sign |= t.find(L'\xFFFC') != std::wstring::npos;
+        Check(!sign, L"an equation is written as words in the outline");
+    }
+}
+
 // Real pages through the printer driver of Windows that writes a PDF; left out where it is not installed.
 static void TestPrinter(const std::wstring& dir) {
     const std::wstring printer = L"Microsoft Print to PDF";
@@ -432,5 +452,6 @@ void TestExtras(const std::wstring& dir, void (*check)(bool, const std::wstring&
     TestBook(dir);
     TestWord(dir);
     TestDeck(dir);
+    TestSamples(dir);
     TestPrinter(dir);
 }

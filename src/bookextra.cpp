@@ -337,14 +337,22 @@ bool Workbook::ChartRange(const Workbook& w, int s, const Area& a, Chart& c, Cha
     c.series.clear();
     c.cats.clear();
     refs = ChartRefs();
+    // a column of dates or words next to the numbers is no series
+    std::vector<int> use;
+    for (int j = 0; j < many; ++j) {
+        bool any = false;
+        for (int i = 0; i < most && !any; ++i) { int r = down ? r1 + i : r1 + j, col = down ? c1 + j : c1 + i; any = w.ValueOf(s, r, col).t == V_NUM && !text(r, col); }
+        if (any) use.push_back(j);
+    }
+    if (use.empty()) for (int j = 0; j < many; ++j) use.push_back(j);
     bool cats = down ? side : head, names = down ? head : side;
     for (int i = 0; i < most; ++i) c.cats.push_back(cats ? (down ? shown(r1 + i, a.c1) : shown(a.r1, c1 + i)) : std::to_wstring(i + 1));
     if (cats) refs.cats = down ? RefText(name, r1, a.c1, a.r2, a.c1) : RefText(name, a.r1, c1, a.r1, a.c2);
-    for (int j = 0; j < many; ++j) {
+    for (int j : use) {
         Chart::Series q;
         q.name = names ? (down ? shown(a.r1, c1 + j) : shown(r1 + j, a.c1)) : L"";
         refs.names.push_back(q.name.empty() ? "" : down ? RefText(name, a.r1, c1 + j, a.r1, c1 + j) : RefText(name, r1 + j, a.c1, r1 + j, a.c1));
-        if (q.name.empty()) q.name = L"Series " + std::to_wstring(j + 1);
+        if (q.name.empty()) q.name = L"Series " + std::to_wstring(c.series.size() + 1);
         for (int i = 0; i < most; ++i) { Value v = down ? w.ValueOf(s, r1 + i, c1 + j) : w.ValueOf(s, r1 + j, c1 + i); q.vals.push_back(v.t == V_NUM ? v.n : 0); }
         refs.vals.push_back(down ? RefText(name, r1, c1 + j, a.r2, c1 + j) : RefText(name, r1 + j, c1, r1 + j, a.c2));
         c.series.push_back(q);

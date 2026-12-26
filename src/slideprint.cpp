@@ -125,7 +125,7 @@ PrintJob DeckJob(const pp::Deck& deck, int kind, bool hidden, const RenderOption
                 pp::TextAt a;
                 a.slide = s;
                 a.obj = (int)i;
-                if (objs[i].kind == pp::OB_TEXT) t = deck.Text(a);
+                if (objs[i].kind == pp::OB_TEXT) { t = deck.Text(a); if (t.find(L'\xFFFC') != std::wstring::npos) t = pp::SpokenText(objs[i].node->Kid("p:txBody")); }
                 else if (objs[i].kind != pp::OB_GROUP && !deck.Decorative(objs[i])) t = deck.ObjWords(s, objs[i], true);
                 std::vector<pp::ParaLook> looks;
                 if (objs[i].kind == pp::OB_TEXT) looks = deck.ParaLooks(a);
