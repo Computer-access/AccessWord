@@ -9,15 +9,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest]
-        part: [use, files, nvda]
-        include:
-          - {os: windows-11-arm, part: use}
-          - {os: windows-11-arm, part: files}
+        part: [nvda, nvda plain]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: store-package, path: build, run-id: 51911450756, github-token: "${{ github.token }}"}
-      - if: matrix.part == 'nvda'
+      - if: startsWith(matrix.part, 'nvda')
         run: choco install nvda -y --no-progress | Select-Object -Last 3
       - run: python store/test_package.py ${{ matrix.part }}
   shots:

@@ -33,6 +33,7 @@ u.SetForegroundWindow.argtypes = [w.HWND]
 u.GetForegroundWindow.restype = w.HWND
 u.PostMessageW.argtypes = [w.HWND, w.UINT, P, P]
 failures = []
+PLAIN = "plain" in sys.argv
 
 
 def check(ok, what):
@@ -107,6 +108,12 @@ class Package:
 
     def start(self, arguments="", wait=True):
         """As the Start menu does it. Gives the process."""
+        if PLAIN:  # the same program without a package, to compare
+            with zipfile.ZipFile(self.signed) as z:
+                z.extractall(os.path.join(ROOT, "build", "plain"))
+            p = Program(subprocess.Popen(f'"{ROOT}\\build\\plain\\AccessWord.exe" {arguments}').pid)
+            front(p.window(" - Access ", 20))
+            return p
         o, pid = P(), w.DWORD()
         ctypes.windll.ole32.CoCreateInstance(guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"), None, 4, guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), ctypes.byref(o))
         r = Com(o).call(3, self.family + "!App", arguments, 0, ctypes.byref(pid), types=(w.LPCWSTR, w.LPCWSTR, ctypes.c_int, P))
@@ -421,7 +428,8 @@ def nvda(package):
             s = re.sub(r"[A-Z]\w*Command\s*\([^)]*\)\)?", "", m.group(1))
             spoken.append(re.sub(r"[\s,]+", " ", s).strip())
         spoken = " || ".join(spoken)
-        check(all(x in spoken for x in words), f"{what}: {spoken}")
+        if not check(all(x in spoken for x in words), f"{what}: {spoken}"):
+            print("\n".join("      " + x[:300] for x in new.splitlines()[-40:]))
 
     said("NVDA starts")
     p = package.start()
