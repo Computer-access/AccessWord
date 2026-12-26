@@ -1,4 +1,4 @@
-// Keeps Access Office answering and keeps the work: copies of unsaved documents every minute and before Windows
+// Keeps Accessible Office answering and keeps the work: copies of unsaved documents every minute and before Windows
 // restarts, a voice when the window does not answer, a note of what went wrong, and a report of which parts of
 // Windows are in use.
 #pragma once
@@ -13,6 +13,6 @@ void GuardWordKept(WPARAM generation, LPARAM ok);  // the copy of a document was
 void GuardSaved(int kind);            // saved or closed (KeptKind)
 void GuardOffer();                    // unsaved work of the last time
 void GuardEnd();
-std::wstring GuardReport();           // Help > Check Access Office on This Computer
+std::wstring GuardReport();           // Help > Check Accessible Office on This Computer
 const UINT WM_WORDKEPT = WM_APP + 0x31;
 void EndSession();                    // main.cpp

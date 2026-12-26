@@ -276,7 +276,7 @@ bool Deck::LoadAll(std::wstring& err) {
     const Node* d = pres_.empty() ? nullptr : Dom(pres_);
     if (!d) { err = L"It is not a PowerPoint presentation, or it is damaged."; return false; }
     if (d->name != "p:presentation") {
-        err = Ends(d->name, "presentation") ? L"It is written in an unusual way that Access Slides cannot change safely. Open it in PowerPoint and save it again." : L"It is not a PowerPoint presentation.";
+        err = Ends(d->name, "presentation") ? L"It is written in an unusual way that Accessible Office cannot change safely. Open it in PowerPoint and save it again." : L"It is not a PowerPoint presentation.";
         return false;
     }
     strict_ = d->Attr("xmlns:p").find("purl.oclc.org") != std::string_view::npos;
@@ -1699,7 +1699,7 @@ std::wstring Deck::SetScheme(int s, const Scheme& c) {
     std::string t = Theme(s), m = MasterPart(s);
     if (!Dom(t) || !Dom(m)) return L"The presentation has no theme that can be changed.";
     Node* e = Edit(t)->Need("a:themeElements", {"a:themeElements", "a:objectDefaults"});
-    P n = xd::Make("a:clrScheme", {{"name", "Access Slides"}});
+    P n = xd::Make("a:clrScheme", {{"name", "Accessible Office"}});
     auto add = [&](const std::string& k, const char* v) { P x = xd::Make("a:" + k); x->Add(xd::Make("a:srgbClr", {{"val", v}})); n->Add(x); };
     add("dk1", c.dk1);
     add("lt1", c.lt1);

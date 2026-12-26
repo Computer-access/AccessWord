@@ -1,4 +1,4 @@
-// Does the page editor of Windows (Rich Edit) still do what Access Word builds on? A small page with
+// Does the page editor of Windows (Rich Edit) still do what Doc builds on? A small page with
 // everything a page can have goes in, is read back and compared, before a document is opened.
 #pragma once
 #include <windows.h>

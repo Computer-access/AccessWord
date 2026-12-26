@@ -7,7 +7,7 @@ BEGIN
     BEGIN
         MENUITEM "&Open PDF File...\tCtrl+O",        IDV_OPEN
         MENUITEM "&Save As Word Document or Text...\tCtrl+S", IDV_SAVEAS
-        MENUITEM "&Edit the Text in Access Word\tCtrl+E", IDV_EDIT
+        MENUITEM "&Edit the Text in Doc\tCtrl+E", IDV_EDIT
         MENUITEM SEPARATOR
         MENUITEM "About This &File...\tF8",          IDV_INFO
         MENUITEM "Open with Another &Program",       IDV_OUTSIDE
@@ -71,7 +71,7 @@ BEGIN
     POPUP "&Help"
     BEGIN
         MENUITEM "&Keyboard Shortcuts\tF1",          IDV_KEYS
-        MENUITEM "&About Access Office",             IDV_ABOUT
+        MENUITEM "&About Accessible Office",             IDV_ABOUT
     END
 END
 

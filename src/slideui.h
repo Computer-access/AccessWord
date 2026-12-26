@@ -1,4 +1,4 @@
-// The PowerPoint window: Access Slides, part of Access Office.
+// The PowerPoint window: Slide, part of Accessible Office.
 #pragma once
 #include <windows.h>
 #include <string>

@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-echo ===== Access Office: run from source =====
+echo ===== Accessible Office: run from source =====
 echo Status: checking the project files...
 if not exist src\main.cpp (
     echo Status: src\main.cpp is missing. Extract the whole project folder and try again.
@@ -20,7 +20,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo Status: build OK. Starting Access Office...
+echo Status: build OK. Starting Accessible Office...
 start "" "%~dp0build\AccessWord.exe"
-echo Status: Access Office launched.
+echo Status: Accessible Office launched.
 endlocal

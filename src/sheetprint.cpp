@@ -180,7 +180,7 @@ PrintJob SheetJob(const Workbook& w, int s, const Area& a) {
     }
     g->head = g->rows.size() > 1 && first > 1 && texts == first;
     PrintJob j;
-    j.name = (w.path.empty() ? L"Access Sheet" : w.path.substr(w.path.find_last_of(L"\\/") + 1)) + L" - " + g->name;
+    j.name = (w.path.empty() ? L"Sheet" : w.path.substr(w.path.find_last_of(L"\\/") + 1)) + L" - " + g->name;
     bool across = g->wide > 6.9;
     j.width = across ? 16838 : 11906;
     j.height = across ? 11906 : 16838;

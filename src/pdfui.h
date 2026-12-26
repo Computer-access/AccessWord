@@ -1,4 +1,4 @@
-// The PDF window: Access PDF, part of Access Office. It reads PDF files; saving as PDF is in pdfexport.
+// The PDF window: PDF, part of Accessible Office. It reads PDF files; saving as PDF is in pdfexport.
 #pragma once
 #include <windows.h>
 #include <string>
@@ -14,7 +14,7 @@ void AskPdf();                     // Open PDF File...
 bool PdfOpen();
 void ShowPdf();                    // brings its window to the front
 bool PdfKeys(MSG* msg);            // the message loop: shortcuts of this window
-void DocumentFromPdf(const std::vector<pdf::Page>& pages, Document& d);  // to be edited in Access Word
+void DocumentFromPdf(const std::vector<pdf::Page>& pages, Document& d);  // to be edited in Doc
 
 // for the self-test
 void PdfCommand(int id);

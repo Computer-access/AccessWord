@@ -1,5 +1,5 @@
 // A small XML tree for the parts of a presentation that are changed. Everything in the part stays in
-// the tree, also what Access Slides does not know, and is written back with it.
+// the tree, also what Slide does not know, and is written back with it.
 #pragma once
 #include <memory>
 #include <string>

@@ -139,14 +139,14 @@ std::map<std::string, std::string> NewDeckParts() {
         Holder({"title", "Title Placeholder", 69, 53, 862, 193, "", mid + " anchor=\"ctr\"><a:normAutofit/></a:bodyPr>", ""}, 2, true, Line("Click to edit the title")) +
         Holder({"body", "Text Placeholder", 69, 266, 862, 634, "1", mid + "><a:normAutofit/></a:bodyPr>", ""}, 3, true, Levels("Click to edit the text")) + Feet(4, true) + "</p:spTree></p:cSld>" + kMap +
         "<p:sldLayoutIdLst>" + ids + "</p:sldLayoutIdLst><p:txStyles><p:titleStyle>" + Style(1, 0, 0, 4400, false, "+mj", "tx2", 0) + "</p:titleStyle><p:bodyStyle>" + body + "</p:bodyStyle><p:otherStyle>" + Plain9(1800) + "</p:otherStyle></p:txStyles></p:sldMaster>";
-    p["ppt/theme/theme1.xml"] = NewTheme("Access Slides");
+    p["ppt/theme/theme1.xml"] = NewTheme("Accessible Office");
     p["ppt/presentation.xml"] = std::string(kHead) + "<p:presentation " + kNs + " saveSubsetFonts=\"1\"><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst><p:sldIdLst/><p:sldSz cx=\"12192000\" cy=\"6858000\"/>"
         "<p:notesSz cx=\"6858000\" cy=\"9144000\"/><p:defaultTextStyle>" + Plain9(1800) + "</p:defaultTextStyle></p:presentation>";
     p["ppt/_rels/presentation.xml.rels"] = Rels({{"slideMaster", "slideMasters/slideMaster1.xml"}, {"theme", "theme/theme1.xml"}, {"presProps", "presProps.xml"}, {"viewProps", "viewProps.xml"}, {"tableStyles", "tableStyles.xml"}});
     p["ppt/presProps.xml"] = std::string(kHead) + "<p:presentationPr " + kNs + "/>";
     p["ppt/viewProps.xml"] = std::string(kHead) + "<p:viewPr " + kNs + "/>";
     p["ppt/tableStyles.xml"] = std::string(kHead) + "<a:tblStyleLst xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" def=\"{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}\"/>";
-    p["docProps/app.xml"] = std::string(kHead) + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>Access Slides</Application></Properties>";
+    p["docProps/app.xml"] = std::string(kHead) + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>Accessible Office</Application></Properties>";
     p["_rels/.rels"] = Rels({{"officeDocument", "ppt/presentation.xml"}, {"extended-properties", "docProps/app.xml"}});
     p["[Content_Types].xml"] = std::string(kHead) + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
         "<Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/>"

@@ -198,7 +198,7 @@ static void Title() {
     static std::wstring shown;
     static HWND of;
     std::wstring name = g_deck.path.empty() ? L"New presentation" : g_deck.path.substr(g_deck.path.find_last_of(L"\\/") + 1);
-    std::wstring t = name + (g_deck.Modified() ? L" *" : L"") + L" - " + SlideOf(g_s) + L" - Access Slides";
+    std::wstring t = name + (g_deck.Modified() ? L" *" : L"") + L" - " + SlideOf(g_s) + L" - Slide";
     if (t != shown || of != g_slideWin) { shown = t; of = g_slideWin; SetWindowTextW(g_slideWin, t.c_str()); }
     std::wstring s = SlideOf(g_s) + L"   " + g_deck.LayoutName(g_s);
     static std::wstring bar;
@@ -2503,7 +2503,7 @@ static bool MakeWindow() {
         RegisterClassExW(&wc);
         g_keys = LoadAcceleratorsW(g_inst, MAKEINTRESOURCEW(IDR_SLIDEACCEL));
     }
-    CreateWindowExW(0, L"AccessWordSlides", L"Access Slides", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1120, 780, nullptr, nullptr, g_inst, nullptr);
+    CreateWindowExW(0, L"AccessWordSlides", L"Slide", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1120, 780, nullptr, nullptr, g_inst, nullptr);
     return g_slideWin != nullptr;
 }
 void ShowDeck() {

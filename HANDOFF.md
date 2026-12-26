@@ -1,8 +1,10 @@
-# Access Office 3.0.0 – handoff
+# Accessible Office 3.0.0 – handoff
 
-Access Office is the name of the program; its editors are Access Word (documents), Access Sheet (workbooks) and Access Slides (presentations). The
+Accessible Office is the name of the program; its editors are Doc (documents), Sheet (workbooks) and Slide (presentations), and its reader is PDF. The
 repository, `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and the version
 information's ProductName (used for signing) keep the first name, AccessWord, so that updates and settings go on working.
+Do not use "Access" as a name in the program: it is a trademark of Microsoft. (`AccessOffice.*` in the registry are internal ids of file kinds.)
+In messages the program calls itself Accessible Office where a bare "Sheet" or "Slide" could be taken for a sheet or a slide.
 
 Screen-reader friendly Word editor for very large books (1000–2000 pages). Pure Win32 C++17, built with
 MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1.0.0 was a plain RTF editor
@@ -26,8 +28,8 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `chart.*` DrawingML chart read/write (strLit/numLit, no workbook), text form of data, spoken summary.
 - `render.*` one page → RTF for the Rich Edit; read back via a hidden Rich Edit. Headings are encoded as
   paragraph space-before 241–249; markers `[1]`, `[E1]`, `[Chart 1: …]` are protected text mapped by `RenderMap`.
-- `workbook.*`, `formula.*`, `numfmt.*`, `sheetui.*`, `gridacc.*`, `fnlist.*`, `sheetdlg.*` Excel workbooks (Access Sheet), see the end of this file.
-- `slides.*`, `slidetext.cpp`, `slidetpl.cpp`, `slidedraw.*`, `slideui.*`, `slidepic.cpp`, `xdom.*` PowerPoint presentations (Access Slides), see the end of this file.
+- `workbook.*`, `formula.*`, `numfmt.*`, `sheetui.*`, `gridacc.*`, `fnlist.*`, `sheetdlg.*` Excel workbooks (Sheet), see the end of this file.
+- `slides.*`, `slidetext.cpp`, `slidetpl.cpp`, `slidedraw.*`, `slideui.*`, `slidepic.cpp`, `xdom.*` PowerPoint presentations (Slide), see the end of this file.
 - `print.*`, `wordprint.cpp`, `sheetprint.cpp`, `slideprint.cpp`, `ownedit.*`, `scripts.*`, `files.*`, `check.*`, `guard.*`, `recover.*`: see the end of this file.
 - `main.cpp` UI: window, menus, dialogs, commands, page merge (`MergePage`: unchanged prefix/suffix blocks kept),
   find/replace across pages, navigation, NVDA speech. `selftest.cpp` self-test (dialog answers via `g_testInputs`).
@@ -119,7 +121,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   blocks directly call `DropDocUndo`.
 - Clipboard: RTF from `RenderRtf` with `exportMode` and `onlyHardBreaks` (Word gets real footnotes), and plain text.
   In this window `PasteCopied` puts in the paragraphs themselves (`g_copied`, notes and charts included, split into
-  pages); through the editor 2000 pages took over 3 minutes. Another Access Word window gets `OwnFormat`: RTF with marks
+  pages); through the editor 2000 pages took over 3 minutes. Another Doc window gets `OwnFormat`: RTF with marks
   like [1] and the notes at the end, because the Rich Edit drops RTF footnotes silently.
 - Paragraph formats on all pages also go to table cells, as in Word. With one page selected the Rich Edit does not
   give them to the cells.
@@ -201,7 +203,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 
 ## Less of Windows, no hanging, nothing lost (unreleased)
 What the program takes from Windows, and what happens when it is missing or changed:
-- Rich Edit (Msftedit.dll), the page of Access Word: the greatest risk, because the program depends on how it counts lines and
+- Rich Edit (Msftedit.dll), the page of Doc: the greatest risk, because the program depends on how it counts lines and
   characters, its RTF and its TOM. `check.*` tries it out at each start (`EditorWorks`) in a window of 900x600 (without a width it counts
   lines in another way). If a trial fails, `ownedit.*` is used: an editor of our own that answers the same EM_ messages, reads and
   writes our RTF, and is read by NVDA like a plain EDIT. Preferences or `--editor own|windows` choose one. `IsOwnEditor` tells which one it is.

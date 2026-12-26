@@ -1,7 +1,7 @@
 # Changelog
 
 ## 3.0.0
-- Old Office files: .doc, .xls and .ppt (also .dot, .xlt, .pot, .pps) open in Access Word, Access Sheet and Access Slides. The old file is never
+- Old Office files: .doc, .xls and .ppt (also .dot, .xlt, .pot, .pps) open in Doc, Sheet and Slide. The old file is never
   changed; Save makes a new one (.docx, .xlsx, .pptx). When something of the old file cannot come along, such as macros, animations or
   the inside of an embedded object, a message says what, before anything is saved.
   - Word 97 to 2003 completely, of Word 6 and 95 the text; Excel 95 to 2003; PowerPoint 97 to 2003. "Excel" files that are web pages or tables with tabs open too.
@@ -13,22 +13,23 @@
     has its heading before it.
   - Spelling (Alt+F7) in documents, sheets and slides, with the dictionaries of Windows, by the script of each word. It says when Windows has none.
   - F12 is Save As.
-- Access Sheet: headings are read when the cursor comes to another column or row (Ctrl+Shift+H turns it off); a row as a form
+- Sheet: headings are read when the cursor comes to another column or row (Ctrl+Shift+H turns it off); a row as a form
   (Ctrl+Shift+F), also to add rows; totals for each group as formulas on a new sheet; repeated rows removed; one column split into
   several; a check of the workbook that lists errors and numbers written as text.
-- Access Word: the texts of headers and footers, with page numbers; tracked changes listed, accepted or rejected, one or all; letters
+- Doc: the texts of headers and footers, with page numbers; tracked changes listed, accepted or rejected, one or all; letters
   from an Excel list, with «Name» as the place for a column; a check of the document for headings, pictures and tables.
-- The installer puts Access Office in "Open with" and in the menu of the Applications key for Word, Excel, PowerPoint and PDF files. What opens
-  them with Enter does not change; Windows Settings, Default apps can choose Access Office.
-- The program is called Access Office now, with three editors: Access Word for documents, Access Sheet for Excel
-  workbooks and Access Slides for PowerPoint presentations. The program file, its folder and its settings keep their old name, so an update keeps everything.
+- The installer puts Accessible Office in "Open with" and in the menu of the Applications key for Word, Excel, PowerPoint and PDF files. What opens
+  them with Enter does not change; Windows Settings, Default apps can choose Accessible Office.
+- The program is called Accessible Office now (AccessWord before), with three editors and a reader: Doc for documents, Sheet for Excel
+  workbooks, Slide for PowerPoint presentations and PDF. The program file, its folder and its settings keep their old name, so an update
+  takes the place of the old version and keeps everything. The installer is AccessibleOffice-Setup-3.0.0.exe.
 - Less of the program depends on parts of Windows that can change with an update:
-  - The page of Access Word has an editor of its own, next to the one of Windows. At the start the one of Windows is tried out, and if it
+  - The page of Doc has an editor of its own, next to the one of Windows. At the start the one of Windows is tried out, and if it
     is missing or works in another way, the program's own takes its place by itself. Tools, Preferences can choose it always.
   - The letters of Indian scripts, the alphabetical order and the reading and writing of files are the program's own work now. A
     later Windows gives the same order as today.
-  - Help, Check Access Office on This Computer tells which parts work and which stand-in is in use.
-- Fast typing with NVDA no longer loses or moves a letter in Access Word ("typed here" could become "typer hee"; also in 2.5.0).
+  - Help, Check Accessible Office on This Computer tells which parts work and which stand-in is in use.
+- Fast typing with NVDA no longer loses or moves a letter in Doc ("typed here" could become "typer hee"; also in 2.5.0).
 - Work is not lost and the program does not hang:
   - A copy of unsaved work is kept every minute, also when Windows restarts for an update. The next start offers it.
   - After a restart by Windows the program comes back by itself when there is something to bring back.
@@ -37,13 +38,13 @@
   - Messages reach other screen readers too, and NVDA when its own file is missing.
 - Printing (Ctrl+P) in all three editors, on pages the program lays out itself: documents with footnotes, tables, pictures and
   charts; a sheet or the chosen cells with the headings on every page; slides, notes, 2 or 6 slides on a page, or only the text.
-- Access Word: comments (Shift+F2 writes or changes one, F8 reads it, Alt+Shift+M goes to the next) and new pictures with a
+- Doc: comments (Shift+F2 writes or changes one, F8 reads it, Alt+Shift+M goes to the next) and new pictures with a
   description (Ctrl+Shift+P).
-- Access Sheet: comments (Shift+F2, Alt+Shift+M for the list), charts from the chosen cells (Ctrl+Shift+C) that follow the cells,
+- Sheet: comments (Shift+F2, Alt+Shift+M for the list), charts from the chosen cells (Ctrl+Shift+C) that follow the cells,
   the list of charts read as text (Alt+Shift+C), .csv files opened and saved, and the functions OFFSET and INDIRECT.
-- Access Slides: points and objects that appear one after another in the slide show (Ctrl+Shift+A), the data of charts
+- Slide: points and objects that appear one after another in the slide show (Ctrl+Shift+A), the data of charts
   (Ctrl+Shift+F8), and comments (Shift+F2, Alt+Shift+M for the list).
-- Excel workbooks (.xlsx, .xlsm): Access Sheet opens, changes and saves them in a window of their own. File menu: New
+- Excel workbooks (.xlsx, .xlsm): Sheet opens, changes and saves them in a window of their own. File menu: New
   Excel Workbook, Open Excel Workbook (Ctrl+Shift+O); Ctrl+F6 goes to the next window.
   - The arrows read a cell first and then its name: "₹ 625.00  D2, formula". Merged cells, comments, links and lists of
     values are told. Ctrl+Shift+W says where you are, with the headings of the column and row; F8 tells all about a cell.
@@ -56,7 +57,7 @@
     copied, cleared or deleted.
   - What it does not show (pictures, pivot tables, macros) stays in the file. A formula it cannot
     calculate keeps its value, is told as "value not up to date", and Excel calculates it when it opens the file.
-- PowerPoint presentations (.pptx, .pptm): Access Slides makes, opens, changes, saves and shows them in a window of their
+- PowerPoint presentations (.pptx, .pptm): Slide makes, opens, changes, saves and shows them in a window of their
   own. File menu: New PowerPoint Presentation, Open PowerPoint Presentation.
   - The window has the list of slides, the list of objects on the slide in reading order, and the text of the object.
     Enter goes in, Escape goes back, F6 to the next part. Ctrl+Page Down and Ctrl+Page Up change the slide from anywhere.
@@ -69,21 +70,21 @@
   - Slide show (F5, Shift+F5 from this slide): each slide is read, Down and Up read it line by line, N reads the notes.
   - What it does not change (other animations, SmartArt, videos, macros) stays in the file. A digital signature does not
     survive a change, and it says so.
-- PDF files: Access PDF opens and reads them in a window of its own. File menu: Open PDF File.
+- PDF files open in a window of their own, PDF, and are read there. File menu: Open PDF File.
   - The whole file is one text for the screen reader: say all goes on from page to page. A large file can be read while the
     rest of it is still being opened.
   - One key goes to the next heading (H, 1 to 6), link (K), table (T), picture (G), form field or comment (F), with Shift to the one
     before. Enter follows a link and Backspace comes back. F7 lists bookmarks, headings, links, tables and pictures.
   - Go to a page by its printed number or its number in the file, find, where am I, about this file. Headers and footers are left
     out, Ctrl+Shift+H shows them. Files with a password, and many damaged files, open too.
-  - The text can be saved as a Word document or a text file, or edited in Access Word as a new document.
-- Save As PDF in the File menu of Access Word, Access Sheet and Access Slides. The file has its fonts in it, so it looks the same
+  - The text can be saved as a Word document or a text file, or edited in Doc as a new document.
+- Save As PDF in the File menu of Doc, Sheet and Slide. The file has its fonts in it, so it looks the same
   everywhere, and what screen readers need: headings, lists, tables with their heading cells, descriptions of pictures, the numbers
   of charts, links, notes, bookmarks and the language. Text in Kannada, Hindi and other Indian scripts comes out letter by letter.
 - Select All (Ctrl+A) asks which text to select: this page only, or all pages. With all pages selected, copy, cut,
   delete, paste, typing, bold and the other formats, font, headings, alignment, lists and sort act on every page.
   Ctrl+Z brings the document back, one step for each command.
-- All pages copied in Access Word can be pasted in another document with their footnotes, charts and pages.
+- All pages copied in Doc can be pasted in another document with their footnotes, charts and pages.
 - A format given to all pages keeps what AccessWord does not show in a Word file: merged cells, bookmarks, links.
 - Merge Table Cells (Ctrl+Shift+J, Format menu): merge the cell at the cursor with the ones to its right, the ones
   below, or both. The dialog lists the columns and the rows. The text of all the cells stays in the merged cell.

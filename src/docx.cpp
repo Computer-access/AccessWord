@@ -1561,7 +1561,7 @@ std::string CommentsXml(SaveCtx& s, const std::string& old) {
     if (end == std::string::npos) end = x.size();
     o.append(x, done, end - done);
     for (auto& p : put) {
-        std::wstring who = p.second->alt.empty() ? L"Access Office" : p.second->alt, ini;
+        std::wstring who = p.second->alt.empty() ? L"Accessible Office" : p.second->alt, ini;
         for (size_t i = 0; i < who.size() && ini.size() < 4; ++i) if (!i || who[i - 1] == L' ') ini += who[i];
         std::string date = p.second->when.size() == 10 ? " w:date=\"" + WideToUtf8(p.second->when) + "T00:00:00Z\"" : "";
         o += "<w:comment w:id=\"" + std::to_string(p.first) + "\" w:author=\"" + XmlEscapeW(who, true) + "\"" + date + " w:initials=\"" + XmlEscapeW(ini, true) + "\">" + body(p.second->text, "") + "</w:comment>";
