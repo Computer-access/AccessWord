@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq; sudo apt-get install -y -qq g++-mingw-w64-x86-64-posix >/dev/null; cd citmp; mkdir -p obj; make -j$(nproc) 2>&1 | grep -E "error|warning" ; ls -la AccessWord.exe
+      - run: sudo apt-get update -qq; sudo apt-get install -y -qq g++-mingw-w64-x86-64-posix >/dev/null; cd citmp; mkdir -p obj; make -j$(nproc) 2>&1 | grep -E "error|warning" || true; ls -la AccessWord.exe
       - uses: actions/upload-artifact@v4
         with: {name: exe, path: citmp/AccessWord.exe, retention-days: 1}
   type:
