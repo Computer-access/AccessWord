@@ -11,6 +11,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "About This &File...\tF8",          IDV_INFO
         MENUITEM "Open with Another &Program",       IDV_OUTSIDE
+        MENUITEM "&Recent Files...\tCtrl+Shift+O",   IDG_RECENT
         MENUITEM "Next &Window\tCtrl+F6",            IDV_SWITCH
         MENUITEM SEPARATOR
         MENUITEM "&Close File\tCtrl+F4",             IDV_CLOSE

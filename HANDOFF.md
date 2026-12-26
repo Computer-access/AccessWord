@@ -1,4 +1,4 @@
-# Access Office 2.5.0 – handoff
+# Access Office 3.0.0 – handoff
 
 Access Office is the name of the program; its editors are Access Word (documents), Access Sheet (workbooks) and Access Slides (presentations). The
 repository, `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and the version
@@ -34,7 +34,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - Settings: `%APPDATA%\AccessWord\settings.ini` (not read/written in self-test except defaults).
 
 ## Not done / ideas
-- Tracked changes are kept but not shown; headers/footers only page numbers. One page size for the whole print.
+- Tracked changes: listed and settled for the whole file (`wordmore.*`); editing a paragraph accepts the ones in it. One page size for the whole print.
 - Equations and text boxes are read-only.
 
 ## Shortcuts and tables (2.2.0)
@@ -125,10 +125,17 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   give them to the cells.
 
 ## Merged cells (unreleased)
-- `Table::props` keeps each row's w:trPr and each cell's w:tcPr as XML. The editor shows a row with merged cells filled
-  up with empty cells; `KeepTableDetails` (from `MergePage`) matches the edited rows with the old ones, takes the filling
-  away and gives the properties back; `TableXml` writes them. Text typed in a filling cell divides that row's merged
-  cells, and text typed in a cell merged with the one above gives it its own cell: Word would hide it otherwise.
+- `src/table.h`: every row of the model has all the columns of the grid. A cell that spans columns is followed by covered
+  cells (`RowProps::covered`), empty and not saved; cells merged down are cells with w:vMerge. `NormalizeGrid` (after
+  reading a file) adds the covered cells and drops grid columns where no cell starts, and edges less than 2 mm apart.
+  `RegionAt` / `AllRegions` give the merged cell of a place, `MergeRegion` / `SplitRegion` change it.
+- `Table::props` keeps each row's w:trPr and each cell's w:tcPr as XML. `KeepTableDetails` (from `MergePage`) matches
+  the edited rows with the old ones and gives the properties back; `TableXml` writes them. Text that gets into a hidden
+  cell anyway gives it its own cell (`ShowHiddenCell`): Word would not show it otherwise.
+- The Rich Edit knows nothing of merged cells: it has a cell for each place. `CellAt`/`TableCells` add the region from the
+  model (`TableOf`; none while a row was added and the page is not read back, see `KnowTable`), and the caret passes the
+  hidden cells (`ReportTableMove`, `TableMove`, `TableArrow`, `TableUpDown`, `TableTab`).
+- `MergeCells` (Ctrl+Shift+J, IDD_MERGE) works on the document and shows the page again; undo is `KeepForUndo`.
 - A table inside a table is still shown as plain paragraphs of its cell, and is written so when the table is edited.
 
 ## What the format keys and headings say (unreleased)
@@ -240,7 +247,19 @@ What the program takes from Windows, and what happens when it is missing or chan
 - Not done: OCR, filling in forms, changing a PDF itself, a picture of the page, the letters of old Nudi and Baraha fonts, Japanese and Chinese
   fonts without a table of their letters, conditional formats and comments of a workbook in the PDF.
 
-## Microsoft Store package (unreleased)
+## Old files, passwords and quick work (3.0.0)
+- `oldopen.*` `OpenOffice` is the one way a file is opened: a ZIP as it is, a locked file (`oldlock.cpp`: agile, standard, RC4, CryptoAPI) after asking for
+  its password, an old binary file turned into the parts of a new one in memory (`docfile.cpp`, `xlsfile.cpp`, `pptfile.cpp`; `webfile.cpp` for tables that
+  only call themselves .xls). The usual loaders read those parts. `Origin` in the document says where it came from; `Origin.lost` is shown in a message.
+- These converters use no Windows headers and UTF-8 `std::string`, so they can be built on Linux with the sanitizers and fed with damaged files.
+- `tests/old` has one small file of each kind, made by `tests/make_old_files.py` (needs LibreOffice).
+- Not converted: XOR-locked files, PowerPoint 95 and before, Excel 4 and before; Word 6/95 gives only its text.
+- `quick.*`, `quick.rc`, `quickres.h`: commands that are the same in all windows (ids from 45001). `QuickKeys` is asked first in the message loop, `QuickCommand`
+  first in each window's command switch. The words that find a command are in `kAlso`; add the English word of a new menu item and its Kannada there.
+- `wordmore.*` works on the XML of the whole file: `Rework` in main.cpp saves to memory, changes the parts, loads them again and keeps the document for undo.
+- Spelling uses ISpellChecker; `g_spellTest` replaces it in the self-test.
+
+## Microsoft Store package (3.0.0)
 - `store/make_msix.py` packs `build\AccessWord.exe`, the NVDA DLL and the guide with `store/AppxManifest.xml.in`. The identity comes from
   `store/identity.txt` or variables on GitHub; without it a test package is made. `.github/workflows/store.yml` builds, installs and uses it.
 - `store/filetypes.txt`: what File Explorer offers the program for. Add an ending there when the program can open a new kind of file, and

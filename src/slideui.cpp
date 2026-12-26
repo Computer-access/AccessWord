@@ -18,6 +18,8 @@
 #include <functional>
 
 #include "app.h"
+#include "quick.h"
+#include "oldopen.h"
 #include "chart.h"
 #include "pdfexport.h"
 #include "pdfres.h"
@@ -1404,21 +1406,60 @@ static std::wstring SlideText(int s) {
     }
     return t.empty() ? L"The slide is empty." : t;
 }
-static void ReadAll() {
+static std::vector<TextAt> AllTexts();
+void SlidesReadText() {
+    if (!g_slideWin) return;
     std::wstring t;
+    std::vector<ReadPlace> at;
+    size_t start = 0;
+    auto add = [&](int s, int o, const std::wstring& x) {
+        if (s < g_s || (s == g_s && (o <= g_o || o < 0))) start = t.size();
+        at.push_back({t.size(), s, o});
+        t += x + L"\r\n";
+    };
     for (int s = 0; s < g_deck.Count(); ++s) {
-        t += L"Slide " + std::to_wstring(s + 1) + (g_deck.Hidden(s) ? L", hidden" : L"") + L"\r\n";
-        for (auto& o : g_deck.Objects(s)) {
+        add(s, -1, L"Slide " + std::to_wstring(s + 1) + (g_deck.Hidden(s) ? L", hidden" : L""));
+        auto objs = g_deck.Objects(s);
+        for (size_t i = 0; i < objs.size(); ++i) {
+            auto& o = objs[i];
             if (o.IsFooter()) continue;
-            if (o.kind == OB_TEXT) { std::wstring x = SpokenText(o.node->Kid("p:txBody")); if (!x.empty()) t += x + L"\r\n"; }
-            else if (o.kind == OB_TABLE) { pp::Table b = g_deck.TableOf(o); for (int r = 0; r < b.rows; ++r) { std::wstring l; for (int c = 0; c < b.cols; ++c) l += (c ? L" | " : L"") + (b.cells[r][c].node && !b.cells[r][c].merged ? OneLine(SpokenText(b.cells[r][c].node->Kid("a:txBody"))) : L""); t += l + L"\r\n"; } }
-            else t += g_deck.ObjWords(s, o) + L"\r\n";
+            if (o.kind == OB_TEXT) { std::wstring x = SpokenText(o.node->Kid("p:txBody")); if (!x.empty()) add(s, (int)i, x); }
+            else if (o.kind == OB_TABLE) {
+                pp::Table b = g_deck.TableOf(o);
+                std::wstring x;
+                for (int r = 0; r < b.rows; ++r) { std::wstring l; for (int c = 0; c < b.cols; ++c) l += (c ? L" | " : L"") + (b.cells[r][c].node && !b.cells[r][c].merged ? OneLine(SpokenText(b.cells[r][c].node->Kid("a:txBody"))) : L""); x += (r ? L"\r\n" : L"") + l; }
+                add(s, (int)i, x);
+            } else add(s, (int)i, g_deck.ObjWords(s, o));
         }
         std::wstring n = g_deck.Notes(s);
-        if (!n.empty()) t += L"Notes: " + n + L"\r\n";
+        if (!n.empty()) add(s, kNotes, L"Notes: " + n);
         t += L"\r\n";
     }
-    Show(L"All Text", t);
+    int k = ReadWholeText(g_slideWin, L"All Text", t, at, start);
+    if (k < 0) return;
+    GoToObject(at[k].a, at[k].b == -1 ? 0 : at[k].b);
+    FocusOn(at[k].b == -1 ? g_slideList : g_objList);
+}
+void SlidesSpelling() {
+    if (!g_slideWin) return;
+    auto v = AllTexts();
+    size_t from = 0;
+    while (from + 1 < v.size() && (v[from].slide < g_s || (v[from].slide == g_s && g_o != kNotes && v[from].obj != kNotes && v[from].obj < g_o) || (v[from].slide == g_s && g_o == kNotes && v[from].obj != kNotes))) ++from;
+    std::rotate(v.begin(), v.begin() + from, v.end());        // the ones before the cursor come at the end
+    SpellDoc d;
+    d.parts = [&] { return (int)v.size(); };
+    d.look = [&](int i) { return g_deck.Text(v[i]); };
+    d.get = [&](int i) { return SpellPart{g_deck.Text(v[i]), 0}; };
+    auto to = [&](int i) { GoToObject(v[i].slide, v[i].obj); g_r = v[i].r; g_c = v[i].c; FillText(); };
+    d.show = [&](int i, size_t a, size_t b) { to(i); Select(a, b); };
+    d.change = [&](int i, size_t a, size_t b, const std::wstring& with) {
+        to(i);
+        bool ok = Change(L"spelling", [&] { std::wstring no = g_deck.Replace(v[i], a, b, with); if (no.empty()) Fit(g_deck, v[i]); return no; });
+        if (ok) FillText();
+        return ok;
+    };
+    std::wstring say = CheckSpelling(g_slideWin, d);
+    SayAfter(say);
 }
 static void Check() {
     auto v = CheckSlides(g_deck);
@@ -1493,6 +1534,11 @@ static const wchar_t* kSlideKeys =
     L"In it: Space, Enter, Right or Page Down: next.  Backspace, Left or Page Up: previous\r\n"
     L"Down / Up: read the slide line by line.  N: read the notes.  R: read the slide again.  B: black screen\r\n"
     L"A number and Enter: that slide\r\n"
+    L"\r\nQuick work, in every window\r\n"
+    L"Alt+Q: find a command. Type what you want to do, in English or Kannada, and press Enter\r\n"
+    L"Ctrl+O: open any file (Word, Excel, PowerPoint, PDF, also the old .doc, .xls and .ppt).  Ctrl+Shift+O: recent files\r\n"
+    L"F11: all slides as one text; Enter there goes to the place.  Alt+F7: spelling\r\n"
+    L"F12: save as.  File menu, Lock with a Password: the file opens only with its password\r\n"
     L"\r\nFiles\r\n"
     L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+P print, Ctrl+F4 close.  Ctrl+F6: the other windows\r\n"
     L"Ctrl+Z / Ctrl+Y: undo / redo.  Ctrl+F find, F3 / Shift+F3 next / previous, Ctrl+H replace\r\n";
@@ -1695,7 +1741,8 @@ static bool AskDeckPath(std::wstring& out, bool save) {
         o.lpstrFilter = g_deck.macros ? L"PowerPoint Presentation with Macros (*.pptm)\0*.pptm\0" : L"PowerPoint Presentation (*.pptx)\0*.pptx\0";
         o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     } else {
-        o.lpstrFilter = L"PowerPoint Presentations (*.pptx;*.pptm;*.ppsx;*.potx)\0*.pptx;*.pptm;*.ppsx;*.ppsm;*.potx;*.potm\0All Files (*.*)\0*.*\0";
+        o.lpstrFilter = kOpenFilter;
+        o.nFilterIndex = 4;
         o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
     g_afterDialog = true;
@@ -1725,7 +1772,7 @@ bool SaveDeckTo(const std::wstring& path) {
 static bool SaveDeck(bool ask) {
     std::wstring p = g_deck.path;
     if (!ask && !p.empty() && g_deck.writeLocked) { Ask(L"This file has a password against changes, so the changes are saved under another name.", MB_ICONINFORMATION); ask = true; }
-    if (ask || p.empty()) {
+    if (ask || p.empty() || g_deck.origin.old) {
         if (!AskDeckPath(p, true)) return false;
         if (g_deck.writeLocked && _wcsicmp(p.c_str(), g_deck.path.c_str()) == 0) { Refuse(L"Choose another name. This file has a password against changes."); return false; }
     } else if (ULONGLONG t = FileTimeOf(p); t && t != g_fileTime &&
@@ -1771,6 +1818,7 @@ bool OpenDeck(const std::wstring& path, bool quiet) {
     bool ok = d.Load(path, err);
     if (ok && !d.Count()) { std::string l; for (auto& x : d.Layouts(0)) if (l.empty() || x.type == "title") l = x.part; ok = d.AddSlide(0, l).empty(); if (!ok) err = L"It has no slides and no layouts."; }
     SetCursor(old);
+    if (!ok && err == kCancelled) return false;
     if (!ok) { Ask(L"Could not open " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_deck = std::move(d);
     g_fileTime = FileTimeOf(path);
@@ -1783,7 +1831,10 @@ bool OpenDeck(const std::wstring& path, bool quiet) {
     if (fx) say += L" " + Many(fx, L"animation effect", L"animation effects") + L". In the slide show here things appear one after another, without movement.";
     if (g_deck.isSigned) say += L" The presentation has a digital signature. Saving a change removes it.";
     if (g_deck.writeLocked) say += L" The file has a password against changes. Changes are saved under another name.";
+    std::wstring from = OriginWords(g_deck.origin, OFFICE_SLIDES), lost = LostWords(g_deck.origin);
+    if (!from.empty()) say += L" " + from;
     Started(quiet ? L"" : say);
+    if (!quiet && !lost.empty()) { Ask(lost, MB_ICONINFORMATION); SayAfter(say); }
     if (!g_autoTest || true) FocusOn(g_slideList);
     return true;
 }
@@ -2015,6 +2066,7 @@ void SlideCommand(int id) {
     g_afterDialog = g_listReads = false;
     if (g_show) EndShow();
     if (id != IDP_KEYS && id != IDP_ABOUT) ListsNow();
+    if (QuickCommand(QW_SLIDES, g_slideWin, id)) return;
     switch (id) {
     case IDP_NEW: NewDeck(); break;
     case IDP_OPEN: AskDeck(); break;
@@ -2130,7 +2182,7 @@ void SlideCommand(int id) {
     case IDP_WHERE: Say(Where1()); break;
     case IDP_DETAILS: Details(); break;
     case IDP_READSLIDE: Say(SlideText(g_s)); break;
-    case IDP_READALL: ReadAll(); break;
+    case IDP_READALL: SlidesReadText(); break;
     case IDP_CHECK: Check(); break;
     case IDP_NOTES: {
         static int back;

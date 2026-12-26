@@ -96,6 +96,7 @@ class Workbook : public CellSource {
 public:
     std::vector<Sheet> sheets;
     std::wstring path;
+    Origin origin;           // an old file, or one with a password
     bool modified = false;
     bool macros = false, structureLocked = false, isSigned = false;
     int firstSheet = 0;

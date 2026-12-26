@@ -1,9 +1,9 @@
 #ifndef RESOURCE_H
 #define RESOURCE_H
 
-#define APP_VERSION_STR  "2.5.0"
-#define APP_VERSION_W    L"2.5.0"
-#define APP_VERSION_NUM  2,5,0,0
+#define APP_VERSION_STR  "3.0.0"
+#define APP_VERSION_W    L"3.0.0"
+#define APP_VERSION_NUM  3,0,0,0
 
 #define IDI_APP          1
 #define IDR_MAINMENU     100
@@ -67,6 +67,10 @@
 #define IDD_SELALL       295
 #define IDC_SELALL_PAGE  296
 #define IDC_SELALL_ALL   297
+#define IDD_MERGE        310
+#define IDC_MERGE_CELL   311
+#define IDC_MERGE_ACROSS 312
+#define IDC_MERGE_DOWN   313
 
 /* main window children */
 #define IDC_EDIT         300
@@ -114,6 +118,7 @@
 #define IDM_INS_TOC        40308
 #define IDM_INS_PICTURE    40309
 #define IDM_INS_COMMENT    40310
+#define IDM_INS_EDGES      40311
 
 /* Format */
 #define IDM_FMT_FONT       40401
@@ -142,6 +147,8 @@
 #define IDM_FMT_SMALLER    40441
 #define IDM_FMT_PLUS1      40442
 #define IDM_FMT_MINUS1     40443
+#define IDM_FMT_MERGE      40450
+#define IDM_FMT_SPLIT      40451
 
 /* References */
 #define IDM_REF_READ       40501
@@ -187,6 +194,9 @@
 #define IDM_TOOLS_REPAGINATE 40702
 #define IDM_TOOLS_PREFS     40703
 #define IDM_TOOLS_SORT      40704
+#define IDM_TOOLS_CHANGES   40705
+#define IDM_TOOLS_LETTERS   40706
+#define IDM_TOOLS_CHECKDOC  40707
 #define IDM_HELP_KEYS       40801
 #define IDM_HELP_ABOUT      40802
 #define IDM_HELP_CHECK      40803

@@ -37,6 +37,12 @@
 #define IDC_XS_COL         581
 #define IDC_XS_ORDER       582
 #define IDC_XS_HEAD        583
+#define IDD_ROWFORM        600
+#define IDC_RF_LABEL       601
+#define IDC_RF_VALUE       602
+#define IDC_RF_NEXT        603
+#define IDC_RF_PREV        604
+#define IDC_RF_NEW         605
 #define IDD_XFILTER        590
 #define IDC_XL_COL         591
 #define IDC_XL_OP          592
@@ -89,6 +95,11 @@
 #define IDX_SORT           42250
 #define IDX_FILTER         42251
 #define IDX_SHOWALL        42252
+#define IDX_ROWFORM        42253
+#define IDX_GROUPS         42254
+#define IDX_REPEATED       42255
+#define IDX_SPLITCOL       42256
+#define IDX_PROBLEMS       42257
 #define IDX_BOLD           42301
 #define IDX_ITALIC         42302
 #define IDX_UNDERLINE      42303
@@ -112,6 +123,7 @@
 #define IDX_CHOICES        42503
 #define IDX_CHARTS         42504
 #define IDX_COMMENTS       42505
+#define IDX_HEADS          42506
 #define IDX_KEYS           42601
 #define IDX_ABOUT          42602
 

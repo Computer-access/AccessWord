@@ -20,6 +20,7 @@
 #include "slideui.h"
 #include "slidedraw.h"
 
+void TestQuick(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // quicktest.cpp
 static void (*Check)(bool, const std::wstring&);
 static void Is(const std::wstring& got, const std::wstring& want, const std::wstring& what) {
     Check(got == want, what + (got == want ? L"" : L": expected \"" + want + L"\", got \"" + got + L"\""));
@@ -501,5 +502,6 @@ void TestExtras(const std::wstring& dir, void (*check)(bool, const std::wstring&
     TestLooking();
     TestDeck(dir);
     TestSamples(dir);
+    TestQuick(dir, check);
     TestPrinter(dir);
 }

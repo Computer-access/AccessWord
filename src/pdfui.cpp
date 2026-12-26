@@ -15,6 +15,7 @@
 #include <memory>
 
 #include "app.h"
+#include "quick.h"
 #include "docx.h"
 #include "pdfres.h"
 #include "sheetres.h"
@@ -881,7 +882,8 @@ static const wchar_t* kPdfKeys =
     L"Ctrl+L: lines as on the page (for poems), or whole paragraphs\r\n"
     L"Ctrl+Plus, Ctrl+Minus, Ctrl+0: larger, smaller, normal letters\r\n\r\n"
     L"Files\r\n"
-    L"Ctrl+O: open a PDF file.  Ctrl+F6: next window.  Ctrl+F4: close\r\n\r\n"
+    L"Alt+Q: find a command by what it does.  Ctrl+Shift+O: recent files\r\n"
+    L"Ctrl+O: open a file.  Ctrl+F6: next window.  Ctrl+F4: close\r\n\r\n"
     L"To make a PDF file, open the document, workbook or presentation and choose File, Save As PDF.\r\n";
 
 static void Zoom(int z) {
@@ -895,7 +897,7 @@ static void Checks() {
     CheckMenuItem(GetMenu(g_pdfWin), IDV_LINES, g_look.printedLines ? MF_CHECKED : MF_UNCHECKED);
 }
 void PdfCommand(int id) {
-    if (!g_pdfWin) return;
+    if (!g_pdfWin || QuickCommand(QW_PDF, g_pdfWin, id)) return;
     auto heading = [](const View::Item& i, int level) { return IsHeading(i) && (!level || std::max(1, i.level) == level); };
     auto kind = [](const View::Item& i, int k) { return i.kind == k; };
     auto field = [](const View::Item& i, int) { return i.kind == K_FIELD || i.kind == K_COMMENT; };

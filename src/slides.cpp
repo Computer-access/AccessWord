@@ -1,5 +1,6 @@
 // A presentation as a package of parts, its slides and their objects. See HANDOFF.md, "PowerPoint presentations".
 #include "slides.h"
+#include "oldopen.h"
 #include "files.h"
 
 #include <windows.h>
@@ -260,15 +261,8 @@ bool Deck::Load(const std::wstring& p, std::wstring& err) {
     *this = Deck();
     static long count;
     serial_ = ++count;
-    unsigned got = 0;
-    unsigned char sig[8] = {0};
-    if (!ReadStart(p, sig, 8, got)) { err = L"The file could not be read."; return false; }
-    if (got == 4 && sig[0] == 0xD0 && sig[1] == 0xCF && sig[2] == 0x11 && sig[3] == 0xE0) {
-        err = L"It is locked with a password, or it is an old PowerPoint file (.ppt). In PowerPoint, remove the password or save it as a PowerPoint Presentation (.pptx), and open that here.";
-        return false;
-    }
     zip_ = std::make_shared<zipx::Reader>();
-    if (!zip_->Open(p)) { err = L"It is not a PowerPoint presentation, it is damaged, or another program has locked it."; return false; }
+    if (!OpenOffice(p, OFFICE_SLIDES, *zip_, err, origin)) return false;
     for (auto& e : zip_->Entries()) if (!e.name.empty() && e.name.back() != '/') { if (!parts_.count(e.name)) order_.push_back(e.name); parts_[e.name] = Part(); }
     path = p;
     return LoadAll(err);
@@ -349,6 +343,7 @@ bool Deck::Save(const std::wstring& to, std::wstring& err, bool copy) {
     if (typesChanged) { Part p; p.dom = types; parts_[kTypes] = p; }
 
     zipx::Writer z;
+    z.password = origin.password;
     bool ok = true;
     auto add = [&](const std::string& n) {
         auto it = parts_.find(n);
@@ -377,6 +372,8 @@ bool Deck::Save(const std::wstring& to, std::wstring& err, bool copy) {
     }
     if (copy) return true;
     path = to;
+    origin.old = false;
+    origin.lost.clear();
     saved_ = state_;
     EndTyping();
     return true;

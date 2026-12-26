@@ -106,6 +106,13 @@ void AddCp(std::wstring& s, uint32_t cp);          // one code point, as wchar_t
 std::wstring Utf16Be(const std::string& s, size_t from = 0);
 bool InflateSome(const char* p, size_t n, std::string& out, size_t limit);  // zlib data, also when it is cut off
 std::string Md5(const std::string& s);
+// the ways of locking files; also for Office files with a password (oldlock.cpp)
+std::string Rc4(const std::string& key, std::string v);
+std::string AesCbc(const std::string& key, const std::string& iv, const std::string& in, size_t from = 0);
+std::string AesCbcEncrypt(const std::string& key, const std::string& iv, const std::string& in);
+std::string Sha256(const std::string& s);
+std::string Sha384(const std::string& s);
+std::string Sha512(const std::string& s);
 extern const uint16_t kPdfDoc[32 + 16 + 17];       // PDFDocEncoding, where it is not Latin-1
 
 }  // namespace pdf

@@ -61,6 +61,7 @@ struct Table {
     struct RowProps {
         std::string tr;               // w:tblPrEx and w:trPr
         std::vector<std::string> tc;  // the w:tcPr of each cell
+        std::vector<char> covered;    // 1: not a cell of its own, the cell before it covers this column
     };
     std::vector<RowProps> props;
     size_t Columns() const;
@@ -158,6 +159,7 @@ struct Document {
     NoteSettings fnSet;
     bool modified = false;
     std::wstring path;
+    Origin origin;                      // an old file, or one with a password
 
     // package
     std::shared_ptr<zipx::Reader> pkg;  // the file as opened (null for a new document)

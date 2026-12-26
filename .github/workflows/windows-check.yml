@@ -55,6 +55,7 @@ jobs:
         run: |
           $dir = "$PWD\build\test"
           New-Item -ItemType Directory -Force $dir | Out-Null
+          copy tests\old\* $dir
           python tests\make_word_like.py $dir
           python tests\make_excel_like.py $dir
           python tests\make_powerpoint_like.py $dir

@@ -1,5 +1,6 @@
 // Minimal ZIP support for .docx files: inflate (table driven), deflate (LZ77 + fixed Huffman).
 #include "zip.h"
+#include "oldfile.h"
 #include "files.h"
 
 #include <windows.h>
@@ -112,6 +113,7 @@ struct Huff {
 
 bool Inflate(const uint8_t* src, size_t srcLen, std::string& out, size_t expected) {
     Bits b{src, src + srcLen};
+    expected = std::min(expected, srcLen * 1032 + 64);  // more cannot come out; a damaged file can say anything
     out.assign(expected ? expected : srcLen * 4 + 1024, '\0');
     size_t pos = 0;
     auto ensure = [&](size_t n) {
@@ -182,7 +184,7 @@ bool Inflate(const uint8_t* src, size_t srcLen, std::string& out, size_t expecte
         }
         for (;;) {
             int s = lit->Decode(b);
-            if (s < 0) return false;
+            if (s < 0 || b.over > 8) return false;  // a damaged part would go on for ever
             if (s < 256) { ensure(1); out[pos++] = (char)s; continue; }
             if (s == 256) break;
             s -= 257;
@@ -312,9 +314,13 @@ static uint32_t U32(const std::string& d, size_t p) {
 }
 
 bool Reader::Open(const std::wstring& path) {
-    data_.clear();
+    std::string d;
+    return ReadWhole(path, d) && OpenData(std::move(d));
+}
+bool Reader::OpenData(std::string data) {
     entries_.clear();
-    if (!ReadWhole(path, data_) || data_.size() < 22) return false;
+    data_ = std::move(data);
+    if (data_.size() < 22) return false;
     // end of central directory
     size_t eocd = std::string::npos;
     size_t stop = data_.size() > 65557 ? data_.size() - 65557 : 0;
@@ -412,7 +418,7 @@ void Writer::AddRaw(const Entry& e, const uint8_t* compressed) {
     out_.append(reinterpret_cast<const char*>(compressed), e.csize);
 }
 
-bool Writer::Save(const std::wstring& path) const {
+std::string Writer::Tail() const {
     std::string tail;
     uint16_t t, d;
     DosTime(t, d);
@@ -452,7 +458,13 @@ bool Writer::Save(const std::wstring& path) const {
     tail[at + 2] = (char)((cdSize >> 16) & 0xFF);
     tail[at + 3] = (char)(cdSize >> 24);
 
-    return WriteWhole(path, {&out_, &tail});
+    return tail;
+}
+bool Writer::Save(const std::wstring& path) const {
+    std::string tail = Tail();
+    if (password.empty()) return WriteWhole(path, {&out_, &tail});
+    std::string locked = old::Seal(out_ + tail, password);
+    return !locked.empty() && WriteWhole(path, {&locked});
 }
 
 }  // namespace zipx

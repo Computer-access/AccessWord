@@ -19,6 +19,7 @@
 
 #include "render.h"
 #include "resource.h"
+#include "table.h"
 #include "xml.h"
 #include "zip.h"
 
@@ -859,17 +860,23 @@ static void TestTableEdit(const std::wstring& dir) {
           L"cells merged across and down stay, with the details of their paragraphs");
     reads(L"merged cells edited");
 
-    // text typed where Word would hide it: beside a merged cell, and under one
+    // text put where Word would hide it: beside a merged cell, and under one. The caret does not
+    // stop there, so the editor's messages are off for a moment.
+    auto typeHidden = [&](LONG at, const wchar_t* s) {
+        LRESULT mask = SendMessageW(g_edit, EM_SETEVENTMASK, 0, 0);
+        SetCaret(at);
+        Type(s);
+        SendMessageW(g_edit, EM_SETEVENTMASK, 0, mask);
+        SendMessageW(g_edit, EM_SETMODIFY, TRUE, 0);
+    };
     open(L"Four");
     size_t four = EditorText().find(L"Four");
-    SetCaret((LONG)four - 1);  // the empty cell under "Tall"
-    Type(L"under");
+    typeHidden((LONG)four - 1, L"under");  // the empty cell under "Tall"
     t = TableWith(save(), "Tall");
     Check(has(t, {">under<", "<w:vMerge w:val=\"restart\"/>"}) && !has(t, {"<w:vMerge/>"}), L"text typed in a cell merged with the one above is not hidden");
     reads(L"typed under a merged cell");
     open(L"Merged heading");
-    SetCaret(Caret() + 1);  // the empty cell the editor shows beside it
-    Type(L"beside");
+    typeHidden(Caret() + 1, L"beside");  // the empty cell the editor shows beside it
     t = TableWith(save(), "Merged heading");
     Check(has(t, {">beside<"}) && !has(t, {"<w:gridSpan"}) && CountOf(t, "<w:tc>") == 4, L"text typed beside a merged cell gets its own cell");
     reads(L"typed beside a merged cell");
@@ -899,6 +906,200 @@ static void TestTableEdit(const std::wstring& dir) {
     HandleCommand(IDM_EDIT_PASTE);
     t = TableWith(save(), "Wide");
     Check(has(t, {"<w:gridSpan w:val=\"2\"/>", "<w:vMerge/>", "<w:gridCol w:w=\"3006\"/>"}), L"pasting all pages in a new document keeps merged cells");
+    SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+    g_doc.modified = false;
+}
+
+// Where the text of a cell of the first table on the page starts (row and column from 1).
+static LONG CellPlace(int row, int col, bool end = false) {
+    std::wstring t = EditorText();
+    size_t q = t.find((wchar_t)0xFFF9);
+    for (int r = 1; r < row && q != std::wstring::npos; ++r) q = t.find((wchar_t)0xFFF9, q + 1);
+    if (q == std::wstring::npos) return -1;
+    q += 2;
+    for (int c = 1; c < col; ++c) q = t.find((wchar_t)7, q) + 1;
+    return (LONG)(end ? t.find((wchar_t)7, q) : q);
+}
+
+static void TestMergeCells(const std::wstring& dir) {
+    Log(L"== Merging table cells");
+    std::wstring file = dir + L"\\merged_cells.docx";
+    auto make = [&]() {  // 3 rows of 4 cells: a1 ... c4
+        SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+        ResetDocument();
+        Type(L"Before\r");
+        g_testInputs = {L"3x4"};
+        HandleCommand(IDM_INS_TABLE);
+        for (int r = 1; r <= 3; ++r)
+            for (int c = 1; c <= 4; ++c) {
+                SetCaret(CellPlace(r, c));
+                Type(std::wstring(1, (wchar_t)(L'a' + r - 1)) + (wchar_t)(L'0' + c));
+            }
+        CommitPage();
+    };
+    auto table = [&]() -> const Table& {
+        static const Table none;
+        CommitPage();
+        for (auto& b : g_doc.blocks) if (b.isTable) return b.t;
+        return none;
+    };
+    auto merge = [&](int row, int col, const wchar_t* answer) {
+        SetCaret(CellPlace(row, col));
+        g_testInputs = {answer};
+        g_lastSpoken.clear();
+        HandleCommand(IDM_FMT_MERGE);
+        return g_lastSpoken;
+    };
+    auto save = [&]() {
+        std::string x;
+        zipx::Reader z;
+        if (!SaveTo(file) || !z.Open(file) || !z.Read("word/document.xml", x)) return std::string();
+        return TableWith(x, "a1");
+    };
+    auto key = [](WPARAM k) {
+        g_lastSpoken.clear();
+        SendMessageW(g_edit, WM_KEYDOWN, k, 0);
+        if (k == VK_TAB) SendMessageW(g_edit, WM_CHAR, k, 0);
+        return g_lastSpoken;
+    };
+    auto command = [](int id) { g_lastSpoken.clear(); HandleCommand(id); return g_lastSpoken; };
+    auto is = [](const std::wstring& got, const wchar_t* want, const wchar_t* what) {
+        Check(got == want, std::wstring(what) + L": " + got);
+    };
+    auto at = [](int r, int c) { return Caret() == CellPlace(r, c); };
+
+    make();
+    Check(table().rows.size() == 3 && table().Columns() == 4, L"a table of 3 rows and 4 columns");
+    is(merge(1, 1, L"2,1"), L"Merged. Row 1, columns 1 to 2. a1 a2", L"merged across");
+    is(merge(2, 1, L"1,2"), L"Merged. Rows 2 to 3, column 1. b1 c1", L"merged down");
+    is(merge(2, 3, L"2,2"), L"Merged. Rows 2 to 3, columns 3 to 4. b3 b4 c3 c4", L"merged across and down");
+    Check(at(2, 3), L"the caret is in the merged cell");
+    std::string t = save();
+    std::string row = RowWith(t, "a1");
+    Check(CountOf(row, "<w:tc>") == 3 && CountOf(row, "<w:gridSpan w:val=\"2\"/>") == 1 && row.find(">a2<") != std::string::npos,
+          L"saved across: one cell of two columns with both texts");
+    Check(CountOf(t, "<w:vMerge w:val=\"restart\"/>") == 2 && CountOf(t, "<w:vMerge/>") == 2 && CountOf(t, "<w:tc>") == 9 &&
+              CountOf(t, "<w:gridCol ") == 4 && CountOf(t, "<w:gridSpan w:val=\"2\"/>") == 3, L"saved down: cells merged with the one above");
+    std::vector<Block> want = g_doc.blocks;
+    auto regions = AllRegions(table());
+    std::wstring first;
+    bool same = OpenPath(file, true) && !DifferentBlocks(want, g_doc.blocks, first);
+    Check(same && AllRegions(table()) == regions, L"opens the same, with the same merged cells " + first);
+
+    // moving: a merged cell is one stop
+    SetCaret(CellPlace(1, 1));
+    is(command(IDM_NAV_WHERE), L"Page 1 of 1. Line 2. Table, 3 rows, 4 columns. Row 1, columns 1 to 2.", L"where am I");
+    is(command(IDM_NAV_CELLRIGHT), L"Column 3, a3", L"right from a merged cell");
+    is(command(IDM_NAV_CELLLEFT), L"Columns 1 to 2, a1 a2", L"left into it");
+    is(command(IDM_NAV_CELLDOWN), L"Rows 2 to 3, column 1, b1 c1", L"down into cells merged down");
+    is(command(IDM_NAV_CELLRIGHT), L"Row 2, column 2, b2", L"right from them");
+    is(command(IDM_NAV_CELLDOWN), L"Row 3, c2", L"down beside them");
+    is(command(IDM_NAV_CELLLEFT), L"Rows 2 to 3, column 1, b1 c1", L"left into them from the lower row");
+    is(command(IDM_NAV_CELLDOWN), L"Last row.", L"down from the last row");
+    SetCaret(CellPlace(1, 1, true));
+    is(key(VK_RIGHT), L"Column 3, a3", L"Right arrow at the end of a merged cell");
+    is(key(VK_LEFT), L"blank", L"Left arrow back to its end");
+    Check(Caret() == CellPlace(1, 1, true), L"the caret is at the end of the merged cell");
+    SetCaret(CellPlace(1, 1));
+    is(key(VK_DOWN), L"Rows 2 to 3, column 1, b1 c1", L"Down arrow");
+    key(VK_DOWN);
+    Check(Caret() > CellPlace(3, 4), L"Down arrow leaves the table under a merged cell: " + g_lastSpoken);
+    SetCaret(CellPlace(1, 2));  // a cell that is not shown, as with the mouse
+    Check(at(1, 1), L"a click beside a merged cell goes into it: " + g_lastSpoken);
+    SetCaret(CellPlace(1, 1));
+    is(key(VK_TAB), L"Column 3, a3", L"Tab from a merged cell");
+    is(command(IDM_NAV_CELLDOWN), L"Rows 2 to 3, columns 3 to 4, b3 b4 c3 c4", L"down into a cell merged both ways");
+
+    // editing inside merged cells
+    SetCaret(CellPlace(2, 3));
+    Type(L"new ");
+    t = save();
+    Check(t.find(">new b3<") != std::string::npos && CountOf(t, "<w:tc>") == 9 && CountOf(t, "<w:vMerge/>") == 2, L"text typed in a merged cell");
+    SetCaret(CellPlace(3, 2));  // the last cell that is shown
+    key(VK_TAB);
+    CommitPage();
+    t = save();
+    Check(table().rows.size() == 4 && CountOf(t, "<w:vMerge/>") == 2 && CountOf(t, "<w:tc>") == 13, L"Tab in the last cell adds a row, the merged cells stay");
+
+    // splitting, and other sizes
+    SetCaret(CellPlace(1, 1));
+    is(command(IDM_FMT_SPLIT), L"Split into 2 cells. Row 1, column 1. a1 a2", L"split");
+    is(command(IDM_FMT_SPLIT), L"This cell is not merged.", L"split a single cell");
+    is(merge(2, 3, L"1,2"), L"Merged. Rows 2 to 3, column 3. new b3 b4 c3 c4", L"a merged cell made smaller");
+    is(merge(2, 3, L"1,1"), L"Split into 2 cells. Row 2, column 3. new b3 b4 c3 c4", L"one row and one column splits it");
+    t = save();
+    Check(CountOf(t, "<w:tc>") == 16 && CountOf(t, "<w:gridSpan") == 0 && CountOf(t, "<w:vMerge/>") == 1, L"split cells are saved as cells");
+
+    // undo
+    make();
+    merge(1, 1, L"2,1");
+    merge(1, 1, L"3,2");
+    is(command(IDM_EDIT_UNDO), L"Merge undone.", L"Ctrl+Z after a merge");
+    CellRegion g = RegionAt(table(), 0, 0);
+    Check(g.c2 == 1 && g.r2 == 0 && table().rows[1][1][0].Text() == L"b2", L"the merge before it is back, with the text of the cells");
+    command(IDM_EDIT_UNDO);
+    Check(!RegionAt(table(), 0, 0).Merged() && table().rows[0][1][0].Text() == L"a2", L"Ctrl+Z again: the first merge");
+
+    // what the dialog starts with, what it leaves alone, and merged cells in the way
+    make();
+    auto mergeSelected = [&](LONG a, LONG b) {
+        CHARRANGE sel{a, b};
+        SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&sel);
+        SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&sel);
+        Log(L"  selected " + std::to_wstring(a) + L" to " + std::to_wstring(b) + L", the editor has " + std::to_wstring(sel.cpMin) +
+            L" to " + std::to_wstring(sel.cpMax));
+        g_testInputs = {L"as it is"};
+        return command(IDM_FMT_MERGE);
+    };
+    // the editor takes whole rows when the selection goes over more than one row
+    is(mergeSelected(CellPlace(1, 2), CellPlace(2, 3, true)), L"Merged. Rows 1 to 2, columns 1 to 4. a1 a2 a3 a4 b1 b2 b3 b4", L"selected rows are merged");
+    make();
+    is(mergeSelected(CellPlace(1, 2), CellPlace(1, 3, true)), L"Merged. Row 1, columns 2 to 3. a2 a3", L"selected cells of a row are merged");
+    is(merge(1, 2, L"2,2"), L"Merged. Rows 1 to 2, columns 2 to 3. a2 a3 b2 b3", L"a merged cell made larger");
+    is(merge(1, 1, L"2,1"), L"Merged. Rows 1 to 2, columns 1 to 3. a1 a2 a3 b2 b3 b1", L"a merged cell in the way is taken in whole");
+    int modified = g_doc.modified;
+    g_doc.modified = false;
+    is(merge(1, 1, L"as it is"), L"Nothing changed.", L"OK without a change");
+    SetCaret(CellPlace(1, 1));
+    g_testInputs.clear();
+    command(IDM_FMT_MERGE);
+    Check(!g_doc.modified && modified, L"Cancel changes nothing");
+    SetCaret(CellPlace(3, 4));
+    is(command(IDM_FMT_MERGE), L"There is no cell to the right or below to merge with.", L"the last cell");
+    SetCaret(0);
+    is(command(IDM_FMT_MERGE), L"Not in a table. Alt+Shift+T goes to the next table.", L"outside a table");
+
+    // rich text for other programs
+    std::wstring rtf = dir + L"\\merged_cells.rtf";
+    Check(SaveTo(rtf) && FileHas(rtf, "\\clvmgf") && FileHas(rtf, "\\clvmrg"), L"an RTF file has the merged cells");
+    Check(OpenPath(rtf, true) && PageText(0).find(L"a1") != std::wstring::npos && PageText(0).find(L"c4") != std::wstring::npos, L"and opens");
+
+    // a table of a Word file with its own merged cells
+    std::wstring word = dir + L"\\word_sample.docx";
+    if (GetFileAttributesW(word.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        OpenPath(word, true);
+        for (int pg = 0; pg < g_doc.PageCount(); ++pg) if (PageText(pg).find(L"Wide") != std::wstring::npos) { ShowPage(pg, 0, 0); break; }
+        SetCaret((LONG)EditorText().find(L"Two"));
+        g_testInputs = {L"1,2"};
+        is(command(IDM_FMT_MERGE), L"Merged. Rows 2 to 3, column 2. Two Four", L"cells of a Word table");
+        std::string x;
+        zipx::Reader z;
+        if (SaveTo(file) && z.Open(file)) z.Read("word/document.xml", x);
+        t = TableWith(x, "Wide");
+        Check(CountOf(t, "<w:vMerge/>") == 2 && CountOf(t, "<w:gridSpan w:val=\"2\"/>") == 1 && t.find("<w:cantSplit/>") != std::string::npos &&
+                  t.find("w:fill=\"00CCFF\"") != std::string::npos, L"its own merged cells and shading stay");
+    }
+
+    // Word often keeps columns that no cell uses, or edges that differ by a hair between rows
+    Table u;
+    u.tblGrid = "<w:tblGrid><w:gridCol w:w=\"3000\"/><w:gridCol w:w=\"40\"/><w:gridCol w:w=\"1000\"/><w:gridCol w:w=\"2000\"/></w:tblGrid>";
+    auto tc = [](int n) { return "<w:tcPr><w:gridSpan w:val=\"" + std::to_string(n) + "\"/></w:tcPr>"; };
+    u.rows.assign(2, std::vector<std::vector<Para>>(2, std::vector<Para>(1)));
+    u.props.resize(2);
+    u.props[0].tc = {tc(1), tc(3)};
+    u.props[1].tc = {tc(2), tc(2)};
+    NormalizeGrid(u);
+    Check(u.Columns() == 2 && u.rows[0].size() == 2 && u.rows[1].size() == 2, L"uneven edges of a Word table: " + std::to_wstring(u.Columns()) + L" columns");
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
     g_doc.modified = false;
 }
@@ -1304,7 +1505,7 @@ static void Sweep(const wchar_t* state, std::function<void()> setup) {
         IDM_EDIT_FIND, IDM_EDIT_FINDNEXT, IDM_EDIT_FINDPREV, IDM_EDIT_REPLACE, IDM_EDIT_GOTOLINE, IDM_VIEW_STATUS,
         IDM_VIEW_STATUS, IDM_VIEW_ZOOMIN, IDM_VIEW_ZOOMOUT, IDM_VIEW_ZOOMRESET, IDM_INS_FOOTNOTE, IDM_INS_ENDNOTE,
         IDM_INS_CHART, IDM_INS_TABLE, IDM_INS_LINK, IDM_INS_DATETIME, IDM_INS_TOC, IDM_FMT_FONT, IDM_FMT_BOLD,
-        IDM_FMT_ITALIC, IDM_FMT_UNDERLINE, IDM_FMT_STRIKE, IDM_FMT_LARGER, IDM_FMT_SMALLER, IDM_FMT_PLUS1, IDM_FMT_MINUS1, IDM_FMT_SUPER, IDM_FMT_SUB, IDM_FMT_NORMAL, IDM_FMT_H1,
+        IDM_FMT_ITALIC, IDM_FMT_UNDERLINE, IDM_FMT_STRIKE, IDM_FMT_LARGER, IDM_FMT_SMALLER, IDM_FMT_PLUS1, IDM_FMT_MINUS1, IDM_FMT_MERGE, IDM_FMT_SPLIT, IDM_FMT_SUPER, IDM_FMT_SUB, IDM_FMT_NORMAL, IDM_FMT_H1,
         IDM_FMT_H1 + 1, IDM_FMT_H1 + 2, IDM_FMT_H1 + 3, IDM_FMT_H1 + 4, IDM_FMT_H6, IDM_FMT_ALIGN_L, IDM_FMT_ALIGN_C,
         IDM_FMT_ALIGN_R, IDM_FMT_ALIGN_J, IDM_FMT_BULLETS, IDM_FMT_NUMBERING, IDM_FMT_INDENT, IDM_FMT_OUTDENT,
         IDM_FMT_LS_1, IDM_FMT_LS_115, IDM_FMT_LS_15, IDM_FMT_LS_2, IDM_REF_READ, IDM_REF_EDIT, IDM_REF_LIST,
@@ -1385,6 +1586,7 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestWordSample(workDir);
     TestSelectAll(workDir);
     TestTableEdit(workDir);
+    TestMergeCells(workDir);
     TestCommands(workDir);
     Log(L"== Comments, pictures, charts, .csv, printing");
     TestExtras(workDir, Check);

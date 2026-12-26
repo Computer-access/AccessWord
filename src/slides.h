@@ -78,6 +78,7 @@ class Deck {
     friend struct DeckTest;           // extratest.cpp
 public:
     std::wstring path;
+    Origin origin;           // an old file, or one with a password
     bool macros = false, isSigned = false, writeLocked = false;
 
     void New();

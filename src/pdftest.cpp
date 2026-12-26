@@ -5,6 +5,7 @@
 #include <set>
 
 #include "app.h"
+#include "quickres.h"
 #include "docx.h"
 #include "pdfexport.h"
 #include "pdfres.h"
@@ -41,6 +42,8 @@ static void TestKeys() {
         if ((k[i].fVirt & FCONTROL) && (k[i].fVirt & FALT) && (k[i].key < VK_LEFT || k[i].key > VK_DOWN)) ++alt;
         ids.insert(k[i].cmd);
     }
+    ACCEL q[50];
+    for (int i = CopyAcceleratorTableW(LoadAcceleratorsW(g_inst, MAKEINTRESOURCEW(IDR_QUICKACCEL)), q, 50); i-- > 0;) { if (seen.count((q[i].fVirt & (FSHIFT | FCONTROL | FALT)) << 16 | q[i].key)) twice = true; ids.insert(q[i].cmd); }
     Check(n > 60 && !twice && !alt, L"PDF window: " + std::to_wstring(n) + L" shortcuts, none twice, none with Ctrl+Alt but the arrows");
     std::wstring bad;
     std::function<void(HMENU, bool)> look = [&](HMENU x, bool all) {

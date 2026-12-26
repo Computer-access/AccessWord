@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "app.h"
+#include "quickres.h"
 #include "slidedraw.h"
 #include "slideres.h"
 #include "xml.h"
@@ -88,6 +89,8 @@ static void TestKeys() {
     std::set<int> seen, ids;
     bool twice = false;
     for (int i = 0; i < n; ++i) { if (!seen.insert((k[i].fVirt & (FSHIFT | FCONTROL | FALT)) << 16 | k[i].key).second) twice = true; ids.insert(k[i].cmd); }
+    ACCEL q[50];
+    for (int i = CopyAcceleratorTableW(LoadAcceleratorsW(g_inst, MAKEINTRESOURCEW(IDR_QUICKACCEL)), q, 50); i-- > 0;) { if (seen.count((q[i].fVirt & (FSHIFT | FCONTROL | FALT)) << 16 | q[i].key)) twice = true; ids.insert(q[i].cmd); }
     Check(n > 60 && !twice, L"presentation: " + std::to_wstring(n) + L" shortcuts, none twice");
     HMENU m = LoadMenuW(g_inst, MAKEINTRESOURCEW(IDR_SLIDEMENU));
     std::wstring bad;
