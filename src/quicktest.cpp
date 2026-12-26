@@ -154,6 +154,16 @@ static void TestTools(const std::wstring& dir) {
     g_testInputs = {L"number 33 "};
     Has(WordHeard(IDG_READTEXT), L"number 33 of", L"Enter in the whole text goes to the paragraph");
     g_testInputs.clear();
+    {
+        std::wstring big;
+        std::vector<ReadPlace> at;
+        for (int i = 0; i < 30000; ++i) { at.push_back({big.size(), i, 0}); big += L"Line " + std::to_wstring(i) + L" of a very long text.\r\n"; }
+        g_testInputs = {L"Line 15100 "};
+        Is(std::to_wstring(ReadWholeText(g_main, L"Test", big, at, at[15000].at)), L"15100", L"a place in a very long text");
+        g_testInputs = {L"The text goes on"};
+        int k = ReadWholeText(g_main, L"Test", big, at, at[15000].at);
+        Check(k > 20000 && k < 29000, L"where a very long text goes on: " + std::to_wstring(k));
+    }
     // password by the menu
     g_testInputs = {L"one", L"two"};
     WordHeard(IDG_PASSWORD);
@@ -321,7 +331,7 @@ static void TestWords(const std::wstring& dir) {
     g_testInputs = {dir + L"\\people.csv", L"Make"};
     Has(WordHeard(IDM_TOOLS_LETTERS), L"3 letters are ready", L"letters from a list");
     g_testInputs.clear();
-    Is(Words(g_doc), L"Dear \x0CB0\x0CBE\x0CAE,\nSirsi: 100|\nThank you\nDear Sita & Co,\nOld Street\vAnkola: 250|\nThank you\nDear Uma,\nKumta: 7|\nThank you\n", L"each with its own texts");
+    Is(Words(g_doc), L"Dear \x0CB0\x0CBE\x0CAE<b>,\nSirsi: 100|\nThank you\nDear Sita & Co<b>,\nOld Street\vAnkola: 250|\nThank you\nDear Uma<b>,\nKumta: 7|\nThank you\n", L"each with its own texts");
     Check(g_doc.path.empty() && g_doc.modified && g_doc.PageCount() == 3, L"a new document, a page for each letter: " + std::to_wstring(g_doc.PageCount()));
     { std::string x = Part("word/document.xml"); Check(Times(x, "<w:sectPr") == 3 && Times(x, "MERGEFIELD") == 0, L"with a section each"); }
     SaveTo(dir + L"\\letters.docx");

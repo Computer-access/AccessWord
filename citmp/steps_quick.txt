@@ -1,0 +1,77 @@
+!start build\test\word_sample.docx
+alt+q
+!wait 1
+'bold
+!wait 1
+down
+enter
+!wait 1
+alt+q
+'ಪುಟ
+!wait 1
+esc
+ctrl+home
+'Ths is teh word 
+alt+f7
+!wait 2
+down
+tab
+enter
+!wait 2
+esc
+!wait 1
+f11
+!wait 2
+down
+down
+enter
+!wait 1
+ctrl+shift+o
+!wait 1
+esc
+alt+t
+esc
+esc
+alt+q
+'tracked
+enter
+!wait 1
+alt+q
+'header
+enter
+!wait 1
+enter
+!wait 1
+'My title {page}
+tab
+enter
+!wait 2
+alt+q
+'check
+enter
+!wait 1
+esc
+!kill
+!start build\test\sample.doc
+!wait 1
+enter
+!wait 1
+down
+down
+ctrl+s
+!wait 2
+esc
+!kill
+!start build\test\sample.ppt
+!wait 1
+enter
+!wait 1
+down
+f11
+!wait 1
+esc
+alt+f7
+!wait 2
+esc
+!wait 1
+!kill

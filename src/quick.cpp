@@ -227,10 +227,22 @@ INT_PTR CALLBACK ReadProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }  // namespace
 int ReadWholeText(HWND owner, const std::wstring& title, const std::wstring& text, const std::vector<ReadPlace>& places, size_t start) {
     if (g_autoTest) g_lastSpoken = text;
-    Reading d{title + L", Enter goes to the place", &text, start};
+    // An edit box of Windows needs many seconds for millions of letters. A very long text is shown from a little
+    // before the cursor, and says where it goes on.
+    const size_t kBefore = 40000, kMost = 400000;
+    size_t from = 0, to = text.size();
+    if (text.size() > kMost + kBefore) {
+        for (auto& p : places) { if (p.at + kBefore <= start) from = p.at; if (p.at > start && p.at - from <= kMost) to = p.at; }
+        if (text.size() - from <= kMost) to = text.size();
+    }
+    std::wstring part, head = from ? L"The text before this is left out here, because the file is very long.\r\n" : L"";
+    if (from || to < text.size()) part = head + text.substr(from, to - from) + (to < text.size() ? L"The text goes on. Press Enter here, and F11 again.\r\n" : L"");
+    const std::wstring& shown = part.empty() ? text : part;
+    Reading d{title + L", Enter goes to the place", &shown, start - from + head.size()};
     if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_READ), owner, ReadProc, (LPARAM)&d) != IDOK) return -1;
+    size_t at = from + (d.at > head.size() ? d.at - head.size() : 0);
     int k = -1;
-    for (size_t i = 0; i < places.size(); ++i) if (places[i].at <= d.at) k = (int)i;
+    for (size_t i = 0; i < places.size(); ++i) if (places[i].at <= at) k = (int)i;
     return k;
 }
 

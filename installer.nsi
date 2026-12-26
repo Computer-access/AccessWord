@@ -4,7 +4,7 @@ Unicode true
 ; takes the place of an old one and keeps its settings.
 !define APP_TITLE "Access Office"
 !define APP_NAME "AccessWord"
-!define APP_VERSION "2.5.0"
+!define APP_VERSION "3.0.0"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 
 Name "${APP_TITLE} ${APP_VERSION}"
@@ -18,6 +18,35 @@ Page directory
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
+
+; "Open with" and the menu of the Applications key offer Access Office for these files. Which program opens them with
+; Enter stays as the user has it; Windows lets them choose that in Settings, Default apps.
+!macro ForEachType M
+    !insertmacro ${M} "docx" "Word"
+    !insertmacro ${M} "doc" "Word"
+    !insertmacro ${M} "xlsx" "Excel"
+    !insertmacro ${M} "xls" "Excel"
+    !insertmacro ${M} "csv" "Excel"
+    !insertmacro ${M} "pptx" "PowerPoint"
+    !insertmacro ${M} "ppt" "PowerPoint"
+    !insertmacro ${M} "pdf" "PDF"
+!macroend
+!macro OfferType EXT KIND
+    WriteRegStr HKLM "Software\Classes\Applications\AccessWord.exe\SupportedTypes" ".${EXT}" ""
+    WriteRegStr HKLM "Software\Classes\AccessOffice.${EXT}" "" "${KIND} file (.${EXT})"
+    WriteRegStr HKLM "Software\Classes\AccessOffice.${EXT}\DefaultIcon" "" "$INSTDIR\AccessWord.exe,0"
+    WriteRegStr HKLM "Software\Classes\AccessOffice.${EXT}\shell\open\command" "" '"$INSTDIR\AccessWord.exe" "%1"'
+    WriteRegStr HKLM "Software\Classes\.${EXT}\OpenWithProgids" "AccessOffice.${EXT}" ""
+    WriteRegStr HKLM "Software\AccessWord\Capabilities\FileAssociations" ".${EXT}" "AccessOffice.${EXT}"
+    WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.${EXT}\shell\AccessOffice" "" "Open in Access &Office"
+    WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.${EXT}\shell\AccessOffice" "Icon" "$INSTDIR\AccessWord.exe,0"
+    WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.${EXT}\shell\AccessOffice\command" "" '"$INSTDIR\AccessWord.exe" "%1"'
+!macroend
+!macro ForgetType EXT KIND
+    DeleteRegKey HKLM "Software\Classes\AccessOffice.${EXT}"
+    DeleteRegValue HKLM "Software\Classes\.${EXT}\OpenWithProgids" "AccessOffice.${EXT}"
+    DeleteRegKey HKLM "Software\Classes\SystemFileAssociations\.${EXT}\shell\AccessOffice"
+!macroend
 
 Section "Install"
     SetOutPath "$INSTDIR"
@@ -43,6 +72,14 @@ Section "Install"
     CreateShortcut "$SMPROGRAMS\${APP_TITLE}\${APP_TITLE}.lnk" "$INSTDIR\AccessWord.exe"
     CreateShortcut "$SMPROGRAMS\${APP_TITLE}\Instruction.lnk" "$INSTDIR\Instruction.txt"
     CreateShortcut "$SMPROGRAMS\${APP_TITLE}\Uninstall ${APP_TITLE}.lnk" "$INSTDIR\Uninstall.exe"
+
+    WriteRegStr HKLM "Software\Classes\Applications\AccessWord.exe" "FriendlyAppName" "${APP_TITLE}"
+    WriteRegStr HKLM "Software\Classes\Applications\AccessWord.exe\shell\open\command" "" '"$INSTDIR\AccessWord.exe" "%1"'
+    WriteRegStr HKLM "Software\AccessWord\Capabilities" "ApplicationName" "${APP_TITLE}"
+    WriteRegStr HKLM "Software\AccessWord\Capabilities" "ApplicationDescription" "Word, Excel, PowerPoint and PDF files for screen reader users"
+    WriteRegStr HKLM "Software\RegisteredApplications" "${APP_TITLE}" "Software\AccessWord\Capabilities"
+    !insertmacro ForEachType OfferType
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 Section "Uninstall"
@@ -55,6 +92,10 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\${APP_TITLE}\Uninstall ${APP_TITLE}.lnk"
     RMDir "$SMPROGRAMS\${APP_TITLE}"
     RMDir "$INSTDIR"
+    !insertmacro ForEachType ForgetType
+    DeleteRegKey HKLM "Software\Classes\Applications\AccessWord.exe"
+    DeleteRegValue HKLM "Software\RegisteredApplications" "${APP_TITLE}"
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
     DeleteRegKey HKLM "${UNINST_KEY}"
     DeleteRegKey HKLM "Software\${APP_NAME}"
 SectionEnd

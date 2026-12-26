@@ -1,9 +1,9 @@
 #ifndef RESOURCE_H
 #define RESOURCE_H
 
-#define APP_VERSION_STR  "2.5.0"
-#define APP_VERSION_W    L"2.5.0"
-#define APP_VERSION_NUM  2,5,0,0
+#define APP_VERSION_STR  "3.0.0"
+#define APP_VERSION_W    L"3.0.0"
+#define APP_VERSION_NUM  3,0,0,0
 
 #define IDI_APP          1
 #define IDR_MAINMENU     100

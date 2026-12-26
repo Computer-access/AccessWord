@@ -1,0 +1,90 @@
+# Temporary checks of the branch; taken out before the pull request.
+name: tmp-office
+on:
+  push:
+    branches: [claude/access-office-final]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: msys2
+        uses: msys2/setup-msys2@v2
+        with: {msystem: MINGW64, update: false, install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils}
+      - name: Build
+        shell: cmd
+        run: |
+          set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
+          call build.cmd
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress | Select-Object -Last 2
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 installer.nsi
+          $s = Get-ChildItem build\AccessWord-Setup-*.exe; $s.FullName
+          Start-Process $s.FullName -ArgumentList '/S' -Wait
+          foreach ($k in 'HKLM:\Software\Classes\SystemFileAssociations\.doc\shell\AccessOffice\command', 'HKLM:\Software\Classes\AccessOffice.xls\shell\open\command', 'HKLM:\Software\Classes\.pptx\OpenWithProgids', 'HKLM:\Software\AccessWord\Capabilities\FileAssociations', 'HKLM:\Software\RegisteredApplications', 'HKLM:\Software\Classes\.csv') { "== $k"; Get-ItemProperty $k -ErrorAction SilentlyContinue | Out-String }
+          Start-Process "$env:ProgramFiles\AccessWord\Uninstall.exe" -ArgumentList '/S' -Wait; Start-Sleep 4
+          "left: " + (Test-Path 'HKLM:\Software\Classes\AccessOffice.xls') + (Test-Path 'HKLM:\Software\Classes\SystemFileAssociations\.doc\shell\AccessOffice') + (Test-Path "$env:ProgramFiles\AccessWord")
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-exe, path: build/AccessWord.exe, retention-days: 1}
+  selftest:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: {editor: [windows, own], os: [windows-latest, windows-2022, windows-11-arm]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-exe, path: build}
+      - name: Self-test
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          copy lib\nvdaControllerClient64.dll build\
+          $dir = "$PWD\build\test"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          copy tests\old\* $dir
+          python tests\make_word_like.py $dir
+          python tests\make_excel_like.py $dir
+          python tests\make_powerpoint_like.py $dir
+          python tests\make_pdf_like.py $dir
+          $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--editor', '${{ matrix.editor }}', '--selftest', "$dir\selftest.txt", $dir -PassThru
+          $null = $p.Handle
+          $done = $p.WaitForExit(600000)
+          Get-Content "$dir\selftest.txt" -Encoding utf8
+          if (-not $done) { $p.Kill() }
+          "exit code $($p.ExitCode)"
+          $code = $p.ExitCode
+          if ('${{ matrix.os }}${{ matrix.editor }}' -eq 'windows-latestown') {
+            mkdir val | Out-Null; cd val
+            dotnet new console | Out-Null
+            dotnet add package DocumentFormat.OpenXml | Select-Object -Last 1
+            copy ..\citmp\validate.cs Program.cs
+            dotnet run -- (Get-ChildItem ..\build\test\* -Include *.docx,*.xlsx,*.pptx | ForEach-Object FullName)
+          }
+          exit $code
+  nvda:
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix: {steps: [quick, rows]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-exe, path: build}
+      - name: NVDA
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          copy lib\nvdaControllerClient64.dll build\
+          choco install nvda -y --no-progress | Select-Object -Last 3
+          New-Item -ItemType Directory -Force build\test | Out-Null
+          copy tests\old\* build\test
+          python tests\make_word_like.py build\test
+          $env:PYTHONIOENCODING = 'utf-8'
+          python citmp\nvda_check.py citmp\steps_${{ matrix.steps }}.txt

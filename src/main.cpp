@@ -862,6 +862,7 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     if (!quiet) {
         size_t p = path.find_last_of(L"\\/");
         std::wstring from = OriginWords(g_doc.origin, OFFICE_WORD), lost = LostWords(g_doc.origin);
+        if (wm::HasTracked(g_doc)) from += (from.empty() ? L"" : L" ") + std::wstring(L"It has tracked changes. Tracked Changes in the Tools menu lists them.");
         if (!lost.empty()) Msg(lost, MB_ICONINFORMATION);
         SpeakAfterDialog(L"Opened " + path.substr(p == std::wstring::npos ? 0 : p + 1) + L". " + PageOf(page) + L"." + (from.empty() ? L"" : L" " + from));
     }

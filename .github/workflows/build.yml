@@ -1,7 +1,7 @@
 # Builds AccessWord and its installer on Windows.
 # Code signing (optional, free for open source): SignPath Foundation, see docs/SIGNING.md.
 # It runs only when the repository variable SIGNPATH_ORGANIZATION_ID is set.
-# Publishing a release with a tag v* (for example v2.5.0) attaches the installer to it.
+# Publishing a release with a tag v* (for example v3.0.0) attaches the installer to it.
 name: build
 
 on:
@@ -54,6 +54,7 @@ jobs:
         run: |
           $dir = "$PWD\build\test"
           New-Item -ItemType Directory -Force $dir | Out-Null
+          copy tests\old\* $dir
           python tests\make_word_like.py $dir
           python tests\make_excel_like.py $dir
           python tests\make_powerpoint_like.py $dir

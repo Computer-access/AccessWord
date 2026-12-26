@@ -1,0 +1,58 @@
+!start build\test\sample.xls
+!wait 1
+enter
+!wait 1
+down
+right
+right
+down
+left
+ctrl+shift+h
+down
+right
+ctrl+shift+h
+ctrl+home
+down
+ctrl+shift+f
+!wait 1
+down
+down
+'44
+down
+pgdn
+up
+esc
+!wait 1
+f11
+!wait 1
+down
+down
+enter
+!wait 1
+alt+q
+'totals
+enter
+!wait 1
+enter
+!wait 2
+down
+right
+right
+alt+q
+'check
+enter
+!wait 1
+esc
+alt+q
+'repeated
+enter
+!wait 1
+esc
+alt+f7
+!wait 2
+esc
+!wait 1
+f12
+!wait 2
+esc
+!kill
