@@ -24,22 +24,23 @@ if sys.argv[1] == "nvda":
     cfg = os.path.abspath("nvdacfg"); os.makedirs(cfg, exist_ok=True)
     open(cfg + r"\nvda.ini", "w").write("schemaVersion = 13\n[general]\n\tshowWelcomeDialogAtStartup = False\n[update]\n\taskedAllowUsageStats = True\n\tautoCheck = False\n[speech]\n\tsynth = silence\n[keyboard]\n\tspeakTypedCharacters = 0\n")
     subprocess.Popen([exe, "-m", "-c", cfg, "--log-level=12", "--log-file=" + os.path.abspath("nvda.log"), "--disable-addons"]); time.sleep(12)
-EXE = os.path.abspath(r"build\AccessWord.exe")
+EXE = os.path.abspath(sys.argv[2])
+old = len(sys.argv) > 3
 want = "kept words are typed here one after another without a pause " * 4
 def diff(a, b):
     n = 0
     while n < min(len(a), len(b)) and a[n] == b[n]: n += 1
     return f"differs at {n}: want '{a[n-5:n+25]}' got '{b[n-5:n+25]}' lengths {len(a)} {len(b)}"
 bad = 0
-for ed in ("windows", "own"):
+for ed in (("windows",) if old else ("windows", "own")):
     for packet in (1, 0):
         for gap in (0.03, 0.004):
-            a = subprocess.Popen([EXE, "--editor", ed]); time.sleep(3)
+            a = subprocess.Popen([EXE] + ([] if old else ["--editor", ed])); time.sleep(3)
             typ(want, packet, gap); time.sleep(1.5)
             c, t = text(); t = t.replace("\u200b", ""); ok = t.lower().startswith(want); bad += not ok
             print(ed, "packet" if packet else "keys", gap, c, "ok" if ok else diff(want, t.lower()), flush=True); a.kill(); time.sleep(0.5)
     for k in range(12):
-        a = subprocess.Popen([EXE, "--editor", ed, os.path.abspath(r"build\test\word_sample.docx")]); time.sleep(1.2 + 0.25 * k)
+        a = subprocess.Popen([EXE] + ([] if old else ["--editor", ed]) + [os.path.abspath(r"build\test\word_sample.docx")]); time.sleep(1.2 + 0.25 * k)
         typ("kept words ", k % 3 != 2, 0.03); time.sleep(1)
         c, t = text(); t = t.replace("\u200b", ""); ok = t.lower().startswith("kept words "); bad += not ok
         print(ed, "opened", round(1.2 + 0.25 * k, 2), "packet" if k % 3 != 2 else "keys", c, "ok" if ok else repr(t[:30]), flush=True); a.kill(); time.sleep(0.4)

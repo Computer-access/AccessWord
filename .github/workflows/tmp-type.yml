@@ -2,22 +2,40 @@ name: tmp-type
 on:
   push:
     branches: [claude/tmp-office-check]
-permissions: {contents: read, actions: read}
+permissions: {contents: read}
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq; sudo apt-get install -y -qq g++-mingw-w64-x86-64-posix >/dev/null; cd citmp; mkdir -p obj; make -j$(nproc) 2>&1 | grep -E "error|warning" ; ls -la AccessWord.exe
+      - uses: actions/upload-artifact@v4
+        with: {name: exe, path: citmp/AccessWord.exe, retention-days: 1}
   type:
+    needs: build
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {nvda: [nvda, none], n: [1, 2]}
+      matrix: {what: [new1, new2, release, selftest]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: binaries, path: build, run-id: 51897318617, github-token: "${{ github.token }}"}
+        with: {name: exe, path: build}
       - shell: pwsh
         timeout-minutes: 10
+        env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           copy lib\nvdaControllerClient64.dll build\
-          if ('${{ matrix.nvda }}' -eq 'nvda') { choco install nvda -y --no-progress | Select-Object -Last 1 }
           New-Item -ItemType Directory -Force build\test | Out-Null
-          python tests\make_word_like.py build\test
-          python citmp\type.py ${{ matrix.nvda }}
+          python tests\make_word_like.py build\test; python tests\make_excel_like.py build\test; python tests\make_powerpoint_like.py build\test
+          if ('${{ matrix.what }}' -eq 'selftest') {
+            $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--editor', 'windows', '--selftest', "$PWD\build\test\log.txt", "$PWD\build\test" -PassThru; $null = $p.Handle; $null = $p.WaitForExit(120000)
+            Get-Content build\test\log.txt -Encoding utf8; exit $p.ExitCode
+          }
+          choco install nvda -y --no-progress | Select-Object -Last 1
+          if ('${{ matrix.what }}' -eq 'release') {
+            gh release download v2.5.0 -p '*.exe' -D rel
+            7z x (Get-ChildItem rel\*.exe).FullName -orel\x | Select-Object -Last 2
+            $e = (Get-ChildItem rel\x -Recurse -Filter AccessWord.exe)[0].FullName; copy lib\nvdaControllerClient64.dll (Split-Path $e)
+            python citmp\type.py nvda $e old
+          } else { python citmp\type.py nvda build\AccessWord.exe }
