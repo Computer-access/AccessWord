@@ -57,6 +57,7 @@ private:
 
 // A new Office file with a password (.docx, .xlsx, .pptx): inside is the usual file. wrong: the password is not right.
 bool OpenLocked(const Store& f, const std::string& password, std::string& file, bool& wrong);
+std::string Seal(const std::string& file, const std::string& password);  // the way back: the file locked with a password (AES-256)
 std::string Sha1(const std::string& s);
 std::string To16(const std::string& utf8);                            // UTF-16, as passwords are counted
 
@@ -87,7 +88,8 @@ std::string Real(double v);
 std::string Hex6(uint32_t rgb);                                       // red first
 uint32_t SignOf(const std::string& font, uint32_t c);                  // a letter of Symbol or Wingdings as the sign it shows; 0 when not known
 std::string CoreOf(const Store& f);                                   // docProps/core.xml: title and writer; "" when there are none
-std::string Zip(const std::vector<std::pair<std::string, std::string>>& parts);  // oldopen.cpp
+bool FromWeb(const std::string& data, Result& r);                     // webfile.cpp: a web page or an XML file that calls itself .xls
+std::string WebText(const std::string& data);                         // the words of a web page, a line for each paragraph; UTF-8
 
 // Pictures and shapes of Office files (OfficeArt).
 struct Picture { std::string ext, type, data; int w = 0, h = 0; };    // "png", "image/png"; the size in points when it is known

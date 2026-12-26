@@ -45,12 +45,14 @@ void SendSpeech(const std::wstring& s, bool interrupt);
 void SpeakNow(const std::wstring& s);  // from any thread
 int Msg(const std::wstring& text, UINT flags, HWND owner = nullptr);
 bool Prompt(const std::wstring& title, const std::wstring& label, std::wstring& value, HWND owner = nullptr);
+bool PromptPassword(const std::wstring& title, const std::wstring& label, std::wstring& value, HWND owner);  // the letters are not shown
 bool AskLong(const std::wstring& title, const std::wstring& label, std::wstring& text, HWND owner = nullptr);  // several lines
 std::wstring CommentName(HWND owner);  // who writes comments; asked once. "" when cancelled
 std::wstring DateToday();              // 2026-12-26
 bool AskPicture(HWND owner, std::string& data, std::string& ext, int& w, int& h);  // a picture file; false: cancelled or not a picture
 void ShowText(const std::wstring& title, const std::wstring& body, HWND owner = nullptr);
 bool TestInput(std::wstring& v);  // the next answer of the self-test
+extern const wchar_t kOpenFilter[];  // of the Open windows
 struct tagOFNW;
 bool FileDialog(struct tagOFNW* o, bool save);  // Open or Save As; the name can be typed when Windows has no window
 void AddRecent(const std::wstring& path);

@@ -10,6 +10,7 @@
 #include <functional>
 
 #include "chart.h"
+#include "oldopen.h"
 #include "table.h"
 #include "render.h"
 #include "xml.h"
@@ -1648,8 +1649,8 @@ void NewDocument(Document& d) {
 // ---------------------------------------------------------------- public: load
 bool LoadDocx(const std::wstring& path, Document& out, std::wstring& error) {
     auto pkg = std::make_shared<zipx::Reader>();
-    if (!pkg->Open(path)) { error = L"The file could not be read. It may be open in another program or not a .docx file."; return false; }
     Document d;
+    if (!OpenOffice(path, OFFICE_WORD, *pkg, error, d.origin)) return false;
     d.displayFont = out.displayFont;
     std::string rootRels;
     if (pkg->Read("_rels/.rels", rootRels))
@@ -1883,6 +1884,7 @@ bool SaveDocx(Document& d, const std::wstring& path, std::wstring& error) {
     for (auto& [n, x] : parts) own[n] = x;
 
     zipx::Writer w;
+    w.password = d.origin.password;
     w.Add("[Content_Types].xml", newCt);
     std::set<std::string> written = {"[Content_Types].xml"};
     if (d.pkg) {
@@ -1941,7 +1943,7 @@ bool SaveDocx(Document& d, const std::wstring& path, std::wstring& error) {
     // parts written from memory now live in the file
     for (auto& [n, x] : parts) d.ownParts.erase(n);
     auto pkg = std::make_shared<zipx::Reader>();
-    if (pkg->Open(path)) d.pkg = pkg;
+    if (pkg->OpenData(w.Bytes())) d.pkg = pkg;
     // parts that are only kept in memory for a new document are in the file now
     d.ownParts.erase("_rels/.rels");
     d.ownParts.erase("word/settings.xml");

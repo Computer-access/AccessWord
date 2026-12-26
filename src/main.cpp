@@ -24,6 +24,8 @@
 #include "chart.h"
 #include "check.h"
 #include "docx.h"
+#include "oldfile.h"
+#include "oldopen.h"
 #include "files.h"
 #include "guard.h"
 #include "ownedit.h"
@@ -783,10 +785,21 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     nd.displayFont = g_set.font;
     bool ok = false;
     FileFormat fmt = FMT_DOCX;
+    bool web = false;
+    if (ext == L".doc" || ext == L".dot" || ext == L".htm" || ext == L".html") {  // many files with this name are something else inside
+        char b[9] = {0};
+        unsigned got = 0;
+        if (ReadStart(path, b, 8, got) && got >= 4 && memcmp(b, "PK", 2) != 0 && memcmp(b, "\xD0\xCF\x11\xE0", 4) != 0) {
+            nd.origin.old = true;
+            if (memcmp(b, "{\\rtf", 5) == 0) ext = L".rtf"; else { std::string all; ext = L".txt"; web = ReadAll(path, all) && all.substr(0, 4000).find('<') != std::string::npos; }
+        }
+    }
     if (ext == L".rtf") {
         std::string data;
         if (ReadAll(path, data)) {
+            Origin from = nd.origin;
             NewDocument(nd);
+            nd.origin = from;
             StreamInRtf(g_hidden, data, false);
             RenderMap none;
             nd.blocks = ReadBack(g_hidden, nd, none, g_opt);
@@ -798,9 +811,11 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     } else if (ext == L".txt" || ext == L".md" || ext == L".csv") {
         std::string data;
         if (ReadAll(path, data)) {
+            Origin from = nd.origin;
             NewDocument(nd);
+            nd.origin = from;
             nd.blocks.clear();
-            for (auto& p : ParasFromText(DecodeText(data))) { Block b; b.p = std::move(p); nd.blocks.push_back(std::move(b)); }
+            for (auto& p : ParasFromText(web ? Utf8ToWide(old::WebText(data)) : DecodeText(data))) { Block b; b.p = std::move(p); nd.blocks.push_back(std::move(b)); }
             if (nd.blocks.empty()) nd.blocks.emplace_back();
             Paginate(nd, false);
             ok = true;
@@ -810,6 +825,7 @@ bool OpenPath(const std::wstring& path, bool quiet) {
         ok = LoadDocx(path, nd, err);
     }
     SetCursor(old);
+    if (!ok && err == kCancelled) return false;
     if (!ok) {
         Msg(L"Could not open " + path + L".\n" + err, MB_ICONERROR);
         return false;
@@ -819,7 +835,7 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     g_doc = std::move(nd);
     GuardSaved(KEPT_WORD);
     DropDocUndo();
-    g_format = fmt;
+    g_format = g_doc.origin.old ? FMT_DOCX : fmt;
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
     int page = 0;
     LONG caret = 0;
@@ -837,7 +853,9 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     RefreshRecentMenu();
     if (!quiet) {
         size_t p = path.find_last_of(L"\\/");
-        Speak(L"Opened " + path.substr(p == std::wstring::npos ? 0 : p + 1) + L". " + PageOf(page) + L".");
+        std::wstring from = OriginWords(g_doc.origin, OFFICE_WORD), lost = LostWords(g_doc.origin);
+        if (!lost.empty()) Msg(lost, MB_ICONINFORMATION);
+        SpeakAfterDialog(L"Opened " + path.substr(p == std::wstring::npos ? 0 : p + 1) + L". " + PageOf(page) + L"." + (from.empty() ? L"" : L" " + from));
     }
     return true;
 }
@@ -904,6 +922,8 @@ bool SaveTo(const std::wstring& path) {
     if (!ok) { Msg(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_doc.path = path;
     g_doc.modified = false;
+    g_doc.origin.old = false;
+    g_doc.origin.lost.clear();
     GuardSaved(KEPT_WORD);
     for (auto& u : g_docUndo) u.modified = true;  // not what is in the file now
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
@@ -937,6 +957,13 @@ bool FileDialog(OPENFILENAMEW* o, bool save) {
     return true;
 }
 
+// Every window opens every kind of file; each comes up in the window that is made for it.
+const wchar_t kOpenFilter[] =
+    L"All documents (Word, Excel, PowerPoint, PDF)\0*.docx;*.doc;*.dotx;*.docm;*.dot;*.rtf;*.txt;*.md;*.xlsx;*.xls;*.xlsm;*.xltx;*.xltm;*.xlt;*.csv;*.tsv;*.pptx;*.ppt;*.pptm;*.ppsx;*.pps;*.ppsm;*.potx;*.potm;*.pot;*.pdf\0"
+    L"Word documents (*.docx;*.doc;*.rtf;*.txt)\0*.docx;*.doc;*.dotx;*.docm;*.dot;*.rtf;*.txt;*.md\0"
+    L"Excel workbooks (*.xlsx;*.xls;*.csv)\0*.xlsx;*.xls;*.xlsm;*.xltx;*.xltm;*.xlt;*.csv;*.tsv\0"
+    L"PowerPoint presentations (*.pptx;*.ppt)\0*.pptx;*.ppt;*.pptm;*.ppsx;*.pps;*.ppsm;*.potx;*.potm;*.pot\0"
+    L"PDF files (*.pdf)\0*.pdf\0All files (*.*)\0*.*\0";
 static bool AskPath(std::wstring& out, bool save) {
     if (g_autoTest) return false;
     wchar_t buf[MAX_PATH * 4] = {0};
@@ -957,8 +984,7 @@ static bool AskPath(std::wstring& out, bool save) {
         ofn.lpstrDefExt = L"docx";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     } else {
-        ofn.lpstrFilter = L"Documents (*.docx;*.rtf;*.txt;*.xlsx;*.pptx;*.pdf)\0*.docx;*.rtf;*.txt;*.md;*.xlsx;*.xlsm;*.pptx;*.pptm;*.ppsx;*.potx;*.pdf\0Word Document (*.docx)\0*.docx\0"
-                          L"Rich Text (*.rtf)\0*.rtf\0Plain Text (*.txt)\0*.txt\0All Files (*.*)\0*.*\0";
+        ofn.lpstrFilter = kOpenFilter;
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
     if (!FileDialog(&ofn, save)) return false;
@@ -973,7 +999,7 @@ static bool AskPath(std::wstring& out, bool save) {
 
 static bool SaveDocument(bool forceAsk) {
     std::wstring path = g_doc.path;
-    if (forceAsk || path.empty()) {
+    if (forceAsk || path.empty() || g_doc.origin.old) {
         if (!AskPath(path, true)) return false;
     } else if (g_format == FMT_TXT || g_format == FMT_RTF) {
         // saving back to a simpler format is what the user opened; keep it
@@ -1017,7 +1043,7 @@ static std::wstring GetText(HWND h, int id) {
     return s;
 }
 
-struct PromptData { std::wstring title, label, value; };
+struct PromptData { std::wstring title, label, value; bool hidden = false; };
 
 static INT_PTR CALLBACK PromptProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     auto* d = (PromptData*)GetWindowLongPtrW(h, DWLP_USER);
@@ -1027,6 +1053,7 @@ static INT_PTR CALLBACK PromptProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SetWindowLongPtrW(h, DWLP_USER, l);
         SetWindowTextW(h, d->title.c_str());
         SetDlgItemTextW(h, IDC_PROMPT_LABEL, d->label.c_str());
+        if (d->hidden) { HWND e = GetDlgItem(h, IDC_PROMPT_EDIT); SetWindowLongPtrW(e, GWL_STYLE, GetWindowLongPtrW(e, GWL_STYLE) | ES_PASSWORD); SendMessageW(e, EM_SETPASSWORDCHAR, 0x25CF, 0); }
         SetDlgItemTextW(h, IDC_PROMPT_EDIT, d->value.c_str());
         SendDlgItemMessageW(h, IDC_PROMPT_EDIT, EM_SETSEL, 0, -1);
         InitAutoCancel(h);
@@ -1042,6 +1069,14 @@ static INT_PTR CALLBACK PromptProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 bool Prompt(const std::wstring& title, const std::wstring& label, std::wstring& value, HWND owner) {
     if (TestInput(value)) return true;
     PromptData d{title, label, value};
+    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PROMPT), owner ? owner : g_main, PromptProc, (LPARAM)&d) != IDOK) return false;
+    value = d.value;
+    return true;
+}
+
+bool PromptPassword(const std::wstring& title, const std::wstring& label, std::wstring& value, HWND owner) {
+    if (TestInput(value)) return true;
+    PromptData d{title, label, value, true};
     if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PROMPT), owner ? owner : g_main, PromptProc, (LPARAM)&d) != IDOK) return false;
     value = d.value;
     return true;

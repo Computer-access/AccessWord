@@ -18,6 +18,7 @@
 #include <functional>
 
 #include "app.h"
+#include "oldopen.h"
 #include "chart.h"
 #include "pdfexport.h"
 #include "pdfres.h"
@@ -1695,7 +1696,8 @@ static bool AskDeckPath(std::wstring& out, bool save) {
         o.lpstrFilter = g_deck.macros ? L"PowerPoint Presentation with Macros (*.pptm)\0*.pptm\0" : L"PowerPoint Presentation (*.pptx)\0*.pptx\0";
         o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     } else {
-        o.lpstrFilter = L"PowerPoint Presentations (*.pptx;*.pptm;*.ppsx;*.potx)\0*.pptx;*.pptm;*.ppsx;*.ppsm;*.potx;*.potm\0All Files (*.*)\0*.*\0";
+        o.lpstrFilter = kOpenFilter;
+        o.nFilterIndex = 4;
         o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
     g_afterDialog = true;
@@ -1725,7 +1727,7 @@ bool SaveDeckTo(const std::wstring& path) {
 static bool SaveDeck(bool ask) {
     std::wstring p = g_deck.path;
     if (!ask && !p.empty() && g_deck.writeLocked) { Ask(L"This file has a password against changes, so the changes are saved under another name.", MB_ICONINFORMATION); ask = true; }
-    if (ask || p.empty()) {
+    if (ask || p.empty() || g_deck.origin.old) {
         if (!AskDeckPath(p, true)) return false;
         if (g_deck.writeLocked && _wcsicmp(p.c_str(), g_deck.path.c_str()) == 0) { Refuse(L"Choose another name. This file has a password against changes."); return false; }
     } else if (ULONGLONG t = FileTimeOf(p); t && t != g_fileTime &&
@@ -1771,6 +1773,7 @@ bool OpenDeck(const std::wstring& path, bool quiet) {
     bool ok = d.Load(path, err);
     if (ok && !d.Count()) { std::string l; for (auto& x : d.Layouts(0)) if (l.empty() || x.type == "title") l = x.part; ok = d.AddSlide(0, l).empty(); if (!ok) err = L"It has no slides and no layouts."; }
     SetCursor(old);
+    if (!ok && err == kCancelled) return false;
     if (!ok) { Ask(L"Could not open " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_deck = std::move(d);
     g_fileTime = FileTimeOf(path);
@@ -1783,7 +1786,10 @@ bool OpenDeck(const std::wstring& path, bool quiet) {
     if (fx) say += L" " + Many(fx, L"animation effect", L"animation effects") + L". In the slide show here things appear one after another, without movement.";
     if (g_deck.isSigned) say += L" The presentation has a digital signature. Saving a change removes it.";
     if (g_deck.writeLocked) say += L" The file has a password against changes. Changes are saved under another name.";
+    std::wstring from = OriginWords(g_deck.origin, OFFICE_SLIDES), lost = LostWords(g_deck.origin);
+    if (!from.empty()) say += L" " + from;
     Started(quiet ? L"" : say);
+    if (!quiet && !lost.empty()) { Ask(lost, MB_ICONINFORMATION); SayAfter(say); }
     if (!g_autoTest || true) FocusOn(g_slideList);
     return true;
 }

@@ -159,6 +159,7 @@ struct Document {
     NoteSettings fnSet;
     bool modified = false;
     std::wstring path;
+    Origin origin;                      // an old file, or one with a password
 
     // package
     std::shared_ptr<zipx::Reader> pkg;  // the file as opened (null for a new document)

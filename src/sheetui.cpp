@@ -15,6 +15,7 @@
 #include <functional>
 
 #include "app.h"
+#include "oldopen.h"
 #include "gridacc.h"
 #include "pdfexport.h"
 #include "pdfres.h"
@@ -1550,7 +1551,7 @@ static std::wstring Extension(const std::wstring& p) {
 static bool IsCsv(const std::wstring& p) { std::wstring e = Extension(p); return e == L".csv" || e == L".tsv"; }
 bool IsWorkbookPath(const std::wstring& p) {
     std::wstring e = Extension(p);
-    return e == L".xlsx" || e == L".xlsm" || e == L".xltx" || e == L".xltm" || e == L".xls" || e == L".xlsb" || IsCsv(p);
+    return e == L".xlsx" || e == L".xlsm" || e == L".xltx" || e == L".xltm" || e == L".xlt" || e == L".xls" || e == L".xlsb" || IsCsv(p);
 }
 static bool AskBookPath(std::wstring& out, bool save) {
     if (g_autoTest) return false;
@@ -1572,7 +1573,8 @@ static bool AskBookPath(std::wstring& out, bool save) {
         o.lpstrFilter = g_wb.macros ? L"Excel Workbook with Macros (*.xlsm)\0*.xlsm\0Values of this sheet (*.csv)\0*.csv\0" : L"Excel Workbook (*.xlsx)\0*.xlsx\0Values of this sheet (*.csv)\0*.csv\0";
         o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     } else {
-        o.lpstrFilter = L"Excel Workbooks and .csv (*.xlsx;*.xlsm;*.csv)\0*.xlsx;*.xlsm;*.xltx;*.xltm;*.csv;*.tsv\0All Files (*.*)\0*.*\0";
+        o.lpstrFilter = kOpenFilter;
+        o.nFilterIndex = 3;
         o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
     if (!FileDialog(&o, save)) return false;
@@ -1590,7 +1592,7 @@ bool SaveWorkbookTo(const std::wstring& path) {
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     std::wstring err;
     bool ok = IsCsv(path) ? g_wb.SaveCsv(g_sheet, path, err) : g_wb.Save(path, err);
-    if (ok && IsCsv(path)) { g_wb.path = path; g_wb.modified = false; }
+    if (ok && IsCsv(path)) { g_wb.path = path; g_wb.modified = false; g_wb.origin = Origin(); }
     SetCursor(old);
     if (!ok) { Ask(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_fileTime = FileTimeOf(path);
@@ -1603,7 +1605,7 @@ bool SaveWorkbookTo(const std::wstring& path) {
 static bool SaveBook(bool ask) {
     if (!FinishEdit()) return false;
     std::wstring p = g_wb.path;
-    if (ask || p.empty()) { if (!AskBookPath(p, true)) return false; }
+    if (ask || p.empty() || g_wb.origin.old) { if (!AskBookPath(p, true)) return false; }
     else if (ULONGLONG t = FileTimeOf(p); t && t != g_fileTime &&
              Ask(L"Another program has changed this file since it was opened here. Save over it? What was changed there will be lost. With No, Save As keeps both.",
                  MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2) != IDYES) return false;
@@ -1660,6 +1662,7 @@ bool OpenWorkbook(const std::wstring& path, bool quiet) {
     bool ok = IsCsv(path) ? w.LoadCsv(path, err) : w.Load(path, err);
     SetCursor(old);
     std::wstring warn = ok ? err : L"";
+    if (!ok && err == kCancelled) return false;
     if (!ok) { Ask(L"Could not open " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_wb = std::move(w);
     g_fileTime = FileTimeOf(path);
@@ -1673,7 +1676,10 @@ bool OpenWorkbook(const std::wstring& path, bool quiet) {
     if (g_wb.isSigned) say += (say.empty() ? L"" : L" ") + std::wstring(L"The workbook has a digital signature. Saving a change removes it.");
     if (int k = g_wb.StaleCount()) say += (say.empty() ? L"" : L" ") + Count(k, L"formula", L"formulas") + L" cannot be calculated here.";
     if (!warn.empty()) say = warn;
+    std::wstring from = OriginWords(g_wb.origin, OFFICE_SHEET), lost = LostWords(g_wb.origin);
+    if (!from.empty()) say += (say.empty() ? L"" : L" ") + from;
     Started(quiet ? L"" : say);
+    if (!quiet && !lost.empty()) { Ask(lost, MB_ICONINFORMATION); SayAfter(say); }
     return true;
 }
 

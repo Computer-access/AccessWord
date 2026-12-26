@@ -26,6 +26,9 @@ python "%~dp0tests\make_powerpoint_like.py" "%WORK%" >> "%OUT%" 2>&1
 echo Making sample PDF files...
 python "%~dp0tests\make_pdf_like.py" "%WORK%" >> "%OUT%" 2>&1
 
+echo Copying the sample files of the old kinds (.doc, .xls, .ppt)...
+copy /y "%~dp0tests\old\*" "%WORK%" >nul
+
 echo Running the self-test...
 start /wait "" "%~dp0build\AccessWord.exe" --selftest "%WORK%\selftest.txt" "%WORK%"
 set "RC=%errorlevel%"

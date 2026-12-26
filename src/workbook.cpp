@@ -1,4 +1,5 @@
 #include "workbook.h"
+#include "oldopen.h"
 #include "files.h"
 
 #include <windows.h>
@@ -292,15 +293,14 @@ void Workbook::New() {
 
 bool Workbook::Load(const std::wstring& p, std::wstring& err) {
     *this = Workbook();
+    char b[9] = {0};
     unsigned got = 0;
-    unsigned char sig[8] = {0};
-    if (!ReadStart(p, sig, 8, got)) { err = L"The file could not be read."; return false; }
-    if (got >= 4 && sig[0] == 0xD0 && sig[1] == 0xCF && sig[2] == 0x11 && sig[3] == 0xE0) {
-        err = L"It is locked with a password, or it is an old Excel file (.xls). In Excel, remove the password or save it as an "
-              L"Excel Workbook (.xlsx), and open that here.";
-        return false;
+    size_t dot = p.find_last_of(L'.');
+    if (dot != std::wstring::npos && _wcsicmp(p.c_str() + dot, L".xls") == 0 && ReadStart(p, b, 8, got) && got >= 4 && memcmp(b, "PK", 2) != 0 && memcmp(b, "\xD0\xCF\x11\xE0", 4) != 0) {
+        std::string all;                                   // values with tabs or commas that call themselves .xls
+        if (ReadWhole(p, all) && all.substr(0, 4000).find('<') == std::string::npos) { bool ok = LoadCsv(p, err); origin.old = origin.web = true; return ok; }
     }
-    if (!zip_.Open(p)) { err = L"It is not an Excel workbook, it is damaged, or another program has locked it."; return false; }
+    if (!OpenOffice(p, OFFICE_SHEET, zip_, err, origin)) return false;
     haveZip_ = true;
     path = p;
     return LoadAll(err);
@@ -2659,6 +2659,7 @@ bool Workbook::Save(const std::wstring& to, std::wstring& err, bool copy) {
     }
 
     zipx::Writer z;
+    z.password = origin.password;
     if (haveZip_) for (auto& e : zip_.Entries()) {
         if (gone.count(e.name) && !out.count(e.name)) continue;
         if (gone.count(e.name) && e.name == chain) continue;
@@ -2679,6 +2680,8 @@ bool Workbook::Save(const std::wstring& to, std::wstring& err, bool copy) {
     if (copy) return true;
     path = to;
     modified = false;
+    origin.old = false;
+    origin.lost.clear();
     for (auto& u : undo_) u.modified = true;
     for (auto& u : redo_) u.modified = true;
     return true;

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <random>
 
 #include "oldfile.h"
 #include "pdffile.h"
@@ -181,6 +182,128 @@ bool OpenLocked(const Store& f, const std::string& password, std::string& file, 
     } else return false;
     if (file.size() > size) file.resize(size);
     return file.compare(0, 2, "PK") == 0;
+}
+
+
+// ---------------------------------------------------------------- locking
+static std::string To64(const std::string& s) {
+    static const char* k = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string o;
+    for (size_t i = 0; i < s.size(); i += 3) {
+        uint32_t v = (uint32_t)(uint8_t)s[i] << 16 | (i + 1 < s.size() ? (uint32_t)(uint8_t)s[i + 1] << 8 : 0) | (i + 2 < s.size() ? (uint8_t)s[i + 2] : 0);
+        o += k[v >> 18]; o += k[v >> 12 & 63]; o += i + 1 < s.size() ? k[v >> 6 & 63] : '='; o += i + 2 < s.size() ? k[v & 63] : '=';
+    }
+    return o;
+}
+static std::string Dice(size_t n) { std::random_device d; std::string s; while (s.size() < n) s += Num(d()); s.resize(n); return s; }
+
+namespace {
+struct Node { std::string name, data; bool folder = false; std::vector<Node> kids; };
+struct Item { std::string name, data; int type = 2; uint32_t left = ~0u, right = ~0u, child = ~0u, start = 0xFFFFFFFE; };
+uint32_t Lay(std::vector<Item>& v, const std::vector<Node>& kids) {  // the things of a folder, as a balanced tree
+    std::vector<uint32_t> ids;
+    for (auto& k : kids) { ids.push_back((uint32_t)v.size()); Item i; i.name = To16(k.name); i.data = k.data; i.type = k.folder ? 1 : 2; v.push_back(i); if (k.folder) { uint32_t c = Lay(v, k.kids); v[ids.back()].child = c; } }
+    auto up = [](std::string s) { for (size_t i = 0; i < s.size(); i += 2) if (!s[i + 1] && s[i] >= 'a' && s[i] <= 'z') s[i] = (char)(s[i] - 32); return s; };
+    std::sort(ids.begin(), ids.end(), [&](uint32_t a, uint32_t b) { std::string x = up(v[a].name), y = up(v[b].name); return x.size() != y.size() ? x.size() < y.size() : x < y; });
+    struct T { static uint32_t Go(std::vector<Item>& v, const std::vector<uint32_t>& ids, size_t a, size_t b) { if (a >= b) return ~0u; size_t m = (a + b) / 2; uint32_t l = Go(v, ids, a, m), r = Go(v, ids, m + 1, b); v[ids[m]].left = l; v[ids[m]].right = r; return ids[m]; } };
+    return T::Go(v, ids, 0, ids.size());
+}
+}  // namespace
+static std::string Pack(const std::vector<Node>& top) {  // the container (OLE compound file)
+    std::vector<Item> v(1);
+    v[0].name = To16("Root Entry");
+    v[0].type = 5;
+    uint32_t first = Lay(v, top);
+    v[0].child = first;
+    std::string mini, body;
+    std::vector<uint32_t> miniFat, fat;
+    auto place = [&](const std::string& d) {
+        if (d.empty()) return 0xFFFFFFFEu;
+        uint32_t at = (uint32_t)fat.size(), n = (uint32_t)((d.size() + 511) / 512);
+        for (uint32_t i = 0; i < n; ++i) fat.push_back(i + 1 < n ? at + i + 1 : 0xFFFFFFFE);
+        body += d;
+        body.resize((body.size() + 511) / 512 * 512, '\0');
+        return at;
+    };
+    for (auto& i : v) {
+        if (i.type != 2 || i.data.empty()) continue;
+        if (i.data.size() >= 4096) { i.start = place(i.data); continue; }
+        i.start = (uint32_t)miniFat.size();
+        uint32_t n = (uint32_t)((i.data.size() + 63) / 64);
+        for (uint32_t k = 0; k < n; ++k) miniFat.push_back(k + 1 < n ? i.start + k + 1 : 0xFFFFFFFE);
+        mini += i.data;
+        mini.resize((mini.size() + 63) / 64 * 64, '\0');
+    }
+    v[0].data = mini;
+    v[0].start = place(mini);
+    std::string mf;
+    for (uint32_t x : miniFat) mf += Num(x);
+    while (mf.size() % 512) mf += '\xFF';
+    uint32_t miniAt = place(mf), miniCount = (uint32_t)(mf.size() / 512);
+    std::string dir;
+    for (auto& i : v) {
+        std::string e = i.name.substr(0, 62);
+        size_t len = e.size() + 2;
+        e.resize(64, '\0');
+        e += (char)len; e += '\0'; e += (char)i.type; e += '\1';
+        e += Num(i.left) + Num(i.right) + Num(i.child) + std::string(16 + 4 + 16, '\0') + Num(i.type == 1 ? 0 : i.start) + Num((uint32_t)i.data.size()) + Num(0);
+        dir += e;
+    }
+    while (dir.size() % 512) { std::string e(64, '\0'); e += std::string(4, '\0'); e += Num(~0u) + Num(~0u) + Num(~0u); e.resize(128, '\0'); dir += e; }
+    uint32_t dirAt = place(dir);
+    // the table of sectors holds itself, and beyond 109 sectors its own list
+    uint32_t n = 0, x = 0;
+    for (;;) { uint32_t all = (uint32_t)fat.size() + n + x, need = (all + 127) / 128, more = need > 109 ? (need - 109 + 126) / 127 : 0; if (need == n && more == x) break; n = need; x = more; }
+    uint32_t fatAt = (uint32_t)fat.size(), listAt = fatAt + n;
+    for (uint32_t i = 0; i < n; ++i) fat.push_back(0xFFFFFFFD);
+    for (uint32_t i = 0; i < x; ++i) fat.push_back(0xFFFFFFFC);
+    while (fat.size() < (size_t)n * 128) fat.push_back(0xFFFFFFFF);
+    std::string h("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 8);
+    h += std::string(16, '\0') + std::string("\x3E\0\x03\0\xFE\xFF\x09\0\x06\0", 10) + std::string(6 + 4, '\0');
+    h += Num(n) + Num(dirAt) + Num(0) + Num(4096) + Num(miniCount ? miniAt : 0xFFFFFFFE) + Num(miniCount) + Num(x ? listAt : 0xFFFFFFFE) + Num(x);
+    for (uint32_t i = 0; i < 109; ++i) h += Num(i < n ? fatAt + i : 0xFFFFFFFF);
+    std::string out = h + body;
+    for (uint32_t s : fat) out += Num(s);
+    for (uint32_t i = 0; i < x; ++i) { for (uint32_t k = 0; k < 127; ++k) { uint32_t q = 109 + i * 127 + k; out += Num(q < n ? fatAt + q : 0xFFFFFFFF); } out += Num(i + 1 < x ? listAt + i + 1 : 0xFFFFFFFE); }
+    return out;
+}
+std::string Seal(const std::string& file, const std::string& password) {
+    if (file.size() > 0x7FF00000) return "";
+    const int spin = 100000;
+    std::string pw = To16(password), dataSalt = Dice(16), keySalt = Dice(16), secret = Dice(32), check = Dice(16);
+    std::string h = pdf::Sha512(keySalt + pw);
+    for (int i = 0; i < spin; ++i) h = pdf::Sha512(Num((uint32_t)i) + h);
+    auto key = [&](const char* block) { return pdf::Sha512(h + std::string(block, 8)).substr(0, 32); };
+    std::string verIn = pdf::AesCbcEncrypt(key("\xfe\xa7\xd2\x76\x3b\x4b\x9e\x79"), keySalt, check);
+    std::string verHash = pdf::AesCbcEncrypt(key("\xd7\xaa\x0f\x6d\x30\x61\x34\x4e"), keySalt, pdf::Sha512(check));
+    std::string keyValue = pdf::AesCbcEncrypt(key("\x14\x6e\x0b\xe7\xab\xac\xd0\xd6"), keySalt, secret);
+    std::string pack = Num((uint32_t)file.size()) + Num(0);
+    pack.reserve(file.size() + 64);
+    for (size_t p = 0, n = 0; p < file.size(); p += 4096, ++n) {
+        std::string part = file.substr(p, 4096);
+        part.resize((part.size() + 15) / 16 * 16, '\0');
+        pack += pdf::AesCbcEncrypt(secret, pdf::Sha512(dataSalt + Num((uint32_t)n)).substr(0, 16), part);
+    }
+    // so that Office sees when somebody changed the file
+    std::string hk = Dice(64), a(128, '\x36'), c(128, '\x5c');
+    for (size_t i = 0; i < 64; ++i) { a[i] = (char)(a[i] ^ hk[i]); c[i] = (char)(c[i] ^ hk[i]); }
+    std::string mac = pdf::Sha512(c + pdf::Sha512(a + pack));
+    auto iv = [&](const char* block) { return pdf::Sha512(dataSalt + std::string(block, 8)).substr(0, 16); };
+    std::string macKey = pdf::AesCbcEncrypt(secret, iv("\x5f\xb2\xad\x01\x0c\xb9\xe1\xf6"), hk), macVal = pdf::AesCbcEncrypt(secret, iv("\xa0\x67\x7f\x02\xb2\x2c\x84\x33"), mac);
+    const std::string kind = "saltSize=\"16\" blockSize=\"16\" keyBits=\"256\" hashSize=\"64\" cipherAlgorithm=\"AES\" cipherChaining=\"ChainingModeCBC\" hashAlgorithm=\"SHA512\" saltValue=\"";
+    std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<encryption xmlns=\"http://schemas.microsoft.com/office/2006/encryption\" xmlns:p=\"http://schemas.microsoft.com/office/2006/keyEncryptor/password\"><keyData " + kind + To64(dataSalt) + "\"/><dataIntegrity encryptedHmacKey=\"" + To64(macKey) + "\" encryptedHmacValue=\"" + To64(macVal) +
+        "\"/><keyEncryptors><keyEncryptor uri=\"http://schemas.microsoft.com/office/2006/keyEncryptor/password\"><p:encryptedKey spinCount=\"" + N(spin) + "\" " + kind + To64(keySalt) + "\" encryptedVerifierHashInput=\"" + To64(verIn) + "\" encryptedVerifierHashValue=\"" + To64(verHash) + "\" encryptedKeyValue=\"" + To64(keyValue) + "\"/></keyEncryptor></keyEncryptors></encryption>";
+    std::string info = std::string("\4\0\4\0\x40\0\0\0", 8) + xml;
+    auto text = [](const std::string& t) { std::string u = To16(t), o = Num((uint32_t)u.size()) + u; while (o.size() % 4) o += '\0'; return o; };
+    std::string one = std::string("\1\0\0\0", 4), id = text("{FF9A3F03-56EF-4613-BDD5-5A41C1D07246}");
+    std::string entry = Num(1) + Num(0) + text("EncryptedPackage") + text("StrongEncryptionDataSpace");
+    Node spaces{"\6DataSpaces", "", true, {
+        {"Version", text("Microsoft.Container.DataSpaces") + one + one + one, false, {}},
+        {"DataSpaceMap", Num(8) + Num(1) + Num((uint32_t)entry.size() + 4) + entry, false, {}},
+        {"DataSpaceInfo", "", true, {{"StrongEncryptionDataSpace", Num(8) + Num(1) + text("StrongEncryptionTransform"), false, {}}}},
+        {"TransformInfo", "", true, {{"StrongEncryptionTransform", "", true, {{"\6Primary", Num(8 + (uint32_t)id.size()) + Num(1) + id + text("Microsoft.Container.EncryptionTransform") + one + one + one + Num(0) + Num(0) + Num(0) + Num(4), false, {}}}}}},
+    }};
+    return Pack({{"EncryptionInfo", info, false, {}}, {"EncryptedPackage", pack, false, {}}, spaces});
 }
 
 }  // namespace old
