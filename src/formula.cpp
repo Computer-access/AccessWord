@@ -396,8 +396,8 @@ static const wchar_t* kKnown =
     L"CHIDIST CHITEST COMPLEX CONFIDENCE COUPDAYS CRITBINOM CUBEVALUE DAVERAGE DB "
     L"DCOUNT DCOUNTA DELTA DGET DISC DMAX DMIN DOLLAR DOLLARDE DPRODUCT DSUM DURATION DVAR "
     L"ERF ERFC ERROR.TYPE EUROCONVERT EXPONDIST FDIST FINV FISHER GAMMADIST GAMMALN GETPIVOTDATA GROWTH "
-    L"HEX2BIN HYPGEOMDIST IMAGE IMSUM INDIRECT INFO INTRATE ISPMT JIS LOGEST LOGINV "
-    L"MDETERM MDURATION MINVERSE MULTINOMIAL ODDFPRICE OFFSET "
+    L"HEX2BIN HYPGEOMDIST IMAGE IMSUM INFO INTRATE ISPMT JIS LOGEST LOGINV "
+    L"MDETERM MDURATION MINVERSE MULTINOMIAL ODDFPRICE "
     L"PHONETIC POISSON PRICE PROB RECEIVED RTD SERIESSUM "
     L"TBILLEQ TDIST TINV TREND TTEST VDB WEBSERVICE WEIBULL YIELD ZTEST STDEVA "
     L"VARA STDEVPA VARPA CHOOSE.COLS TRANSLATE DETECTLANGUAGE REGEXTEST REGEXEXTRACT REGEXREPLACE STOCKHISTORY COPILOT PY ";
@@ -450,7 +450,7 @@ bool GivesSeveralCells(const std::wstring& typed) {
 }
 
 // ---------------------------------------------------------------- the tree
-enum NK { N_VALUE, N_REF, N_FUNC, N_BIN, N_NEG, N_PLUS, N_PCT, N_AT, N_ARRAY, N_MISSING };
+enum NK { N_VALUE, N_REF, N_FUNC, N_BIN, N_NEG, N_PLUS, N_PCT, N_AT, N_ARRAY, N_MISSING, N_SPAN };  // N_SPAN: A1:INDEX(...)
 enum OP { O_ADD, O_SUB, O_MUL, O_DIV, O_POW, O_CAT, O_EQ, O_NE, O_LT, O_LE, O_GT, O_GE };
 struct Arr {
     int rows = 0, cols = 0;
@@ -555,7 +555,17 @@ struct Parser {
     NodeP Percent() {
         NodeP a = Primary();
         while (a && Is(L"%")) { Go(); auto n = std::make_shared<Node>(); n->k = N_PCT; n->a = {a}; a = n; }
-        if (a && Is(L":")) { Go(); if (!Primary()) return nullptr; return Cannot(L"ranges made by a function (A1:INDEX(...))"); }
+        while (a && Is(L":")) {  // from one cell to another, which a function finds
+            Go();
+            NodeP b = Primary();
+            if (!b) return nullptr;
+            for (auto& x : {a, b}) if (x->k != N_REF && x->k != N_FUNC && x->k != N_SPAN) return Fail(L"There is a mistake in the formula: a colon stands between two cells.");
+            auto n = std::make_shared<Node>();
+            n->k = N_SPAN;
+            n->a = {a, b};
+            out.dynamic = out.isVolatile = true;
+            a = n;
+        }
         // a space between two references is their intersection
         if (a && t.space && a->k == N_REF && t.k == TK_REF) { Go(); return Cannot(L"the intersection of two ranges"); }
         return a;
@@ -604,6 +614,8 @@ struct Parser {
             if (!inner.cannot.empty()) return Cannot(inner.cannot);
             out.refs.insert(out.refs.end(), inner.refs.begin(), inner.refs.end());
             out.isVolatile |= inner.isVolatile;
+            out.dynamic |= inner.dynamic;
+            out.random |= inner.random;
             return r;
         }
         case TK_FUNC: {
@@ -612,8 +624,11 @@ struct Parser {
             Go();  // (
             n->k = N_FUNC;
             n->name = name;
+            size_t before = out.refs.size();
             if (!Is(L")")) {
                 for (;;) {
+                    // OFFSET does not read the cell it starts from
+                    if (name == L"OFFSET" && n->a.size() == 1 && n->a[0]->k == N_REF) out.refs.resize(before);
                     if (Is(L",") || Is(L")")) { auto m = std::make_shared<Node>(); m->k = N_MISSING; n->a.push_back(m); }
                     else { NodeP a = Expr(); if (!a) return nullptr; n->a.push_back(a); }
                     if (Is(L",")) { Go(); continue; }
@@ -635,6 +650,8 @@ struct Parser {
             if (it->second.hi >= 0 && cnt > it->second.hi) return Fail(name + L" has too many values between its brackets.");
             n->fn = &it->second;
             if (it->second.isVolatile) out.isVolatile = true;
+            if (name == L"OFFSET" || name == L"INDIRECT") out.dynamic = true;
+            if (name == L"RAND" || name == L"RANDBETWEEN") out.random = true;
             if (name == L"SUBTOTAL") out.hasSubtotal = true;
             return n;
         }
@@ -864,6 +881,17 @@ struct Eval {
         case N_MISSING: { Res r; r.missing = true; return r; }
         case N_REF: return Res::Range(n.ref);
         case N_ARRAY: return Res::Array(n.arr);
+        case N_SPAN: {
+            Res x = Go(*n.a[0], array), y = Go(*n.a[1], array);
+            for (Res* q : {&x, &y}) if (q->k != Res::RANGE) { Value v = One(*q); return v.IsErr() ? v : Value::Error(E_REF); }
+            if (x.ref.sheet != y.ref.sheet) return Value::Error(E_VALUE);
+            Ref r = x.ref;
+            r.r1 = std::min(r.r1, y.ref.r1);
+            r.c1 = std::min(r.c1, y.ref.c1);
+            r.r2 = std::max(r.r2, y.ref.r2);
+            r.c2 = std::max(r.c2, y.ref.c2);
+            return Res::Range(r);
+        }
         case N_AT: { Res x = Go(*n.a[0], array); return One(x); }
         case N_PLUS: return Go(*n.a[0], array);
         case N_NEG: case N_PCT: {
@@ -1622,6 +1650,74 @@ static Res FIndex(ARGS) {
     for (int i = 0; i < o->rows; ++i) for (int j = 0; j < o->cols; ++j) o->v.push_back(a[0].a->At(ri ? ri - 1 : i, ci ? ci - 1 : j));
     return Res::Array(o);
 }
+static Res FOffset(ARGS) {
+    if (a[0].k != Res::RANGE) { Value v = e.One(a[0]); return v.IsErr() ? v : Value::Error(E_VALUE); }
+    Ref g = a[0].ref;
+    NUMOPT(1, down, 0);
+    NUMOPT(2, right, 0);
+    NUMOPT(3, h, g.r2 - g.r1 + 1);
+    NUMOPT(4, w, g.c2 - g.c1 + 1);
+    down = std::trunc(down); right = std::trunc(right); h = std::trunc(h); w = std::trunc(w);
+    if (!h || !w) return Value::Error(E_REF);
+    double r1 = g.r1 + down, c1 = g.c1 + right, r2 = r1 + h - 1, c2 = c1 + w - 1;
+    if (h < 0) { r2 = r1; r1 += h + 1; }
+    if (w < 0) { c2 = c1; c1 += w + 1; }
+    if (r1 < 0 || c1 < 0 || r2 >= kMaxRow || c2 >= kMaxCol) return Value::Error(E_REF);
+    g.r1 = (int)r1; g.c1 = (int)c1; g.r2 = (int)r2; g.c2 = (int)c2;
+    return Res::Range(g);
+}
+// R2C3, R[-1]C, as the other way of writing a cell
+static bool R1C1(const std::wstring& t, size_t& i, int r0, int c0, int& r, int& c) {
+    for (int k = 0; k < 2; ++k) {
+        if (i >= t.size() || towupper(t[i]) != (k ? L'C' : L'R')) return false;
+        ++i;
+        bool rel = i < t.size() && t[i] == L'[';
+        if (rel) ++i;
+        bool neg = rel && i < t.size() && t[i] == L'-';
+        if (neg) ++i;
+        long long n = 0;
+        size_t b = i;
+        while (i < t.size() && Digit(t[i]) && i - b < 8) n = n * 10 + (t[i++] - L'0');
+        bool any = i > b;
+        if (rel && (!any || i >= t.size() || t[i++] != L']')) return false;
+        long long v = !any ? (k ? c0 : r0) : rel ? (k ? c0 : r0) + (neg ? -n : n) : n - 1;
+        if (v < 0 || v >= (k ? kMaxCol : kMaxRow)) return false;
+        (k ? c : r) = (int)v;
+    }
+    return true;
+}
+static Res FIndirect(ARGS) {
+    TEXTARG(0, t);
+    BOOLOPT(1, a1, true);
+    while (!t.empty() && iswspace(t.back())) t.pop_back();
+    while (!t.empty() && iswspace(t[0])) t.erase(0, 1);
+    if (t.empty()) return Value::Error(E_REF);
+    if (!a1) {
+        int sheet = e.cx.sheet;
+        size_t x = t.rfind(L'!'), i = 0;
+        if (x != std::wstring::npos) {
+            std::wstring n = t.substr(0, x);
+            if (n.size() > 1 && n[0] == L'\'' && n.back() == L'\'') { n = n.substr(1, n.size() - 2); for (size_t q = 0; (q = n.find(L"\'\'", q)) != std::wstring::npos; ++q) n.erase(q, 1); }
+            sheet = e.Src().SheetIndex(n);
+            i = x + 1;
+        }
+        Ref g;
+        if (sheet < 0 || !R1C1(t, i, e.cx.r, e.cx.c, g.r1, g.c1)) return Value::Error(E_REF);
+        g.sheet = sheet;
+        g.r2 = g.r1; g.c2 = g.c1;
+        if (i < t.size()) {
+            if (t[i++] != L':' || !R1C1(t, i, e.cx.r, e.cx.c, g.r2, g.c2) || i < t.size()) return Value::Error(E_REF);
+            if (g.r1 > g.r2) std::swap(g.r1, g.r2);
+            if (g.c1 > g.c2) std::swap(g.c1, g.c2);
+        }
+        return Res::Range(g);
+    }
+    Compiled in;
+    Parser p(t, e.Src(), in, e.cx.sheet, 0);
+    NodeP n = p.Expr();
+    if (!n || p.t.k != TK_END || !in.problem.empty() || !in.cannot.empty() || n->k != N_REF) return Value::Error(E_REF);
+    return Res::Range(n->ref);
+}
 template <bool R> static Res FRowCol(ARGS) {
     if (a.empty()) return Value::Num((R ? e.cx.r : e.cx.c) + 1);
     if (a[0].k != Res::RANGE) return Value::Error(E_VALUE);
@@ -2343,6 +2439,7 @@ static const std::map<std::wstring, FnInfo>& Functions() {
         {L"IFS", {FIfs2, 2, -1, true, false}}, {L"SWITCH", {FSwitch, 3, -1, true, false}}, {L"CHOOSE", {FChoose, 2, -1, true, false}},
         {L"VLOOKUP", {FVHLookup<true>, 3, 4, false, false}}, {L"HLOOKUP", {FVHLookup<false>, 3, 4, false, false}},
         {L"LOOKUP", {FLookup, 2, 3, false, false}}, {L"MATCH", {FMatch, 2, 3, false, false}}, {L"INDEX", {FIndex, 2, 3, false, false}},
+        {L"OFFSET", {FOffset, 3, 5, false, true}}, {L"INDIRECT", {FIndirect, 1, 2, false, true}},
         {L"XLOOKUP", {FXLookup, 3, 6, false, false}}, {L"XMATCH", {FXMatch, 2, 4, false, false}},
         {L"ROW", {FRowCol<true>, 0, 1, false, false}}, {L"COLUMN", {FRowCol<false>, 0, 1, false, false}},
         {L"ROWS", {FRowsCols<true>, 1, 1, false, false}}, {L"COLUMNS", {FRowsCols<false>, 1, 1, false, false}},

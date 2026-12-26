@@ -867,34 +867,16 @@ static bool ChartBook(const Chart& c, std::string& xml, std::string& book) {
     bool ok = w.Save(name, err) && ReadBytes(name, book);
     DeleteFileW(name.c_str());
     DeleteFileW(file);
-    std::string sheet = "'" + WideToUtf8(w.sheets[0].name) + "'!";
-    P d = xd::Parse(ChartXml(c));
-    if (!ok || !d) return false;
-    int j = 0;
-    std::string last = std::to_string(c.cats.size() + 1);
-    xd::Walk(*d, [&](Node& n) {
-        if (!n.Is("c:ser")) return true;
-        std::string col = WideToUtf8(xl::ColName(j + 1));
-        ++j;
-        auto ref = [&](Node* k, const char* lit, const char* kind, const char* cache, const std::string& where) {
-            if (!k) return;
-            P r = xd::Make(kind), f = xd::Make("c:f"), q = xd::Make(cache);
-            f->SetText(sheet + where);
-            if (Node* l = k->Kid(lit)) q->kids = l->kids;
-            else if (Node* v = k->Kid("c:v")) { q->Add(xd::Make("c:ptCount", {{"val", "1"}})); P pt = xd::Make("c:pt", {{"idx", "0"}}); pt->Add(xd::Clone(*v)); q->Add(pt); }
-            r->Add(f);
-            r->Add(q);
-            k->kids = {r};
-        };
-        ref(n.Kid("c:tx"), "", "c:strRef", "c:strCache", "$" + col + "$1");
-        ref(n.Kid("c:cat"), "c:strLit", "c:strRef", "c:strCache", "$A$2:$A$" + last);
-        ref(n.Kid("c:xVal"), "c:numLit", "c:numRef", "c:numCache", "$A$2:$A$" + last);
-        ref(n.Kid("c:val"), "c:numLit", "c:numRef", "c:numCache", "$" + col + "$2:$" + col + "$" + last);
-        ref(n.Kid("c:yVal"), "c:numLit", "c:numRef", "c:numCache", "$" + col + "$2:$" + col + "$" + last);
-        return false;
-    });
-    xml = xd::Document(*d);
-    return true;
+    std::string sheet = "'" + WideToUtf8(w.sheets[0].name) + "'!", last = std::to_string(c.cats.size() + 1);
+    ChartRefs refs;
+    refs.cats = sheet + "$A$2:$A$" + last;
+    for (size_t j = 0; j < c.series.size(); ++j) {
+        std::string col = WideToUtf8(xl::ColName((int)j + 1));
+        refs.names.push_back(sheet + "$" + col + "$1");
+        refs.vals.push_back(sheet + "$" + col + "$2:$" + col + "$" + last);
+    }
+    xml = ChartXmlFor(c, refs);
+    return ok && !xml.empty();
 }
 static void InsertChart() {
     Chart c;

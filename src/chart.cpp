@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cwchar>
 
+#include "xdom.h"
 #include "xml.h"
 
 // ---------------------------------------------------------------- reading
@@ -358,4 +359,35 @@ std::string ChartDrawingRun(const Chart& c, const std::string& rid, int docPrId)
            "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" "
            "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:id=\"" + rid +
            "\"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>";
+}
+
+std::string ChartXmlFor(const Chart& c, const ChartRefs& r) {
+    using xd::Node;
+    using xd::P;
+    P d = xd::Parse(ChartXml(c));
+    if (!d) return "";
+    size_t j = 0;
+    xd::Walk(*d, [&](Node& n) {
+        if (!n.Is("c:ser")) return true;
+        size_t k = j++;
+        auto ref = [&](const char* name, const char* lit, const char* kind, const char* cache, const std::string& where) {
+            Node* x = n.Kid(name);
+            if (!x || where.empty()) return;
+            P o = xd::Make(kind), f = xd::Make("c:f"), q = xd::Make(cache);
+            f->SetText(where);
+            if (Node* l = *lit ? x->Kid(lit) : nullptr) q->kids = l->kids;
+            else if (Node* v = x->Kid("c:v")) { q->Add(xd::Make("c:ptCount", {{"val", "1"}})); P pt = xd::Make("c:pt", {{"idx", "0"}}); pt->Add(xd::Clone(*v)); q->Add(pt); }
+            o->Add(f);
+            o->Add(q);
+            x->kids = {o};
+        };
+        std::string name = k < r.names.size() ? r.names[k] : "", vals = k < r.vals.size() ? r.vals[k] : "";
+        ref("c:tx", "", "c:strRef", "c:strCache", name);
+        ref("c:cat", "c:strLit", "c:strRef", "c:strCache", r.cats);
+        ref("c:xVal", "c:numLit", "c:numRef", "c:numCache", r.cats);
+        ref("c:val", "c:numLit", "c:numRef", "c:numCache", vals);
+        ref("c:yVal", "c:numLit", "c:numRef", "c:numCache", vals);
+        return false;
+    });
+    return xd::Document(*d);
 }

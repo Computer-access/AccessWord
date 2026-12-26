@@ -4,6 +4,7 @@
 // Build with GCC (MinGW-w64): see build.cmd.
 
 #include <windows.h>
+#include <uiautomationcore.h>
 #include <commctrl.h>
 #include <commdlg.h>
 #include <richedit.h>
@@ -201,6 +202,33 @@ static struct {
 } g_uia;
 static bool g_nvdaAnswers = false;
 
+// What Windows wants to know about the window that a message comes from: only which window it is.
+struct MessageSource : IRawElementProviderSimple {
+    HWND w;
+    LONG refs = 1;
+    explicit MessageSource(HWND h) : w(h) {}
+    virtual ~MessageSource() {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** p) override {
+        if (!p) return E_POINTER;
+        *p = nullptr;
+        // the number of IRawElementProviderSimple, from Microsoft's UIAutomationCore.h
+        static const IID kSimple = {0xd6dd68d1, 0x86fd, 0x4332, {0x86, 0x66, 0x9a, 0xbe, 0xde, 0xa2, 0xd2, 0x4c}};
+        if (id != IID_IUnknown && id != kSimple) return E_NOINTERFACE;
+        *p = static_cast<IRawElementProviderSimple*>(this);
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&refs); }
+    ULONG STDMETHODCALLTYPE Release() override { LONG n = InterlockedDecrement(&refs); if (!n) delete this; return n; }
+    HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions* o) override { *o = ProviderOptions_ServerSideProvider; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID, IUnknown** p) override { *p = nullptr; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID, VARIANT* v) override { v->vt = VT_EMPTY; return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** p) override {
+        *p = nullptr;
+        return g_uia.host ? g_uia.host(w, reinterpret_cast<IUnknown**>(p)) : E_FAIL;
+    }
+};
+
 static void LoadUia() {
     HMODULE m = LoadLibraryExW(L"UIAutomationCore.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!m) return;
@@ -215,8 +243,10 @@ static void Notify(const std::wstring& text, bool interrupt) {
     DWORD owner = 0;
     GetWindowThreadProcessId(w, &owner);
     if (owner != GetCurrentProcessId()) return;
-    IUnknown* p = nullptr;
-    if (FAILED(g_uia.host(w, &p)) || !p) return;
+    GUITHREADINFO gi{};
+    gi.cbSize = sizeof(gi);
+    if (GetGUIThreadInfo(GetWindowThreadProcessId(w, nullptr), &gi) && gi.hwndFocus) w = gi.hwndFocus;
+    IRawElementProviderSimple* p = new MessageSource(w);
     BSTR t = SysAllocString(text.c_str()), id = SysAllocString(L"AccessOffice");
     g_uia.raise(p, 4, interrupt ? 1 : 2, t, id);  // NotificationKind_Other; ImportantMostRecent or All
     SysFreeString(t);
@@ -4078,7 +4108,7 @@ static void MakeEditors(bool again) {
         SystemLibrary(L"Msftedit.dll");
         g_edit = CreateWindowExW(0, MSFTEDIT_CLASS, L"",
                                  WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_SAVESEL | WS_TABSTOP,
-                                 0, 0, 0, 0, g_main, (HMENU)(UINT_PTR)IDC_EDIT, g_inst, nullptr);
+                                 0, 0, 900, 600, g_main, (HMENU)(UINT_PTR)IDC_EDIT, g_inst, nullptr);  // wide enough for the test page
         g_hidden = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | ES_MULTILINE, 0, 0, 600, 400, g_main,
                                    (HMENU)(UINT_PTR)IDC_HIDDEN, g_inst, nullptr);
         if (g_edit) PrepareRich(g_edit);
