@@ -9,7 +9,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest]
-        part: [nvda, nvda plain]
+        part: [nvda, files]
+        include:
+          - {os: windows-11-arm, part: use}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

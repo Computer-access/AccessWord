@@ -108,6 +108,10 @@ class Package:
 
     def start(self, arguments="", wait=True):
         """As the Start menu does it. Gives the process."""
+        send(0x87, 0, 0)  # F24: whoever had the last key may bring a program to the front
+        send(0x87, 0, 2)
+        time.sleep(0.2)
+        u.AllowSetForegroundWindow(-1)
         if PLAIN:  # the same program without a package, to compare
             with zipfile.ZipFile(self.signed) as z:
                 z.extractall(os.path.join(ROOT, "build", "plain"))
@@ -116,6 +120,7 @@ class Package:
             return p
         o, pid = P(), w.DWORD()
         ctypes.windll.ole32.CoCreateInstance(guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"), None, 4, guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), ctypes.byref(o))
+        ctypes.windll.ole32.CoAllowSetForegroundWindow(o, None)
         r = Com(o).call(3, self.family + "!App", arguments, 0, ctypes.byref(pid), types=(w.LPCWSTR, w.LPCWSTR, ctypes.c_int, P))
         if r:
             raise SystemExit(f"FAIL  the program does not start: {r & 0xffffffff:08x}")
@@ -489,6 +494,8 @@ def shots(package):
 def main():
     part = sys.argv[1]
     ctypes.windll.ole32.OleInitialize(None)
+    # Windows 11 on GitHub's computers has its first-start questions over everything
+    subprocess.run(["taskkill", "/f", "/im", "WWAHost.exe"], capture_output=True)
     package = Package()
     if part.startswith("selftest-"):
         selftest(package, part.split("-")[1])
