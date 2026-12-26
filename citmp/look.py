@@ -31,6 +31,10 @@ $b.Save('{f}')"""
 for what in (KN, "Counted too", "किन्तु बौद्ध दो मानते"):
     c = crop(what)
     if c: print(what, "like Windows draws it:", round(same(c, windows(what, "Nirmala UI")), 2), " another text:", round(same(c, windows("ಬೇರೆ ಪಠ್ಯ ಇಲ್ಲಿ ಇದೆ ನೋಡಿ ಬೇರೆ", "Nirmala UI")), 2), c.size)
+def art(im):
+    a = ink(im).resize((170, 26)); return "\n".join("".join("#" if a.getpixel((x, y)) > 90 else "." for x in range(170)) for y in range(26))
+c = crop("किन्तु बौद्ध दो मानते")
+print(art(c)); print(); print(art(windows("किन्तु बौद्ध दो मानते", "Nirmala UI")))
 for f in ("own", "from_word", "from_sheet", "from_slides"):
     d = p.PdfDocument(rf"build\test\{f}.pdf"); raw = set()
     for i in range(len(d)):
