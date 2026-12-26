@@ -1,0 +1,67 @@
+!say save as PDF from the three editors, through the menus
+!start build\test\word_sample.docx
+alt+f
+p
+!path build\test\w1.pdf
+enter
+!wait 3
+!shot word
+alt+f
+d
+!path build\test\w1.pdf
+enter
+!wait 2
+!title
+down
+down
+down
+ctrl+f6
+!title
+!kill
+!start build\test\excel_sample.xlsx
+alt+f
+p
+enter
+!wait 1
+!path build\test\s1.pdf
+enter
+!wait 3
+!title
+down
+!kill
+!start build\test\s1.pdf
+!title
+!shot sheetpdf
+down
+down
+down
+down
+right
+right
+right
+left
+ctrl+right
+!kill
+!start build\test\powerpoint_sample.pptx
+alt+f
+p
+enter
+!wait 1
+!path build\test\p1.pdf
+enter
+!wait 3
+!title
+!kill
+!start build\test\p1.pdf
+!wait 1
+down
+down
+h
+h
+h
+g
+t
+f1
+esc
+!kill
+!cmd dir build\test\*.pdf

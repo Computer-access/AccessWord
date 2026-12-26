@@ -1263,12 +1263,13 @@ void FindEdges(Page& p, const std::vector<const Page*>& near) {
         if (v.size() > 2) v.resize(2);
         return v;
     };
+    if (p.tagged) return;  // the file itself says what is only decoration
     std::vector<Para*> found;
     for (int side = 0; side < 2; ++side) {
         auto mine = ends(p, side == 0);
         for (size_t i = 0; i < mine.size(); ++i) {
             if (mine[i]->kind == K_EDGE) continue;
-            if (mine[i]->text.size() > 140 || mine[i]->breaks.size() > 1) break;
+            if (mine[i]->text.size() > 120 || !mine[i]->breaks.empty()) break;
             std::wstring key = EdgeKey(mine[i]->text);
             bool same = false;
             for (const Page* q : near) if (q) for (const Para* x : ends(*q, side == 0)) if (std::fabs(x->top - mine[i]->top) < 4 && x->text.size() <= 140 && EdgeKey(x->text) == key) same = true;

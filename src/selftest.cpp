@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "pdfui.h"
 #include "sheetui.h"
 #include "slideui.h"
 #include "app.h"
@@ -1374,6 +1375,7 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestAnnouncements();
     TestWorkbooks(workDir, Check);
     TestSlides(workDir, Check);
+    TestPdf(workDir, Check);
     TestNewDocument(workDir);
     TestBigDocument(workDir);
     TestWordSample(workDir);
