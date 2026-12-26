@@ -98,6 +98,7 @@ BEGIN
         MENUITEM "&Picture...\tCtrl+Shift+P",   IDM_INS_PICTURE
         MENUITEM "&Table...\tCtrl+Shift+T",     IDM_INS_TABLE
         MENUITEM "Co&mment...\tShift+F2",       IDM_INS_COMMENT
+        MENUITEM "Header and Foote&r...",        IDM_INS_EDGES
         MENUITEM "&Hyperlink...\tCtrl+K",        IDM_INS_LINK
         MENUITEM "Page &Break\tCtrl+Enter",      IDM_INS_PAGEBREAK
         MENUITEM "&Date and Time",               IDM_INS_DATETIME
@@ -199,6 +200,9 @@ BEGIN
     BEGIN
         MENUITEM "&Sort Paragraphs...	F9",      IDM_TOOLS_SORT
         MENUITEM "&Word Count...",               IDM_TOOLS_WORDCOUNT
+        MENUITEM "&Tracked Changes...",          IDM_TOOLS_CHANGES
+        MENUITEM "&Letters From an Excel List...", IDM_TOOLS_LETTERS
+        MENUITEM "&Check the Document...",       IDM_TOOLS_CHECKDOC
         MENUITEM "&Repaginate",                  IDM_TOOLS_REPAGINATE
         MENUITEM "&Preferences...",              IDM_TOOLS_PREFS
     END

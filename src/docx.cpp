@@ -10,6 +10,7 @@
 #include <functional>
 
 #include "chart.h"
+#include "oldfile.h"
 #include "oldopen.h"
 #include "table.h"
 #include "render.h"
@@ -264,8 +265,9 @@ void ParseRun(Ctx& c, const XTok& start, Para& p, const std::wstring& link, bool
         if (n == "w:noBreakHyphen") { text += L'-'; c.r.SkipElement(t); continue; }
         if (n == "w:sym") {
             unsigned long ch = strtoul(std::string(t.Attr("w:char")).c_str(), nullptr, 16);
-            if (ch >= 0xF000 && ch <= 0xF0FF) ch -= 0xF000;
-            if (ch) text += (wchar_t)ch;
+            uint32_t sign = old::SignOf(XmlUnescape(t.Attr("w:font")), (uint32_t)ch);  // as a sign that is read, not a letter
+            if (!sign) sign = ch >= 0xF000 && ch <= 0xF0FF ? ch - 0xF000 : ch;
+            if (sign) text += (wchar_t)sign;
             c.r.SkipElement(t);
             continue;
         }
@@ -1647,10 +1649,23 @@ void NewDocument(Document& d) {
 }
 
 // ---------------------------------------------------------------- public: load
+static bool LoadParts(const std::shared_ptr<zipx::Reader>& pkg, Document& out, std::wstring& error);
 bool LoadDocx(const std::wstring& path, Document& out, std::wstring& error) {
     auto pkg = std::make_shared<zipx::Reader>();
+    Origin from;
+    if (!OpenOffice(path, OFFICE_WORD, *pkg, error, from)) return false;
+    if (!LoadParts(pkg, out, error)) return false;
+    out.origin = from;
+    out.path = path;
+    return true;
+}
+bool LoadDocxData(std::string data, Document& out, std::wstring& error) {
+    auto pkg = std::make_shared<zipx::Reader>();
+    if (!pkg->OpenData(std::move(data))) { error = L"This is not a Word document (.docx)."; return false; }
+    return LoadParts(pkg, out, error);
+}
+static bool LoadParts(const std::shared_ptr<zipx::Reader>& pkg, Document& out, std::wstring& error) {
     Document d;
-    if (!OpenOffice(path, OFFICE_WORD, *pkg, error, d.origin)) return false;
     d.displayFont = out.displayFont;
     std::string rootRels;
     if (pkg->Read("_rels/.rels", rootRels))
@@ -1706,14 +1721,16 @@ bool LoadDocx(const std::wstring& path, Document& out, std::wstring& error) {
     if (d.blocks.empty()) { d.blocks.emplace_back(); }
     Paginate(d, true);
     d.pkg = pkg;
-    d.path = path;
     d.modified = false;
     out = std::move(d);
     return true;
 }
 
 // ---------------------------------------------------------------- public: save
-bool SaveDocx(Document& d, const std::wstring& path, std::wstring& error) {
+static bool SaveParts(Document& d, const std::wstring& path, std::string* data, std::wstring& error);
+bool SaveDocx(Document& d, const std::wstring& path, std::wstring& error) { return SaveParts(d, path, nullptr, error); }
+bool SaveDocxData(const Document& d, std::string& data, std::wstring& error) { Document c = d; return SaveParts(c, L"", &data, error); }
+static bool SaveParts(Document& d, const std::wstring& path, std::string* data, std::wstring& error) {
     SaveCtx s(d);
     std::string& relsXml = d.ownParts[d.relsPart];
     for (auto& r : ParseRels(relsXml)) s.relIds.insert(r.id);
@@ -1898,6 +1915,7 @@ bool SaveDocx(Document& d, const std::wstring& path, std::wstring& error) {
     }
     for (auto& [n, x] : own)
         if (!written.count(n)) { w.Add(n, x); written.insert(n); }
+    if (data) { *data = w.Bytes(); return true; }
     if (!WriteFileAtomic(path, w)) {
         error = L"The file could not be saved. Check that it is not open in another program and that the folder can be written.";
         return false;

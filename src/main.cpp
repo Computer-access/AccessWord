@@ -45,6 +45,8 @@
 #include "slideui.h"
 #include "sort.h"
 #include "table.h"
+#include "wordmore.h"
+#include "workbook.h"
 #include "xml.h"
 
 // ---------------------------------------------------------------- globals
@@ -516,6 +518,7 @@ struct DocState {
     int page = 0;
     LONG caret = 0;
     std::wstring said;  // spoken after the undo
+    std::shared_ptr<Document> whole;  // when more than the paragraphs was changed
 };
 static std::vector<DocState> g_docUndo;
 static bool g_docUndoStale = false;
@@ -527,7 +530,7 @@ static void DropDocUndo() {
 
 static void KeepForUndo(LONG caret, const std::wstring& said) {
     if (g_docUndoStale) DropDocUndo();
-    g_docUndo.push_back({g_doc.blocks, g_doc.pageStart, g_doc.wordPage, g_doc.modified, g_page, caret, said});
+    g_docUndo.push_back({g_doc.blocks, g_doc.pageStart, g_doc.wordPage, g_doc.modified, g_page, caret, said, nullptr});
     // up to 20 steps in a small document, fewer in a very big one
     size_t total = 0;
     for (auto& u : g_docUndo) total += u.blocks.size();
@@ -543,6 +546,7 @@ static bool UndoDocument() {
     g_docUndo.pop_back();
     g_docUndoStale = false;
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);  // the page on screen is not part of the old document
+    if (u.whole) g_doc = std::move(*u.whole);
     g_doc.blocks = std::move(u.blocks);
     g_doc.pageStart = std::move(u.pageStart);
     g_doc.wordPage = std::move(u.wordPage);
@@ -3635,6 +3639,195 @@ static void WordCount() {
     ShowText(L"Word Count", s);
 }
 
+// ---------------------------------------------------------------- changes in the file's own XML
+static bool Rework(const std::wstring& undone, const std::function<void(wm::Parts&)>& change, bool asNew = false) {
+    CommitPage();
+    HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+    std::string bytes;
+    std::wstring err;
+    wm::Parts p;
+    Document nd;
+    nd.displayFont = g_doc.displayFont;
+    int block = BlockAt(Layout(g_page), Caret());
+    bool ok = SaveDocxData(g_doc, bytes, err);
+    if (ok && (ok = p.Open(std::move(bytes)))) { change(p); ok = LoadDocxData(p.Bytes(), nd, err); }
+    SetCursor(old);
+    if (!ok) { Msg(L"This could not be done, and nothing was changed. " + err, MB_ICONERROR); return false; }
+    if (asNew) { nd.path.clear(); }
+    else {
+        KeepForUndo(Caret(), undone);
+        nd.path = g_doc.path;
+        nd.origin = g_doc.origin;
+        auto whole = std::make_shared<Document>(std::move(g_doc));
+        whole->blocks.clear();
+        g_docUndo.back().whole = whole;
+    }
+    g_doc = std::move(nd);
+    g_doc.modified = true;
+    SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+    if (block >= (int)g_doc.blocks.size() || asNew) block = asNew ? 0 : (int)g_doc.blocks.size() - 1;
+    int pg = g_doc.PageOfBlock(block);
+    ShowPage(pg, 0, 0);
+    if (!asNew) SetCaret(Layout(pg).blockStart[block - g_doc.PageBegin(pg)]);
+    UpdateTitle();
+    UpdateStatus();
+    return true;
+}
+
+static void TrackedChanges() {
+    CommitPage();
+    auto v = wm::TrackedIn(g_doc);
+    if (v.empty()) { Speak(L"This document has no tracked changes."); return; }
+    std::wstring n = std::to_wstring(v.size()) + (v.size() == 1 ? L" change" : L" changes");
+    std::vector<QuickItem> items;
+    int here = BlockAt(Layout(g_page), Caret());
+    for (auto& t : v) items.push_back({t.Words(), L"", 0});
+    items.push_back({L"Accept all " + n + L": the new text stays", L"", 0});
+    items.push_back({L"Reject all " + n + L": the old text comes back", L"", 0});
+    (void)here;
+    int k = QuickPick(g_main, L"Tracked Changes: " + n, L"&Type a part of the text, or press the down arrow. Accept all and Reject all are at the end:", items);
+    if (k < 0) return;
+    if (k >= (int)v.size()) {
+        bool yes = k == (int)v.size();
+        if (Rework(L"The tracked changes are back.", [&](wm::Parts& p) { wm::Settle(p, yes, nullptr); })) SpeakAfterDialog((yes ? L"Accepted " : L"Rejected ") + n + L". Ctrl+Z brings them back.");
+        return;
+    }
+    wm::Tracked t = v[k];
+    std::vector<QuickItem> what{{L"Go to this place", L"", 0}, {L"Accept this change", L"", 0}, {L"Reject this change", L"", 0}};
+    int w = QuickPick(g_main, t.Words(), L"&What to do:", what);
+    if (w < 0) return;
+    if (w == 0) {
+        if (t.block < 0) SpeakAfterDialog(L"It is in a note, or at the top or bottom of the pages."); else GoTo(Target{t.block, nullptr}, Shorten(g_doc.blocks[t.block].First().Text(), 300));
+        return;
+    }
+    if (t.block >= 0) GoTo(Target{t.block, nullptr}, L"");
+    if (Rework(L"The tracked change is back.", [&](wm::Parts& p) { wm::Settle(p, w == 1, &t.ids); })) SpeakAfterDialog(w == 1 ? L"Accepted." : L"Rejected.");
+}
+
+static void HeaderFooter() {
+    CommitPage();
+    std::string bytes;
+    std::wstring err;
+    wm::Parts p;
+    if (!SaveDocxData(g_doc, bytes, err) || !p.Open(std::move(bytes))) return;
+    auto v = wm::Edges(p);
+    std::vector<QuickItem> items;
+    for (auto& e : v) {
+        std::wstring n = e.header ? L"Header" : L"Footer", t = e.text;
+        if (e.type == "first") n += L" of the first page"; else if (e.type == "even") n += L" of even pages"; else n += L" of all pages";
+        if (e.section) n += L", section " + std::to_wstring(e.section + 1);
+        for (auto& c : t) if (c < 32) c = L' ';
+        items.push_back({n + L": " + (t.find_first_not_of(L" ") == std::wstring::npos ? L"empty" : Shorten(t, 200)) + (e.other ? L", also has a picture or a table" : L""), L"", 0});
+    }
+    int k = QuickPick(g_main, L"Header and Footer", L"&Header at the top or footer at the bottom of each page:", items);
+    if (k < 0) return;
+    std::wstring t, was;
+    for (wchar_t c : v[k].text) { if (c == L'\n') t += L"\r\n"; else t += c; }
+    was = t;
+    if (!AskLong(v[k].header ? L"Header" : L"Footer", L"&Text. {page} is the number of the page, {pages} how many there are:", t) || t == was) return;
+    if (Rework(v[k].header ? L"The old header is back." : L"The old footer is back.", [&](wm::Parts& q) { wm::SetEdge(q, v[k], t); })) SpeakAfterDialog(v[k].header ? L"The header is changed." : L"The footer is changed.");
+}
+
+// Letters: the document once for each row of an Excel list, with the texts of the row in it.
+static std::wstring g_listPath;
+static void LettersFromList() {
+    CommitPage();
+    for (;;) {
+        if (g_listPath.empty() || GetFileAttributesW(g_listPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            wchar_t b[MAX_PATH * 4] = L"";
+            OPENFILENAMEW o{};
+            o.lStructSize = sizeof(o);
+            o.hwndOwner = g_main;
+            o.lpstrFile = b;
+            o.nMaxFile = MAX_PATH * 4;
+            o.lpstrTitle = L"The Excel List With the Names";
+            o.lpstrFilter = L"Excel lists (*.xlsx;*.xls;*.csv)\0*.xlsx;*.xls;*.xlsm;*.csv\0All files (*.*)\0*.*\0";
+            o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
+            std::wstring v;
+            if (TestInput(v)) wcsncpy(b, v.c_str(), MAX_PATH * 4 - 1); else if (g_autoTest || !FileDialog(&o, false)) return;
+            g_listPath = b;
+        }
+        xl::Workbook w;
+        std::wstring err, e = Ext(g_listPath);
+        if (!(e == L".csv" || e == L".tsv" ? w.LoadCsv(g_listPath, err) : w.Load(g_listPath, err))) {
+            std::wstring p = g_listPath;
+            g_listPath.clear();
+            if (err != kCancelled) Msg(L"Could not open " + p + L".\n" + err, MB_ICONERROR);
+            return;
+        }
+        int s = std::max(0, w.firstSheet), rows = 0, cols = 0, head = 0;
+        w.Extent(s, rows, cols);
+        cols = std::min(cols, 500);
+        auto cell = [&](int r, int c) { std::wstring t = w.Shown(s, r, c); size_t a = t.find_first_not_of(L" \t\r\n"); return a == std::wstring::npos ? std::wstring() : t.substr(a, t.find_last_not_of(L" \t\r\n") - a + 1); };
+        for (int r = 0; r < rows && r < 20; ++r) { int n = 0; for (int c = 0; c < cols; ++c) n += !cell(r, c).empty(); if (n > 1 || (n == 1 && cols == 1)) { head = r; break; } }  // a title may stand above the headings
+        std::vector<std::wstring> names;
+        for (int c = 0; c < cols; ++c) names.push_back(cell(head, c));
+        std::vector<std::vector<std::wstring>> list;
+        for (int r = head + 1; r < rows; ++r) {
+            if (w.RowHidden(s, r)) continue;
+            std::vector<std::wstring> x;
+            bool any = false;
+            for (int c = 0; c < cols; ++c) { x.push_back(cell(r, c)); any |= !x.back().empty(); }
+            if (any) list.push_back(x);
+        }
+        size_t sl = g_listPath.find_last_of(L"\\/");
+        std::wstring file = g_listPath.substr(sl + 1);
+        if (list.empty()) { g_listPath.clear(); Msg(file + L" has no list. Its first row needs headings such as Name and Address, and each row under it is one letter.", MB_ICONWARNING); return; }
+        auto places = wm::Places(g_doc);
+        std::vector<QuickItem> items;
+        std::vector<int> what;                // -1 make, -2 another list, else the column
+        auto key = [](std::wstring t) { std::wstring o; for (wchar_t c : Lower(t)) if (c != L' ' && c != L'_' && c != 0xA0) o += c; return o; };
+        std::wstring missing;
+        int fits = 0;
+        for (auto& p : places) { bool f = false; for (auto& n : names) f |= key(n) == key(p); if (f) ++fits; else missing += (missing.empty() ? L"" : L", ") + p; }
+        if (fits) { items.push_back({L"Make " + std::to_wstring(list.size()) + (list.size() == 1 ? L" letter" : L" letters") + L" now, as a new document", L"", 0}); what.push_back(-1); }
+        for (int c = 0; c < cols; ++c) if (!names[c].empty()) { items.push_back({L"Put the place for " + names[c] + L" here, for example " + Shorten(list[0][c], 60), L"", 0}); what.push_back(c); }
+        items.push_back({L"Choose another list. Now it is " + file, L"", 0});
+        what.push_back(-2);
+        int k = QuickPick(g_main, L"Letters From an Excel List", fits ? L"&What to do:" : L"The letter has no places for the texts of the list yet. &Put one at the cursor:", items);
+        if (k < 0) return;
+        if (what[k] == -2) { g_listPath.clear(); continue; }
+        if (what[k] >= 0) {
+            std::wstring t = L"\x00AB" + names[what[k]] + L"\x00BB";
+            SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)t.c_str());
+            SpeakAfterDialog(L"The place for " + names[what[k]] + L" is in the text.");
+            return;
+        }
+        std::wstring v;
+        if (!missing.empty() && (TestInput(v) ? v == L"yes" ? IDYES : IDNO : Msg(L"The list has no column for: " + missing + L". These places stay as they are.\n\nMake the letters?", MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2)) != IDYES) return;
+        if (list.size() * std::max<size_t>(1, g_doc.blocks.size()) > 400000) { Msg(L"That would be a document too large to open: " + std::to_wstring(list.size()) + L" letters. Split the list into smaller ones.", MB_ICONWARNING); return; }
+        if (!ConfirmDiscard()) return;        // the letter itself stays in its file
+        RememberPosition();
+        if (Rework(L"", [&](wm::Parts& p) { wm::Letters(p, names, list); }, true)) {
+            DropDocUndo();
+            GuardSaved(KEPT_WORD);
+            g_format = FMT_DOCX;
+            SpeakAfterDialog(std::to_wstring(list.size()) + (list.size() == 1 ? L" letter is" : L" letters are") + L" ready in a new document. Each begins on a page of its own. Print it, or save it with a name.");
+        }
+        return;
+    }
+}
+
+static void CheckDocument() {
+    CommitPage();
+    auto v = wm::CheckWords(g_doc);
+    size_t t = wm::TrackedIn(g_doc).size();
+    if (t) v.push_back({-1, std::to_wstring(t) + (t == 1 ? L" tracked change is" : L" tracked changes are") + L" still open"});
+    Numbers n = ComputeNumbers(g_doc);
+    size_t c = 0;
+    for (size_t i = 0; i < g_doc.objs.size(); ++i) c += n.obj[i] && g_doc.objs[i].kind == OK_COMMENT;
+    if (c) v.push_back({-2, std::to_wstring(c) + (c == 1 ? L" comment is" : L" comments are") + L" in the text"});
+    if (v.empty()) { Speak(L"Nothing found. The headings follow one another, and pictures and tables are described."); return; }
+    std::vector<QuickItem> items;
+    for (auto& f : v) items.push_back({f.text + (f.block >= 0 ? L", page " + std::to_wstring(PrintedPage(g_doc.PageOfBlock(f.block))) : L""), L"", 0});
+    int k = QuickPick(g_main, L"Check the Document: " + std::to_wstring(v.size()) + (v.size() == 1 ? L" thing" : L" things") + L" to look at", L"&Enter goes there:", items);
+    if (k < 0) return;
+    if (v[k].block == -1) { TrackedChanges(); return; }
+    if (v[k].block == -2) { SetCaret(0); HandleCommand(IDM_NAV_NEXTCOMMENT); return; }
+    const Block& b = g_doc.blocks[v[k].block];
+    GoTo(Target{v[k].block, nullptr}, b.isTable ? TableText(b) : Shorten(b.p.Text(), 300));
+}
+
 static void InsertToc() {
     CommitPage();
     std::wstring s = L"Contents\r";
@@ -4149,6 +4342,10 @@ void HandleCommand(int id) {
     case IDM_NAV_WHERE: WhereAmI(); break;
 
     case IDM_TOOLS_WORDCOUNT: WordCount(); break;
+    case IDM_TOOLS_CHANGES: TrackedChanges(); break;
+    case IDM_TOOLS_LETTERS: LettersFromList(); break;
+    case IDM_TOOLS_CHECKDOC: CheckDocument(); break;
+    case IDM_INS_EDGES: HeaderFooter(); break;
     case IDM_TOOLS_REPAGINATE: Repaginate(true); break;
     case IDM_TOOLS_SORT: SortCommand(); break;
     case IDM_TOOLS_PREFS:

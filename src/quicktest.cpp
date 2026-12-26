@@ -16,6 +16,7 @@
 #include "sheetui.h"
 #include "slideres.h"
 #include "slideui.h"
+#include "wordmore.h"
 #include "xml.h"
 
 extern std::vector<std::wstring> g_testInputs;
@@ -244,8 +245,98 @@ static void TestTools(const std::wstring& dir) {
     g_spellTest = nullptr;
 }
 
+// ---- a document's own XML: tracked changes, headers, letters
+static bool WithBody(const std::string& body, const std::wstring& path) {
+    ResetDocument();
+    std::string data;
+    std::wstring err;
+    wm::Parts p;
+    if (!SaveDocxData(g_doc, data, err) || !p.Open(data)) return false;
+    std::string x;
+    p.Read(p.doc, x);
+    size_t a = x.find("<w:body>") + 8, b = x.find("</w:body>"), s = x.rfind("<w:sectPr", b);
+    x.replace(a, s - a, body);
+    p.now[p.doc] = x;
+    data = p.Bytes();
+    WriteWhole(path, {&data});
+    return OpenPath(path, true);
+}
+static std::string Part(const std::string& name) {
+    std::string data, x;
+    std::wstring err;
+    wm::Parts p;
+    if (SaveDocxData(g_doc, data, err) && p.Open(data)) p.Read(name, x);
+    return x;
+}
+static size_t Times(const std::string& x, const std::string& what) { size_t n = 0; for (size_t a = 0; (a = x.find(what, a)) != std::string::npos; ++a) ++n; return n; }
+
+static void TestWords(const std::wstring& dir) {
+    const std::string by = " w:author=\"Sita\" w:date=\"2026-12-20T10:00:00Z\"";
+    std::string body =
+        "<w:p><w:r><w:t xml:space=\"preserve\">One </w:t></w:r><w:ins w:id=\"1\"" + by + "><w:r><w:t xml:space=\"preserve\">new </w:t></w:r></w:ins><w:del w:id=\"2\"" + by + "><w:r><w:delText xml:space=\"preserve\">old </w:delText></w:r></w:del><w:r><w:t>word</w:t></w:r></w:p>"
+        "<w:p><w:pPr><w:rPr><w:del w:id=\"3\"" + by + "/></w:rPr></w:pPr><w:r><w:t xml:space=\"preserve\">Two </w:t></w:r></w:p><w:p><w:r><w:rPr><w:b/><w:rPrChange w:id=\"4\"" + by + "><w:rPr/></w:rPrChange></w:rPr><w:t>three</w:t></w:r></w:p>"
+        "<w:p><w:pPr><w:rPr><w:ins w:id=\"5\"" + by + "/></w:rPr></w:pPr><w:ins w:id=\"6\"" + by + "><w:r><w:t>A whole line</w:t></w:r></w:ins></w:p><w:p><w:r><w:sym w:font=\"Wingdings\" w:char=\"F0FC\"/><w:t> end</w:t></w:r></w:p>";
+    std::wstring file = dir + L"\\tracked.docx";
+    Check(WithBody(body, file), L"a document with tracked changes opens");
+    Is(Words(g_doc), L"One new word\nTwo \n<b>three\nA whole line\n\x2713 end\n", L"it is shown with the new text");
+    auto v = wm::TrackedIn(g_doc);
+    Check(v.size() == 6, L"6 tracked changes: " + std::to_wstring(v.size()));
+    if (v.size() == 6) Is(v[0].Words() + L"|" + v[1].Words() + L"|" + v[3].Words(), L"Added: new , by Sita, 2026-12-20|Removed: old , by Sita, 2026-12-20|Other format: three, by Sita, 2026-12-20", L"in words");
+    g_testInputs = {L"Reject all"};
+    Has(WordHeard(IDM_TOOLS_CHANGES), L"Rejected 6 changes", L"reject all");
+    Is(Words(g_doc), L"One old word\nTwo \nthree\n\x2713 end\n", L"the old text is back");
+    HandleCommand(IDM_EDIT_UNDO);
+    Check(wm::TrackedIn(g_doc).size() == 6 && Words(g_doc).compare(0, 12, L"One new word") == 0, L"and undo brings the changes back");
+    g_testInputs = {L"Removed: old", L"Reject"};
+    WordHeard(IDM_TOOLS_CHANGES);
+    Is(Words(g_doc).substr(0, 17) + std::to_wstring(wm::TrackedIn(g_doc).size()), L"One new old word\n5", L"one change alone");
+    g_testInputs = {L"Accept all"};
+    WordHeard(IDM_TOOLS_CHANGES);
+    Is(Words(g_doc), L"One new old word\nTwo <b>three\nA whole line\n\x2713 end\n", L"accept all, with a paragraph that ends no more");
+    { std::string x = Part("word/document.xml"); Check(x.find("w:ins") == std::string::npos && x.find("w:del") == std::string::npos && x.find("Change") == std::string::npos && !wm::HasTracked(g_doc), L"no mark stays in the file"); }
+    g_testInputs.clear();
+
+    // headers and footers
+    g_testInputs = {L"Header", L"My Book\t{page}"};
+    Has(WordHeard(IDM_INS_EDGES), L"header is changed", L"a new header");
+    g_testInputs = {L"Footer", L"Page {page} of {pages}\r\nSringeri"};
+    Has(WordHeard(IDM_INS_EDGES), L"footer is changed", L"a new footer");
+    std::wstring to = dir + L"\\edges.docx", err;
+    Check(SaveTo(to), L"saved");
+    Document e;
+    Check(LoadDocx(to, e, err), L"opens " + err);
+    { std::string data; SaveDocxData(e, data, err); wm::Parts p; p.Open(data); auto w = wm::Edges(p); Is(w.size() == 2 ? w[0].text + L"|" + w[1].text : std::to_wstring(w.size()), L"My Book\t{page}|Page {page} of {pages}\nSringeri", L"the header and the footer are in the file"); }
+    g_testInputs = {L"Footer", L"Page {page}"};
+    WordHeard(IDM_INS_EDGES);
+    g_testInputs = {L"Page {page}"};
+    { std::string data; SaveDocxData(g_doc, data, err); wm::Parts p; p.Open(data); auto w = wm::Edges(p); Is(w.size() == 2 ? w[1].text : L"", L"Page {page}", L"a footer with a line less"); }
+    g_testInputs.clear();
+
+    // letters
+    std::string csv = "\xEF\xBB\xBFName,Town,Amount\r\n\xE0\xB2\xB0\xE0\xB2\xBE\xE0\xB2\xAE,Sirsi,100\r\nSita & Co,\"Old Street\nAnkola\",250\r\n,,\r\nUma,Kumta,7\r\n";
+    WriteWhole(dir + L"\\people.csv", {&csv});
+    body = "<w:p><w:r><w:t>Dear \xC2\xAB</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>Name\xC2\xBB,</w:t></w:r></w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"4000\"/></w:tblGrid><w:tr><w:tc><w:tcPr/><w:p><w:r><w:t>\xC2\xABTown\xC2\xBB: </w:t></w:r>"
+           "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText> MERGEFIELD Amount </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>\xC2\xAB" "Amount\xC2\xBB</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>Thank you</w:t></w:r></w:p>";
+    Check(WithBody(body, dir + L"\\letter.docx"), L"a letter opens");
+    g_testInputs = {dir + L"\\people.csv", L"Make"};
+    Has(WordHeard(IDM_TOOLS_LETTERS), L"3 letters are ready", L"letters from a list");
+    g_testInputs.clear();
+    Is(Words(g_doc), L"Dear \x0CB0\x0CBE\x0CAE,\nSirsi: 100|\nThank you\nDear Sita & Co,\nOld Street\vAnkola: 250|\nThank you\nDear Uma,\nKumta: 7|\nThank you\n", L"each with its own texts");
+    Check(g_doc.path.empty() && g_doc.modified && g_doc.PageCount() == 3, L"a new document, a page for each letter: " + std::to_wstring(g_doc.PageCount()));
+    { std::string x = Part("word/document.xml"); Check(Times(x, "<w:sectPr") == 3 && Times(x, "MERGEFIELD") == 0, L"with a section each"); }
+    SaveTo(dir + L"\\letters.docx");
+    // checking a document
+    body = "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Top</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val=\"Heading3\"/></w:pPr><w:r><w:t>Too deep</w:t></w:r></w:p>";
+    if (WithBody(body, dir + L"\\check.docx")) {
+        auto f = wm::CheckWords(g_doc);
+        Is(f.empty() ? L"" : f[0].text, L"Heading level 3 comes after level 1: Too deep", L"a heading level left out");
+    }
+    ResetDocument();
+}
+
 void TestQuick(const std::wstring& dir, void (*check)(bool, const std::wstring&)) {
     Check = check;
     TestOld(dir);
     TestTools(dir);
+    TestWords(dir);
 }

@@ -118,6 +118,7 @@
 #define IDM_INS_TOC        40308
 #define IDM_INS_PICTURE    40309
 #define IDM_INS_COMMENT    40310
+#define IDM_INS_EDGES      40311
 
 /* Format */
 #define IDM_FMT_FONT       40401
@@ -193,6 +194,9 @@
 #define IDM_TOOLS_REPAGINATE 40702
 #define IDM_TOOLS_PREFS     40703
 #define IDM_TOOLS_SORT      40704
+#define IDM_TOOLS_CHANGES   40705
+#define IDM_TOOLS_LETTERS   40706
+#define IDM_TOOLS_CHECKDOC  40707
 #define IDM_HELP_KEYS       40801
 #define IDM_HELP_ABOUT      40802
 #define IDM_HELP_CHECK      40803
