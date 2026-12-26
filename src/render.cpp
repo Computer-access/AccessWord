@@ -1,9 +1,11 @@
+#include "ownedit.h"
 #include "render.h"
 
 #include <richedit.h>
 #include <algorithm>
 
 #include "chart.h"
+#include "table.h"
 
 #ifndef GT_RAWTEXT
 #define GT_RAWTEXT 4
@@ -149,12 +151,24 @@ struct Writer {
         size_t cols = std::max<size_t>(1, t.Columns());
         int width = std::max(1440, d.page.width - d.page.left - d.page.right);
         int cw = width / (int)cols;
-        for (auto& row : t.rows) {
+        // the editor shows every column of a merged cell; other programs get the merged cell
+        bool merged = o.exportMode;
+        std::vector<std::vector<CellRegion>> regions;
+        if (merged) regions = AllRegions(t);
+        for (size_t r = 0; r < t.rows.size(); ++r) {
+            auto& row = t.rows[r];
+            auto hidden = [&](size_t c) { return merged && c < regions[r].size() && regions[r][c].c1 != (int)c; };
             out += "\\trowd\\trgaph108\\trleft0";
-            for (size_t c = 0; c < cols; ++c)
-                out += "\\clbrdrt\\brdrs\\brdrw10\\clbrdrl\\brdrs\\brdrw10\\clbrdrb\\brdrs\\brdrw10\\clbrdrr\\brdrs\\brdrw10\\cellx" +
-                       std::to_string(cw * (int)(c + 1));
             for (size_t c = 0; c < cols; ++c) {
+                if (hidden(c)) continue;
+                if (merged && c < regions[r].size() && regions[r][c].r2 > regions[r][c].r1)
+                    out += regions[r][c].r1 == (int)r ? "\\clvmgf" : "\\clvmrg";
+                size_t end = merged && c < regions[r].size() ? regions[r][c].c2 + 1 : c + 1;
+                out += "\\clbrdrt\\brdrs\\brdrw10\\clbrdrl\\brdrs\\brdrw10\\clbrdrb\\brdrs\\brdrw10\\clbrdrr\\brdrs\\brdrw10\\cellx" +
+                       std::to_string(cw * (int)end);
+            }
+            for (size_t c = 0; c < cols; ++c) {
+                if (hidden(c)) continue;
                 if (c >= row.size() || row[c].empty()) { out += "\\pard\\intbl\\cell "; continue; }
                 for (size_t k = 0; k < row[c].size(); ++k)
                     Paragraph(row[c][k], true, k + 1 < row[c].size() ? "\\par\r\n" : "\\cell ");
@@ -215,6 +229,7 @@ DWORD CALLBACK OutCb(DWORD_PTR cookie, LPBYTE buf, LONG cb, LONG* pcb) {
 }  // namespace
 
 void StreamInRtf(HWND rich, const std::string& rtf, bool selection) {
+    if (IsOwnEditor(rich)) { OwnStreamIn(rich, rtf, selection); return; }
     InSrc src{&rtf, 0};
     EDITSTREAM es{};
     es.dwCookie = (DWORD_PTR)&src;
@@ -223,6 +238,7 @@ void StreamInRtf(HWND rich, const std::string& rtf, bool selection) {
 }
 
 std::string StreamOutRtf(HWND rich) {
+    if (IsOwnEditor(rich)) return OwnStreamOut(rich);
     std::string out;
     EDITSTREAM es{};
     es.dwCookie = (DWORD_PTR)&out;

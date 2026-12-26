@@ -1,9 +1,10 @@
-// AccessWord: a screen-reader friendly document editor for large Word documents.
+// Accessible Office (AccessWord.exe): Doc, a screen-reader friendly document editor for large Word documents.
 // One page at a time is shown in a Rich Edit control (fast for books of thousands of pages);
 // footnotes, endnotes and charts are kept as real Word objects and can be read and edited.
 // Build with GCC (MinGW-w64): see build.cmd.
 
 #include <windows.h>
+#include <uiautomationcore.h>
 #include <commctrl.h>
 #include <commdlg.h>
 #include <richedit.h>
@@ -11,7 +12,6 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <tom.h>
-#include <usp10.h>
 
 #include <algorithm>
 #include <cwchar>
@@ -22,10 +22,31 @@
 
 #include "app.h"
 #include "chart.h"
+#include "check.h"
 #include "docx.h"
+#include "oldfile.h"
+#include "oldopen.h"
+#include "files.h"
+#include "guard.h"
+#include "ownedit.h"
+#include "pdfexport.h"
+#include "pdfres.h"
+#include "pdfui.h"
+#include "print.h"
+#include "recover.h"
+#include "quick.h"
+#include "quickres.h"
 #include "render.h"
 #include "resource.h"
+#include "scripts.h"
+#include "sheetres.h"
+#include "sheetui.h"
+#include "slideres.h"
+#include "slideui.h"
 #include "sort.h"
+#include "table.h"
+#include "wordmore.h"
+#include "workbook.h"
 #include "xml.h"
 
 // ---------------------------------------------------------------- globals
@@ -38,7 +59,7 @@ Numbers g_nums;
 RenderOptions g_opt;
 bool g_autoTest = false;
 std::vector<std::wstring> g_testInputs;
-static bool TestInput(std::wstring& v) {
+bool TestInput(std::wstring& v) {
     if (!g_autoTest || g_testInputs.empty()) return false;
     v = g_testInputs.front();
     g_testInputs.erase(g_testInputs.begin());
@@ -71,6 +92,7 @@ static void EndAllPages(bool backToCaret);
 
 struct Settings {
     bool arrowTurn = true, announce = true, resume = true;
+    bool ownEditor = false;  // the user chose Doc's own page editor
     std::wstring font = L"Nirmala UI";
     int size = 12;
     std::vector<std::wstring> recent;
@@ -79,13 +101,22 @@ struct Settings {
 static const IID kIID_ITextDocument = {0x8CC497C0, 0xA1DF, 0x11CE, {0x80, 0x98, 0x00, 0xAA, 0x00, 0x47, 0xBE, 0x5D}};
 
 // ---------------------------------------------------------------- settings
-static std::wstring SettingsPath() {
-    wchar_t buf[MAX_PATH];
-    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_APPDATA | CSIDL_FLAG_CREATE, nullptr, 0, buf))) return L"AccessWord.ini";
-    std::wstring dir = std::wstring(buf) + L"\\AccessWord";
+// %APPDATA%\AccessWord, or a folder in the temporary files when Windows does not tell it.
+std::wstring AppFolder() {
+    static std::wstring dir;
+    if (!dir.empty()) return dir;
+    wchar_t buf[MAX_PATH + 1];
+    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_APPDATA | CSIDL_FLAG_CREATE, nullptr, 0, buf))) {
+        DWORD n = GetEnvironmentVariableW(L"APPDATA", buf, MAX_PATH);
+        if (!n || n >= MAX_PATH) GetTempPathW(MAX_PATH, buf);
+    }
+    dir = buf;
+    while (!dir.empty() && dir.back() == L'\\') dir.pop_back();
+    dir += L"\\AccessWord";
     CreateDirectoryW(dir.c_str(), nullptr);
-    return dir + L"\\settings.ini";
+    return dir;
 }
+static std::wstring SettingsPath() { return AppFolder() + L"\\settings.ini"; }
 
 static std::wstring IniGet(const wchar_t* sec, const wchar_t* key, const wchar_t* def) {
     wchar_t buf[2048];
@@ -96,15 +127,18 @@ static void IniSet(const wchar_t* sec, const wchar_t* key, const std::wstring& v
     WritePrivateProfileStringW(sec, key, v.c_str(), SettingsPath().c_str());
 }
 
+static const int kRecent = 30;  // the menu shows the first 9, Ctrl+Shift+O all
+
 static void LoadSettings() {
     g_set.arrowTurn = IniGet(L"General", L"ArrowTurn", L"1") == L"1";
     g_set.announce = IniGet(L"General", L"Announce", L"1") == L"1";
     g_set.resume = IniGet(L"General", L"Resume", L"1") == L"1";
+    g_set.ownEditor = IniGet(L"General", L"OwnEditor", L"0") == L"1";
     g_set.font = IniGet(L"General", L"Font", L"Nirmala UI");
     g_set.size = std::max(8, std::min(48, _wtoi(IniGet(L"General", L"Size", L"12").c_str())));
     g_statusVisible = IniGet(L"General", L"StatusBar", L"1") == L"1";
     g_set.recent.clear();
-    for (int i = 1; i <= 9; ++i) {
+    for (int i = 1; i <= kRecent; ++i) {
         std::wstring v = IniGet(L"Recent", std::to_wstring(i).c_str(), L"");
         if (!v.empty()) g_set.recent.push_back(v);
     }
@@ -118,10 +152,11 @@ static void SaveSettings() {
     IniSet(L"General", L"ArrowTurn", g_set.arrowTurn ? L"1" : L"0");
     IniSet(L"General", L"Announce", g_set.announce ? L"1" : L"0");
     IniSet(L"General", L"Resume", g_set.resume ? L"1" : L"0");
+    IniSet(L"General", L"OwnEditor", g_set.ownEditor ? L"1" : L"0");
     IniSet(L"General", L"Font", g_set.font);
     IniSet(L"General", L"Size", std::to_wstring(g_set.size));
     IniSet(L"General", L"StatusBar", g_statusVisible ? L"1" : L"0");
-    for (int i = 1; i <= 9; ++i)
+    for (int i = 1; i <= kRecent; ++i)
         IniSet(L"Recent", std::to_wstring(i).c_str(), i <= (int)g_set.recent.size() ? g_set.recent[i - 1] : L"");
 }
 
@@ -139,6 +174,8 @@ static void RememberPosition() {
     if (g_autoTest || g_doc.path.empty()) return;
     IniSet(L"Positions", PathKey(g_doc.path).c_str(), std::to_wstring(g_page) + L"," + std::to_wstring(Caret()));
 }
+void KeepPosition(const std::wstring& path, const std::wstring& place) { IniSet(L"Positions", PathKey(path).c_str(), place); }
+std::wstring KeptPosition(const std::wstring& path) { return g_set.resume ? IniGet(L"Positions", PathKey(path).c_str(), L"") : L""; }
 
 // ---------------------------------------------------------------- speech
 typedef unsigned long(__stdcall* NvdaSpeak)(const wchar_t*);
@@ -152,8 +189,8 @@ static void LoadNvda() {
     std::wstring dir(exe);
     dir = dir.substr(0, dir.find_last_of(L"\\/") + 1);
     const wchar_t* name = sizeof(void*) == 8 ? L"nvdaControllerClient64.dll" : L"nvdaControllerClient32.dll";
-    HMODULE m = LoadLibraryW((dir + name).c_str());
-    if (!m) m = LoadLibraryW((dir + L"lib\\" + name).c_str());
+    HMODULE m = LoadLibraryExW((dir + name).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (!m) m = LoadLibraryExW((dir + L"lib\\" + name).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!m) return;
     g_nvdaSpeak = (NvdaSpeak)(void*)GetProcAddress(m, "nvdaController_speakText");
     g_nvdaCancel = (NvdaVoid)(void*)GetProcAddress(m, "nvdaController_cancelSpeech");
@@ -171,7 +208,70 @@ static CRITICAL_SECTION g_speechLock;
 static HANDLE g_speechEvent;
 static std::vector<SpeechItem> g_speechQueue;
 
+// Windows' own way to give a message to any screen reader (Windows 10 1709 and later). Used when NVDA is not
+// running, so that Narrator and JAWS say the messages too, and when NVDA's own way does not work.
+static struct {
+    HRESULT(WINAPI* host)(HWND, IUnknown**) = nullptr;
+    HRESULT(WINAPI* raise)(IUnknown*, int, int, BSTR, BSTR) = nullptr;
+    BOOL(WINAPI* listening)() = nullptr;
+} g_uia;
+static bool g_nvdaAnswers = false;
+
+// What Windows wants to know about the window that a message comes from: only which window it is.
+struct MessageSource : IRawElementProviderSimple {
+    HWND w;
+    LONG refs = 1;
+    explicit MessageSource(HWND h) : w(h) {}
+    virtual ~MessageSource() {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** p) override {
+        if (!p) return E_POINTER;
+        *p = nullptr;
+        // the number of IRawElementProviderSimple, from Microsoft's UIAutomationCore.h
+        static const IID kSimple = {0xd6dd68d1, 0x86fd, 0x4332, {0x86, 0x66, 0x9a, 0xbe, 0xde, 0xa2, 0xd2, 0x4c}};
+        if (id != IID_IUnknown && id != kSimple) return E_NOINTERFACE;
+        *p = static_cast<IRawElementProviderSimple*>(this);
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&refs); }
+    ULONG STDMETHODCALLTYPE Release() override { LONG n = InterlockedDecrement(&refs); if (!n) delete this; return n; }
+    HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions* o) override { *o = ProviderOptions_ServerSideProvider; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID, IUnknown** p) override { *p = nullptr; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID, VARIANT* v) override { v->vt = VT_EMPTY; return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** p) override {
+        *p = nullptr;
+        return g_uia.host ? g_uia.host(w, reinterpret_cast<IUnknown**>(p)) : E_FAIL;
+    }
+};
+
+static void LoadUia() {
+    HMODULE m = LoadLibraryExW(L"UIAutomationCore.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!m) return;
+    g_uia.host = (HRESULT(WINAPI*)(HWND, IUnknown**))(void*)GetProcAddress(m, "UiaHostProviderFromHwnd");
+    g_uia.raise = (HRESULT(WINAPI*)(IUnknown*, int, int, BSTR, BSTR))(void*)GetProcAddress(m, "UiaRaiseNotificationEvent");
+    g_uia.listening = (BOOL(WINAPI*)())(void*)GetProcAddress(m, "UiaClientsAreListening");
+}
+
+static void Notify(const std::wstring& text, bool interrupt) {
+    if (!g_uia.host || !g_uia.raise || (g_uia.listening && !g_uia.listening())) return;
+    HWND w = GetForegroundWindow();
+    DWORD owner = 0;
+    GetWindowThreadProcessId(w, &owner);
+    if (owner != GetCurrentProcessId()) return;
+    GUITHREADINFO gi{};
+    gi.cbSize = sizeof(gi);
+    if (GetGUIThreadInfo(GetWindowThreadProcessId(w, nullptr), &gi) && gi.hwndFocus) w = gi.hwndFocus;
+    IRawElementProviderSimple* p = new MessageSource(w);
+    BSTR t = SysAllocString(text.c_str()), id = SysAllocString(L"AccessibleOffice");
+    g_uia.raise(p, 4, interrupt ? 1 : 2, t, id);  // NotificationKind_Other; ImportantMostRecent or All
+    SysFreeString(t);
+    SysFreeString(id);
+    p->Release();
+}
+
 static DWORD WINAPI SpeechThread(LPVOID) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    LoadUia();
     ULONGLONG lastCheck = 0;
     bool running = false;
     for (;;) {
@@ -183,9 +283,10 @@ static DWORD WINAPI SpeechThread(LPVOID) {
         size_t from = 0;  // an interrupting message makes the ones before it pointless
         for (size_t i = 0; i < q.size(); ++i) if (q[i].cancel) from = i;
         ULONGLONG now = GetTickCount64();
-        if (!running || now - lastCheck > 3000) { running = g_nvdaTest() == 0; lastCheck = now; }
-        if (!running) continue;
+        if (!running || now - lastCheck > 3000) { running = g_nvdaTest && g_nvdaSpeak && g_nvdaTest() == 0; lastCheck = now; }
+        g_nvdaAnswers = running;
         for (size_t i = from; i < q.size(); ++i) {
+            if (!running) { Notify(q[i].text, q[i].cancel); continue; }
             if (q[i].cancel && g_nvdaCancel) g_nvdaCancel();
             g_nvdaSpeak(q[i].text.c_str());
         }
@@ -193,11 +294,26 @@ static DWORD WINAPI SpeechThread(LPVOID) {
 }
 
 static void StartSpeechThread() {
-    if (g_autoTest || !g_nvdaSpeak || !g_nvdaTest) return;
+    if (g_autoTest) return;
     InitializeCriticalSection(&g_speechLock);
     g_speechEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     HANDLE t = CreateThread(nullptr, 0, SpeechThread, nullptr, 0, nullptr);
     if (t) CloseHandle(t); else { CloseHandle(g_speechEvent); g_speechEvent = nullptr; }
+}
+
+// From any thread; the status bar and the self-test do not know about it.
+void SpeakNow(const std::wstring& s) {
+    if (g_autoTest || !g_speechEvent) return;
+    EnterCriticalSection(&g_speechLock);
+    g_speechQueue.push_back({true, s});
+    LeaveCriticalSection(&g_speechLock);
+    SetEvent(g_speechEvent);
+}
+
+std::wstring SpeechState() {
+    if (g_nvdaAnswers) return L"Messages: spoken by NVDA.";
+    if (g_uia.raise) return std::wstring(g_nvdaSpeak ? L"Messages: NVDA is not running" : L"Messages: NVDA's file nvdaControllerClient64.dll is missing") + L", so they go to the screen reader through Windows.";
+    return L"Messages: only on the status bar, because NVDA is not running and this Windows cannot pass them on.";
 }
 
 // A message after a dialog waits a moment: when the dialog closes, the screen reader stops
@@ -205,15 +321,19 @@ static void StartSpeechThread() {
 static const UINT_PTR kSayTimer = 0xB6;
 static std::wstring g_sayLater;
 
-static void Speak(const std::wstring& s, bool interrupt = true) {
+void SendSpeech(const std::wstring& s, bool interrupt) {
     g_lastSpoken = s;
-    if (!g_sayLater.empty()) { g_sayLater.clear(); KillTimer(g_edit, kSayTimer); }
-    if (g_status) SendMessageW(g_status, SB_SETTEXTW, 1, (LPARAM)s.c_str());
     if (g_autoTest || !g_speechEvent) return;
     EnterCriticalSection(&g_speechLock);
     g_speechQueue.push_back({interrupt, s});
     LeaveCriticalSection(&g_speechLock);
     SetEvent(g_speechEvent);
+}
+
+static void Speak(const std::wstring& s, bool interrupt = true) {
+    if (!g_sayLater.empty()) { g_sayLater.clear(); KillTimer(g_edit, kSayTimer); }
+    if (g_status) SendMessageW(g_status, SB_SETTEXTW, 1, (LPARAM)s.c_str());
+    SendSpeech(s, interrupt);
 }
 
 static void SpeakAfterDialog(const std::wstring& s) {
@@ -222,13 +342,13 @@ static void SpeakAfterDialog(const std::wstring& s) {
     SetTimer(g_edit, kSayTimer, 350, nullptr);
 }
 
-static int Msg(const std::wstring& text, UINT flags) {
+int Msg(const std::wstring& text, UINT flags, HWND owner) {
     if (g_autoTest) {
         g_lastSpoken = text;
         if ((flags & 0xF) == MB_YESNOCANCEL || (flags & 0xF) == MB_YESNO) return IDNO;
         return IDOK;
     }
-    return MessageBoxW(g_main, text.c_str(), L"AccessWord", flags);
+    return MessageBoxW(owner ? owner : g_main, text.c_str(), L"Accessible Office", flags);
 }
 
 // ---------------------------------------------------------------- editor helpers
@@ -253,9 +373,9 @@ static void Select(LONG a, LONG b) {
 }
 
 static std::wstring LineText(LONG line) {
-    LONG start = (LONG)SendMessageW(g_edit, EM_LINEINDEX, line, 0);
+    LONG start = (LONG)EditLineIndex(g_edit, line);
     if (start < 0) return L"";
-    LONG len = (LONG)SendMessageW(g_edit, EM_LINELENGTH, start, 0);
+    LONG len = (LONG)EditLineLength(g_edit, start);
     std::wstring t = RawText(g_edit);
     if (start > (LONG)t.size()) return L"";
     std::wstring s = t.substr(start, std::min<LONG>(len, (LONG)t.size() - start));
@@ -269,6 +389,9 @@ static bool EditorModified() { return SendMessageW(g_edit, EM_GETMODIFY, 0, 0) !
 
 static ITextDocument* Tom() {
     static ITextDocument* doc = nullptr;
+    static HWND of = nullptr;
+    if (IsOwnEditor(g_edit)) return nullptr;
+    if (of != g_edit) { doc = nullptr; of = g_edit; }
     if (!doc) {
         IRichEditOle* ole = nullptr;
         SendMessageW(g_edit, EM_GETOLEINTERFACE, 0, (LPARAM)&ole);
@@ -366,7 +489,7 @@ static void UpdateTitle() {
         name = g_doc.path.substr(p == std::wstring::npos ? 0 : p + 1);
     }
     bool dirty = g_doc.modified || EditorModified();
-    std::wstring title = name + (dirty ? L" *" : L"") + L" - " + PageOf(g_page) + L" - AccessWord";
+    std::wstring title = name + (dirty ? L" *" : L"") + L" - " + PageOf(g_page) + L" - Doc";
     static std::wstring shown;
     if (title == shown) return;
     shown = title;
@@ -395,6 +518,7 @@ struct DocState {
     int page = 0;
     LONG caret = 0;
     std::wstring said;  // spoken after the undo
+    std::shared_ptr<Document> whole;  // when more than the paragraphs was changed
 };
 static std::vector<DocState> g_docUndo;
 static bool g_docUndoStale = false;
@@ -406,7 +530,7 @@ static void DropDocUndo() {
 
 static void KeepForUndo(LONG caret, const std::wstring& said) {
     if (g_docUndoStale) DropDocUndo();
-    g_docUndo.push_back({g_doc.blocks, g_doc.pageStart, g_doc.wordPage, g_doc.modified, g_page, caret, said});
+    g_docUndo.push_back({g_doc.blocks, g_doc.pageStart, g_doc.wordPage, g_doc.modified, g_page, caret, said, nullptr});
     // up to 20 steps in a small document, fewer in a very big one
     size_t total = 0;
     for (auto& u : g_docUndo) total += u.blocks.size();
@@ -422,6 +546,7 @@ static bool UndoDocument() {
     g_docUndo.pop_back();
     g_docUndoStale = false;
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);  // the page on screen is not part of the old document
+    if (u.whole) g_doc = std::move(*u.whole);
     g_doc.blocks = std::move(u.blocks);
     g_doc.pageStart = std::move(u.pageStart);
     g_doc.wordPage = std::move(u.wordPage);
@@ -544,7 +669,7 @@ void ShowPage(int page, LONG caret, int announce) {
     SendMessageW(g_edit, EM_EMPTYUNDOBUFFER, 0, 0);
     if (caret == -2) {  // start of the last line
         LONG lines = (LONG)SendMessageW(g_edit, EM_GETLINECOUNT, 0, 0);
-        caret = (LONG)SendMessageW(g_edit, EM_LINEINDEX, std::max<LONG>(0, lines - 1), 0);
+        caret = (LONG)EditLineIndex(g_edit, std::max<LONG>(0, lines - 1));
     }
     SetCaret(caret);
     SendMessageW(g_edit, WM_SETREDRAW, TRUE, 0);
@@ -576,6 +701,7 @@ void ResetDocument() {
     g_page = 0;
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
     ShowPage(0, 0, 0);
+    GuardSaved(KEPT_WORD);
 }
 
 // ---------------------------------------------------------------- files
@@ -588,36 +714,13 @@ static std::wstring Ext(const std::wstring& p) {
     return e;
 }
 
-static bool ReadAll(const std::wstring& path, std::string& out) {
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER sz;
-    GetFileSizeEx(h, &sz);
-    out.resize((size_t)sz.QuadPart);
-    DWORD got = 0;
-    size_t done = 0;
-    while (done < out.size() && ReadFile(h, &out[done], (DWORD)std::min<size_t>(out.size() - done, 1 << 24), &got, nullptr) && got)
-        done += got;
-    CloseHandle(h);
-    out.resize(done);
-    return true;
-}
+static bool ReadAll(const std::wstring& path, std::string& out) { return ReadWhole(path, out); }
 
 static bool WriteAll(const std::wstring& path, const std::string& data) {
     std::wstring tmp = path + L".awtmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD w = 0;
-    size_t done = 0;
-    bool ok = true;
-    while (ok && done < data.size()) {
-        DWORD want = (DWORD)std::min<size_t>(data.size() - done, 1 << 24);
-        ok = WriteFile(h, data.data() + done, want, &w, nullptr) && w == want;
-        done += w;
-    }
-    CloseHandle(h);
-    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) { DeleteFileW(tmp.c_str()); return false; }
-    return true;
+    if (WriteWhole(tmp, {&data}) && TakePlace(tmp, path)) return true;
+    DeleteFileW(tmp.c_str());
+    return false;
 }
 
 static std::wstring DecodeText(const std::string& b) {
@@ -653,15 +756,17 @@ static std::vector<Para> ParasFromText(const std::wstring& text) {
     return out;
 }
 
-static void AddRecent(const std::wstring& path) {
+static bool g_opensKept = false;  // a copy of unsaved work is being opened, not a file of the user
+void AddRecent(const std::wstring& path) {
+    if (g_opensKept) return;
     auto& r = g_set.recent;
     r.erase(std::remove_if(r.begin(), r.end(), [&](const std::wstring& x) { return _wcsicmp(x.c_str(), path.c_str()) == 0; }), r.end());
     r.insert(r.begin(), path);
-    if (r.size() > 9) r.resize(9);
+    if (r.size() > (size_t)kRecent) r.resize(kRecent);
     SaveSettings();
 }
 
-static void RefreshRecentMenu() {
+void RefreshRecentMenu() {
     HMENU file = GetSubMenu(GetMenu(g_main), 0);
     HMENU rec = nullptr;
     for (int i = 0; i < GetMenuItemCount(file); ++i) {
@@ -671,13 +776,16 @@ static void RefreshRecentMenu() {
     if (!rec) return;
     while (GetMenuItemCount(rec) > 0) DeleteMenu(rec, 0, MF_BYPOSITION);
     if (g_set.recent.empty()) { AppendMenuW(rec, MF_STRING | MF_GRAYED, IDM_FILE_RECENT, L"(none)"); return; }
-    for (size_t i = 0; i < g_set.recent.size(); ++i) {
+    for (size_t i = 0; i < g_set.recent.size() && i < 9; ++i) {
         std::wstring label = L"&" + std::to_wstring(i + 1) + L" " + g_set.recent[i];
         AppendMenuW(rec, MF_STRING, IDM_FILE_RECENT + (UINT)i, label.c_str());
     }
 }
 
 bool OpenPath(const std::wstring& path, bool quiet) {
+    if (IsWorkbookPath(path)) return OpenWorkbook(path, quiet);
+    if (IsDeckPath(path)) return OpenDeck(path, quiet);
+    if (IsPdfPath(path)) return OpenPdf(path, quiet);
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     Speak(L"Opening...");
     std::wstring ext = Ext(path), err;
@@ -685,10 +793,21 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     nd.displayFont = g_set.font;
     bool ok = false;
     FileFormat fmt = FMT_DOCX;
+    bool web = false;
+    if (ext == L".doc" || ext == L".dot" || ext == L".htm" || ext == L".html") {  // many files with this name are something else inside
+        char b[9] = {0};
+        unsigned got = 0;
+        if (ReadStart(path, b, 8, got) && got >= 4 && memcmp(b, "PK", 2) != 0 && memcmp(b, "\xD0\xCF\x11\xE0", 4) != 0) {
+            nd.origin.old = true;
+            if (memcmp(b, "{\\rtf", 5) == 0) ext = L".rtf"; else { std::string all; ext = L".txt"; web = ReadAll(path, all) && all.substr(0, 4000).find('<') != std::string::npos; }
+        }
+    }
     if (ext == L".rtf") {
         std::string data;
         if (ReadAll(path, data)) {
+            Origin from = nd.origin;
             NewDocument(nd);
+            nd.origin = from;
             StreamInRtf(g_hidden, data, false);
             RenderMap none;
             nd.blocks = ReadBack(g_hidden, nd, none, g_opt);
@@ -700,9 +819,11 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     } else if (ext == L".txt" || ext == L".md" || ext == L".csv") {
         std::string data;
         if (ReadAll(path, data)) {
+            Origin from = nd.origin;
             NewDocument(nd);
+            nd.origin = from;
             nd.blocks.clear();
-            for (auto& p : ParasFromText(DecodeText(data))) { Block b; b.p = std::move(p); nd.blocks.push_back(std::move(b)); }
+            for (auto& p : ParasFromText(web ? Utf8ToWide(old::WebText(data)) : DecodeText(data))) { Block b; b.p = std::move(p); nd.blocks.push_back(std::move(b)); }
             if (nd.blocks.empty()) nd.blocks.emplace_back();
             Paginate(nd, false);
             ok = true;
@@ -712,6 +833,7 @@ bool OpenPath(const std::wstring& path, bool quiet) {
         ok = LoadDocx(path, nd, err);
     }
     SetCursor(old);
+    if (!ok && err == kCancelled) return false;
     if (!ok) {
         Msg(L"Could not open " + path + L".\n" + err, MB_ICONERROR);
         return false;
@@ -719,8 +841,9 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     nd.path = path;
     nd.modified = false;
     g_doc = std::move(nd);
+    GuardSaved(KEPT_WORD);
     DropDocUndo();
-    g_format = fmt;
+    g_format = g_doc.origin.old ? FMT_DOCX : fmt;
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
     int page = 0;
     LONG caret = 0;
@@ -738,8 +861,29 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     RefreshRecentMenu();
     if (!quiet) {
         size_t p = path.find_last_of(L"\\/");
-        Speak(L"Opened " + path.substr(p == std::wstring::npos ? 0 : p + 1) + L". " + PageOf(page) + L".");
+        std::wstring from = OriginWords(g_doc.origin, OFFICE_WORD), lost = LostWords(g_doc.origin);
+        if (wm::HasTracked(g_doc)) from += (from.empty() ? L"" : L" ") + std::wstring(L"It has tracked changes. Tracked Changes in the Tools menu lists them.");
+        if (!lost.empty()) Msg(lost, MB_ICONINFORMATION);
+        SpeakAfterDialog(L"Opened " + path.substr(p == std::wstring::npos ? 0 : p + 1) + L". " + PageOf(page) + L"." + (from.empty() ? L"" : L" " + from));
     }
+    return true;
+}
+
+// A copy of work that was not saved, from a run that ended: it becomes the open document again, under its
+// own name, with changes to save.
+bool OpenKept(const Kept& k) {
+    g_opensKept = true;
+    bool ok = OpenPath(k.file, true);
+    g_opensKept = false;
+    if (!ok) return false;
+    if (k.kind == KEPT_SHEET) { WorkbookWasKept(k.path); return true; }
+    if (k.kind == KEPT_SLIDES) { DeckWasKept(k.path); return true; }
+    g_doc.path = k.path;
+    g_doc.modified = true;
+    std::wstring e = Ext(k.path);
+    g_format = e == L".rtf" ? FMT_RTF : e == L".txt" || e == L".md" || e == L".csv" ? FMT_TXT : FMT_DOCX;
+    ShowPage(std::min(k.page, g_doc.PageCount() - 1), 0, 0);
+    if (!g_autoTest) ShowWordWindow();
     return true;
 }
 
@@ -787,6 +931,9 @@ bool SaveTo(const std::wstring& path) {
     if (!ok) { Msg(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_doc.path = path;
     g_doc.modified = false;
+    g_doc.origin.old = false;
+    g_doc.origin.lost.clear();
+    GuardSaved(KEPT_WORD);
     for (auto& u : g_docUndo) u.modified = true;  // not what is in the file now
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
     AddRecent(path);
@@ -797,6 +944,35 @@ bool SaveTo(const std::wstring& path) {
     return true;
 }
 
+// The Open and Save As windows of Windows. When one cannot be shown at all, the name can be typed instead.
+bool FileDialog(OPENFILENAMEW* o, bool save) {
+    if (save ? GetSaveFileNameW(o) : GetOpenFileNameW(o)) return true;
+    DWORD e = CommDlgExtendedError();
+    if (!e) return false;  // cancelled
+    if (e == FNERR_INVALIDFILENAME) o->lpstrFile[0] = 0;
+    std::wstring v = o->lpstrFile;
+    for (;;) {
+        if (!Prompt(save ? L"Save As" : L"Open", L"Windows could not show its file window. Type the whole name, for example D:\\Books\\Chapter 1.docx:", v, o->hwndOwner)) return false;
+        while (!v.empty() && (v.back() == L' ' || v.back() == L'"')) v.pop_back();
+        while (!v.empty() && (v[0] == L' ' || v[0] == L'"')) v.erase(0, 1);
+        if (v.empty() || v.size() + 1 >= o->nMaxFile) return false;
+        bool there = GetFileAttributesW(v.c_str()) != INVALID_FILE_ATTRIBUTES;
+        if (!save && !there) { Msg(L"There is no file with this name.", MB_ICONWARNING, o->hwndOwner); continue; }
+        if (save && there && Msg(L"There is a file with this name. Replace it?", MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2, o->hwndOwner) != IDYES) continue;
+        break;
+    }
+    wcscpy(o->lpstrFile, v.c_str());
+    o->nFilterIndex = o->nFilterIndex ? o->nFilterIndex : 1;
+    return true;
+}
+
+// Every window opens every kind of file; each comes up in the window that is made for it.
+const wchar_t kOpenFilter[] =
+    L"All documents (Word, Excel, PowerPoint, PDF)\0*.docx;*.doc;*.dotx;*.docm;*.dot;*.rtf;*.txt;*.md;*.xlsx;*.xls;*.xlsm;*.xltx;*.xltm;*.xlt;*.csv;*.tsv;*.pptx;*.ppt;*.pptm;*.ppsx;*.pps;*.ppsm;*.potx;*.potm;*.pot;*.pdf\0"
+    L"Word documents (*.docx;*.doc;*.rtf;*.txt)\0*.docx;*.doc;*.dotx;*.docm;*.dot;*.rtf;*.txt;*.md\0"
+    L"Excel workbooks (*.xlsx;*.xls;*.csv)\0*.xlsx;*.xls;*.xlsm;*.xltx;*.xltm;*.xlt;*.csv;*.tsv\0"
+    L"PowerPoint presentations (*.pptx;*.ppt)\0*.pptx;*.ppt;*.pptm;*.ppsx;*.pps;*.ppsm;*.potx;*.potm;*.pot\0"
+    L"PDF files (*.pdf)\0*.pdf\0All files (*.*)\0*.*\0";
 static bool AskPath(std::wstring& out, bool save) {
     if (g_autoTest) return false;
     wchar_t buf[MAX_PATH * 4] = {0};
@@ -817,12 +993,10 @@ static bool AskPath(std::wstring& out, bool save) {
         ofn.lpstrDefExt = L"docx";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     } else {
-        ofn.lpstrFilter = L"Documents (*.docx;*.rtf;*.txt)\0*.docx;*.rtf;*.txt;*.md\0Word Document (*.docx)\0*.docx\0"
-                          L"Rich Text (*.rtf)\0*.rtf\0Plain Text (*.txt)\0*.txt\0All Files (*.*)\0*.*\0";
+        ofn.lpstrFilter = kOpenFilter;
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
-    BOOL ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
-    if (!ok) return false;
+    if (!FileDialog(&ofn, save)) return false;
     out = buf;
     if (save) {
         static const wchar_t* exts[] = {L".docx", L".docx", L".rtf", L".txt"};
@@ -834,11 +1008,12 @@ static bool AskPath(std::wstring& out, bool save) {
 
 static bool SaveDocument(bool forceAsk) {
     std::wstring path = g_doc.path;
-    if (forceAsk || path.empty()) {
+    if (forceAsk || path.empty() || g_doc.origin.old) {
         if (!AskPath(path, true)) return false;
     } else if (g_format == FMT_TXT || g_format == FMT_RTF) {
         // saving back to a simpler format is what the user opened; keep it
     }
+    if (!OriginFor(path) && !MayLosePassword(g_doc.origin, g_main)) return false;
     if (!SaveTo(path)) return false;
     Speak(L"Saved.");
     return true;
@@ -850,6 +1025,18 @@ static bool ConfirmDiscard() {
     if (r == IDCANCEL) return false;
     if (r == IDYES) return SaveDocument(false);
     return true;
+}
+
+// A document made by another window of the program, such as the text of a PDF file: a new one, not saved yet.
+void TakeDocument(Document&& d, const std::wstring& say) {
+    if (!ConfirmDiscard()) return;
+    RememberPosition();
+    ResetDocument();
+    d.displayFont = g_set.font;
+    g_doc = std::move(d);
+    ShowPage(0, 0, 0);
+    if (!g_autoTest) ShowWordWindow();
+    SpeakAfterDialog(say);
 }
 
 // ---------------------------------------------------------------- dialogs
@@ -866,7 +1053,7 @@ static std::wstring GetText(HWND h, int id) {
     return s;
 }
 
-struct PromptData { std::wstring title, label, value; };
+struct PromptData { std::wstring title, label, value; bool hidden = false; };
 
 static INT_PTR CALLBACK PromptProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     auto* d = (PromptData*)GetWindowLongPtrW(h, DWLP_USER);
@@ -876,6 +1063,7 @@ static INT_PTR CALLBACK PromptProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SetWindowLongPtrW(h, DWLP_USER, l);
         SetWindowTextW(h, d->title.c_str());
         SetDlgItemTextW(h, IDC_PROMPT_LABEL, d->label.c_str());
+        if (d->hidden) { HWND e = GetDlgItem(h, IDC_PROMPT_EDIT); SetWindowLongPtrW(e, GWL_STYLE, GetWindowLongPtrW(e, GWL_STYLE) | ES_PASSWORD); SendMessageW(e, EM_SETPASSWORDCHAR, 0x25CF, 0); }
         SetDlgItemTextW(h, IDC_PROMPT_EDIT, d->value.c_str());
         SendDlgItemMessageW(h, IDC_PROMPT_EDIT, EM_SETSEL, 0, -1);
         InitAutoCancel(h);
@@ -888,10 +1076,18 @@ static INT_PTR CALLBACK PromptProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return FALSE;
 }
 
-static bool Prompt(const std::wstring& title, const std::wstring& label, std::wstring& value) {
+bool Prompt(const std::wstring& title, const std::wstring& label, std::wstring& value, HWND owner) {
     if (TestInput(value)) return true;
     PromptData d{title, label, value};
-    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PROMPT), g_main, PromptProc, (LPARAM)&d) != IDOK) return false;
+    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PROMPT), owner ? owner : g_main, PromptProc, (LPARAM)&d) != IDOK) return false;
+    value = d.value;
+    return true;
+}
+
+bool PromptPassword(const std::wstring& title, const std::wstring& label, std::wstring& value, HWND owner) {
+    if (TestInput(value)) return true;
+    PromptData d{title, label, value, true};
+    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PROMPT), owner ? owner : g_main, PromptProc, (LPARAM)&d) != IDOK) return false;
     value = d.value;
     return true;
 }
@@ -917,12 +1113,34 @@ static INT_PTR CALLBACK NoteProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return FALSE;
 }
 
-static bool NoteDialog(const std::wstring& title, const std::wstring& label, std::wstring& text) {
+bool AskLong(const std::wstring& title, const std::wstring& label, std::wstring& text, HWND owner) {
     if (TestInput(text)) return true;
     NoteData d{title, label, text};
-    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_NOTE), g_main, NoteProc, (LPARAM)&d) != IDOK) return false;
+    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_NOTE), owner ? owner : g_main, NoteProc, (LPARAM)&d) != IDOK) return false;
     text = d.text;
     return true;
+}
+static bool NoteDialog(const std::wstring& title, const std::wstring& label, std::wstring& text) { return AskLong(title, label, text); }
+
+std::wstring DateToday() {
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t b[20];
+    swprintf(b, 20, L"%04d-%02d-%02d", t.wYear, t.wMonth, t.wDay);
+    return b;
+}
+std::wstring CommentName(HWND owner) {
+    if (g_autoTest) return L"Tester";
+    std::wstring name = IniGet(L"General", L"Name", L"");
+    if (!name.empty()) return name;
+    wchar_t b[260] = L"";
+    DWORD n = 260;
+    GetUserNameW(b, &n);
+    name = b;
+    if (!Prompt(L"Your Name", L"Your &name, shown with the comments you write:", name, owner)) return L"";
+    if (name.empty()) name = b;
+    IniSet(L"General", L"Name", name);
+    return name;
 }
 
 static INT_PTR CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -943,9 +1161,9 @@ static INT_PTR CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return FALSE;
 }
 
-static void ShowText(const std::wstring& title, const std::wstring& body) {
+void ShowText(const std::wstring& title, const std::wstring& body, HWND owner) {
     std::pair<std::wstring, std::wstring> p{title, body};
-    DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_TEXT), g_main, TextProc, (LPARAM)&p);
+    DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_TEXT), owner ? owner : g_main, TextProc, (LPARAM)&p);
 }
 
 // chart dialog
@@ -997,7 +1215,7 @@ static INT_PTR CALLBACK ChartProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return FALSE;
 }
 
-static bool ChartDialog(const std::wstring& title, Chart& chart) {
+bool ChartDialog(const std::wstring& title, Chart& chart, HWND owner) {
     std::wstring data;
     if (TestInput(data)) {
         std::wstring err;
@@ -1005,14 +1223,14 @@ static bool ChartDialog(const std::wstring& title, Chart& chart) {
         return ChartFromText(data, chart, err);
     }
     ChartData d{title, chart};
-    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_CHART), g_main, ChartProc, (LPARAM)&d) != IDOK) return false;
+    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_CHART), owner ? owner : g_main, ChartProc, (LPARAM)&d) != IDOK) return false;
     chart = d.chart;
     return true;
 }
 
 // page setup
-struct Paper { const wchar_t* name; int w, h; };
-static const Paper kPapers[] = {{L"A4 (21 x 29.7 cm)", 11906, 16838}, {L"A5 (14.8 x 21 cm)", 8391, 11906},
+struct PaperKind { const wchar_t* name; int w, h; };
+static const PaperKind kPapers[] = {{L"A4 (21 x 29.7 cm)", 11906, 16838}, {L"A5 (14.8 x 21 cm)", 8391, 11906},
                                 {L"A3 (29.7 x 42 cm)", 16838, 23811}, {L"B5 (17.6 x 25 cm)", 9979, 14175},
                                 {L"Letter (21.59 x 27.94 cm)", 12240, 15840}, {L"Legal (21.59 x 35.56 cm)", 12240, 20160},
                                 {L"Custom", 0, 0}};
@@ -1196,6 +1414,7 @@ static INT_PTR CALLBACK PrefsProc(HWND h, UINT m, WPARAM w, LPARAM) {
         CheckDlgButton(h, IDC_PREF_ARROW, g_set.arrowTurn ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(h, IDC_PREF_ANNOUNCE, g_set.announce ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(h, IDC_PREF_RESUME, g_set.resume ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(h, IDC_PREF_OWN, g_set.ownEditor ? BST_CHECKED : BST_UNCHECKED);
         SetDlgItemTextW(h, IDC_PREF_FONT, g_set.font.c_str());
         SetDlgItemInt(h, IDC_PREF_SIZE, g_set.size, FALSE);
         InitAutoCancel(h);
@@ -1211,6 +1430,7 @@ static INT_PTR CALLBACK PrefsProc(HWND h, UINT m, WPARAM w, LPARAM) {
             g_set.arrowTurn = IsDlgButtonChecked(h, IDC_PREF_ARROW) == BST_CHECKED;
             g_set.announce = IsDlgButtonChecked(h, IDC_PREF_ANNOUNCE) == BST_CHECKED;
             g_set.resume = IsDlgButtonChecked(h, IDC_PREF_RESUME) == BST_CHECKED;
+            g_set.ownEditor = IsDlgButtonChecked(h, IDC_PREF_OWN) == BST_CHECKED;
             g_set.font = font;
             g_set.size = size;
             EndDialog(h, IDOK);
@@ -1447,6 +1667,71 @@ static void InsertChart() {
     Speak(L"Chart inserted. " + ChartShortDescription(c));
 }
 
+bool AskPicture(HWND owner, std::string& data, std::string& ext, int& w, int& h) {
+    std::wstring p;
+    if (!TestInput(p)) {
+        if (g_autoTest) return false;
+        static wchar_t buf[MAX_PATH * 4];
+        buf[0] = 0;
+        OPENFILENAMEW o{};
+        o.lStructSize = sizeof(o);
+        o.hwndOwner = owner;
+        o.lpstrFile = buf;
+        o.nMaxFile = MAX_PATH * 4;
+        o.lpstrFilter = L"Pictures (*.png;*.jpg;*.gif;*.bmp;*.tif)\0*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff\0All Files (*.*)\0*.*\0";
+        o.lpstrTitle = L"Insert Picture";
+        o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER | OFN_NOCHANGEDIR;
+        if (!FileDialog(&o, false)) return false;
+        p = buf;
+    }
+    if (!ReadWhole(p, data)) { Msg(L"The file could not be read.", MB_ICONERROR, owner); return false; }
+    if (!pp::PictureSize(data, ext, w, h) || w < 1 || h < 1) { Msg(L"This kind of picture cannot be put in. PNG, JPEG, GIF, BMP and TIFF can.", MB_ICONERROR, owner); return false; }
+    return true;
+}
+
+static void InsertPicture() {
+    Obj o;
+    int w = 0, h = 0;
+    if (!AskPicture(g_main, o.data, o.ext, w, h)) return;
+    if (!Prompt(L"Picture Description", L"&Description for people who cannot see the picture:", o.alt)) return;
+    o.kind = OK_PICTURE;
+    o.isNew = o.dirty = true;
+    // 96 dots to the inch, and not larger than the text of the page
+    double cx = w * 9525.0, cy = h * 9525.0, room = std::max(1440, g_doc.page.width - g_doc.page.left - g_doc.page.right) * 635.0,
+           high = std::max(1440, g_doc.page.height - g_doc.page.top - g_doc.page.bottom) * 635.0 * 0.9, k = std::min(1.0, std::min(room / cx, high / cy));
+    o.cx = (long long)(cx * k);
+    o.cy = (long long)(cy * k);
+    g_doc.objs.push_back(o);
+    InsertMarker(L"[new picture]", RK_OBJECT, (int)g_doc.objs.size() - 1, false, true);
+    Speak(L"Picture inserted" + (o.alt.empty() ? L", without a description. Shift+F8 adds one." : L": " + o.alt));
+}
+
+static void EditObject(int ref);
+static void InsertComment() {
+    CommitPage();
+    PageLayout L = Layout(g_page);
+    if (const RunPos* rp = MarkerAtCaret(L); rp && rp->run->kind == RK_OBJECT && g_doc.objs[rp->run->ref].kind == OK_COMMENT) { EditObject(rp->run->ref); return; }
+    Obj o;
+    if (!NoteDialog(L"Insert Comment", L"Comment &text:", o.text) || o.text.empty()) return;
+    o.alt = CommentName(g_main);
+    if (o.alt.empty()) return;
+    o.kind = OK_COMMENT;
+    o.when = DateToday();
+    o.isNew = o.dirty = true;
+    // it stands after the selected words, or after the word at the cursor
+    CHARRANGE cr;
+    SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    std::wstring raw = RawText(g_edit);
+    LONG at = cr.cpMax;
+    if (cr.cpMin == cr.cpMax) while (at < (LONG)raw.size() && raw[at] > L' ' && raw[at] != 0x0007 && raw[at] < 0xFFF0 && raw[at] != L'[') ++at;
+    else while (at > cr.cpMin && raw[at - 1] <= L' ') --at;
+    cr = {at, at};
+    SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&cr);
+    g_doc.objs.push_back(o);
+    InsertMarker(L"[new comment]", RK_OBJECT, (int)g_doc.objs.size() - 1, false, false);
+    Speak(L"Comment inserted.");
+}
+
 static void InsertTable() {
     std::wstring s = L"3x3";
     if (!Prompt(L"Insert Table", L"Rows and columns, for example 3x4:", s)) return;
@@ -1563,7 +1848,7 @@ static void ReadMarker() {
                 pos += len;
             }
         }
-        Speak(L"No footnote, chart or picture at the cursor.");
+        Speak(L"No footnote, chart, picture or comment at the cursor.");
         return;
     }
     if (rp->run->kind == RK_NOTE) Speak(NoteSpeech(rp->run->ref));
@@ -1591,6 +1876,11 @@ static void EditObject(int ref) {
         if (!ChartDialog(L"Edit Chart", c)) return;
         o.chart = c;
         o.dirty = true;
+    } else if (o.kind == OK_COMMENT) {
+        std::wstring t = o.text;
+        if (!NoteDialog(L"Edit Comment", L"Comment &text:", t) || t == o.text) return;
+        o.text = t;
+        o.dirty = true;
     } else if (o.kind == OK_PICTURE || o.kind == OK_OTHER) {
         std::wstring alt = o.alt;
         if (!Prompt(L"Picture Description", L"Description (alt text) for screen readers:", alt)) return;
@@ -1613,7 +1903,7 @@ static void EditMarker() {
     CommitPage();
     PageLayout L = Layout(g_page);
     const RunPos* rp = MarkerAtCaret(L);
-    if (!rp) { Speak(L"No footnote, chart or picture at the cursor."); return; }
+    if (!rp) { Speak(L"No footnote, chart, picture or comment at the cursor."); return; }
     if (rp->run->kind == RK_NOTE) EditNote(rp->run->ref);
     else EditObject(rp->run->ref);
 }
@@ -1675,9 +1965,9 @@ static void ConvertNotes(bool toEndnotes) {
 }
 
 // ---------------------------------------------------------------- lists (notes, elements)
-enum ListKind { LK_HEADINGS, LK_NOTES, LK_CHARTS, LK_TABLES, LK_PICTURES, LK_OTHER, LK_COUNT };
+enum ListKind { LK_HEADINGS, LK_NOTES, LK_CHARTS, LK_TABLES, LK_PICTURES, LK_OTHER, LK_COMMENTS, LK_COUNT };
 static const wchar_t* kListKinds[LK_COUNT] = {L"Headings", L"Footnotes and endnotes", L"Charts", L"Tables",
-                                              L"Pictures", L"Equations and text boxes"};
+                                              L"Pictures", L"Equations and text boxes", L"Comments"};
 
 struct ListEntry { std::wstring text; Target target; RunKind kind; int ref; };
 struct ListState { bool notesMode; int kind; std::vector<ListEntry> items; Target chosen{-1, nullptr}; };
@@ -1704,7 +1994,7 @@ static std::vector<ListEntry> BuildList(int kind) {
                                            {bi, &r}, RK_NOTE, r.ref});
                         } else if (r.kind == RK_OBJECT && r.ref >= 0) {
                             ObjKind ok = g_doc.objs[r.ref].kind;
-                            bool want = (kind == LK_CHARTS && ok == OK_CHART) || (kind == LK_PICTURES && ok == OK_PICTURE) ||
+                            bool want = (kind == LK_CHARTS && ok == OK_CHART) || (kind == LK_PICTURES && ok == OK_PICTURE) || (kind == LK_COMMENTS && ok == OK_COMMENT) ||
                                         (kind == LK_OTHER && (ok == OK_EQUATION || ok == OK_TEXTBOX || ok == OK_OTHER));
                             if (want) out.push_back({Shorten(ObjSpeech(r.ref), 150) + where, {bi, &r}, RK_OBJECT, r.ref});
                         }
@@ -1728,8 +2018,8 @@ static void FillList(HWND h, ListState* s) {
     std::wstring label = L"&Items: " + std::to_wstring(s->items.size());
     SetDlgItemTextW(h, IDC_LIST_LABEL, label.c_str());
     bool notes = s->kind == LK_NOTES;
-    EnableWindow(GetDlgItem(h, IDC_LIST_EDIT), notes || s->kind == LK_CHARTS || s->kind == LK_PICTURES);
-    EnableWindow(GetDlgItem(h, IDC_LIST_DELETE), notes || s->kind == LK_CHARTS || s->kind == LK_PICTURES);
+    EnableWindow(GetDlgItem(h, IDC_LIST_EDIT), notes || s->kind == LK_CHARTS || s->kind == LK_PICTURES || s->kind == LK_COMMENTS);
+    EnableWindow(GetDlgItem(h, IDC_LIST_DELETE), notes || s->kind == LK_CHARTS || s->kind == LK_PICTURES || s->kind == LK_COMMENTS);
 }
 
 static INT_PTR CALLBACK ListProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -1983,7 +2273,10 @@ template <class F>
 static bool ChangeParas(Block& b, F f) {
     bool changed = false;
     if (!b.isTable) return f(b.p);
-    for (auto& row : b.t.rows) for (auto& cell : row) for (auto& p : cell) changed |= f(p);
+    for (int r = 0; r < (int)b.t.rows.size(); ++r)
+        for (size_t c = 0; c < b.t.rows[r].size(); ++c)
+            if (!RowHasProps(b.t, r) || !b.t.props[r].covered[c])  // not the places a merged cell covers
+                for (auto& p : b.t.rows[r][c]) changed |= f(p);
     return changed;
 }
 
@@ -2187,7 +2480,7 @@ static std::vector<Block> CopiedBlocks() {
                     r.ref = to;
                 } else if (r.kind == RK_OBJECT && r.ref >= 0) {
                     const Obj& o = g_copied.objs[r.ref];
-                    if (!same && o.kind != OK_CHART && !(o.kind == OK_EQUATION && o.paraLevel)) {
+                    if (!same && o.kind != OK_CHART && o.kind != OK_COMMENT && !(o.kind == OK_PICTURE && !o.data.empty()) && !(o.kind == OK_EQUATION && o.paraLevel)) {
                         Run t;
                         t.text = MarkerText(from, r, g_copied.nums);
                         r = t;
@@ -2196,6 +2489,7 @@ static std::vector<Block> CopiedBlocks() {
                     int& to = obj[r.ref];
                     if (to < 0) {
                         Obj n = o;
+                        if (o.kind == OK_COMMENT) { n.raw.clear(); n.isNew = n.dirty = true; }
                         if (o.kind == OK_CHART) {
                             n.raw.clear();
                             n.chartPart.clear();
@@ -2580,6 +2874,7 @@ static void ChangeFontSize(int step) {
     g_cellQuiet = true;
     SendMessageW(g_edit, WM_SETREDRAW, FALSE, 0);
     if (tom) tom->BeginEditCollection();
+    OwnGroup(g_edit, true);
     auto sel = [&](LONG x, LONG y) {
         CHARRANGE r{x, y};
         SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&r);
@@ -2608,6 +2903,7 @@ static void ChangeFontSize(int step) {
         a = good;
     }
     if (tom) tom->EndEditCollection();
+    OwnGroup(g_edit, false);
     SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&cr);
     SendMessageW(g_edit, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(g_edit, nullptr, TRUE);
@@ -2635,10 +2931,32 @@ static void ApplyHeading(int level) {
     pf.dySpaceBefore = level ? 240 + level : 0;
     pf.dySpaceAfter = level ? 120 : 0;
     pf.wNumbering = 0;
+    OwnGroup(g_edit, true);
     SetParaFormat(pf);
     ITextDocument* tom = Tom();
     CHARRANGE cr;
     SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    if (!tom) {
+        // the whole paragraphs, through the selection
+        std::wstring t = RawText(g_edit);
+        LONG a = cr.cpMin, b = std::max(cr.cpMin, cr.cpMax - (cr.cpMax > cr.cpMin ? 1 : 0));
+        while (a > 0 && t[a - 1] != L'\r' && t[a - 1] != 7) --a;
+        while (b < (LONG)t.size() && t[b] != L'\r' && t[b] != 7) ++b;
+        if (b < (LONG)t.size()) ++b;
+        CHARRANGE all{a, b};
+        CHARFORMAT2W cf{};
+        cf.cbSize = sizeof(cf);
+        cf.dwMask = CFM_BOLD | CFM_SIZE;
+        cf.dwEffects = level ? CFE_BOLD : 0;
+        cf.yHeight = HeadingHalfPts(level, g_opt.halfPts) * 10;
+        g_cellQuiet = true;
+        SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&all);
+        SendMessageW(g_edit, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
+        SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&cr);
+        if (a == b) SendMessageW(g_edit, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);  // an empty last paragraph
+        g_cellQuiet = false;
+    }
+    OwnGroup(g_edit, false);
     if (tom) {
         ITextRange* r = nullptr;
         if (SUCCEEDED(tom->Range(cr.cpMin, cr.cpMax, &r)) && r) {
@@ -2756,9 +3074,10 @@ static int HeadingAtCaret() {
 // ---------------------------------------------------------------- table cells
 // Where the caret is in a table on this page. The editor text of a table row is
 // U+FFF9 CR, then each cell's text ending in U+0007, then U+FFFB CR.
-struct CellPos { LONG table = -1; int row = 0, col = 0, rows = 0, cols = 0; };
+// g: the merged cell it is in, with rows and columns from 1; the cell alone when not merged.
+struct CellPos { LONG table = -1; int row = 0, col = 0, rows = 0, cols = 0; CellRegion g; };
 
-static CellPos CellAt(const std::wstring& t, LONG c) {
+static CellPos TextCellAt(const std::wstring& t, LONG c) {
     CellPos p;
     LONG n = (LONG)t.size();
     if (n == 0) return p;
@@ -2802,9 +3121,16 @@ static CellPos CellAt(const std::wstring& t, LONG c) {
     return p;
 }
 
-static std::wstring CellWords(const CellPos& p) {
-    return L"Row " + std::to_wstring(p.row) + L", column " + std::to_wstring(p.col);
+// "Row 2", "Rows 2 to 3", "column 1", "columns 1 to 2"
+static std::wstring RowWords(const CellRegion& g) {
+    return g.r1 == g.r2 ? L"Row " + std::to_wstring(g.r1) : L"Rows " + std::to_wstring(g.r1) + L" to " + std::to_wstring(g.r2);
 }
+
+static std::wstring ColumnWords(const CellRegion& g) {
+    return g.c1 == g.c2 ? L"column " + std::to_wstring(g.c1) : L"columns " + std::to_wstring(g.c1) + L" to " + std::to_wstring(g.c2);
+}
+
+static std::wstring CellWords(const CellPos& p) { return RowWords(p.g) + L", " + ColumnWords(p.g); }
 
 static std::wstring TableWords(const CellPos& p) {
     return L"Table, " + std::to_wstring(p.rows) + (p.rows == 1 ? L" row, " : L" rows, ") +
@@ -2812,9 +3138,29 @@ static std::wstring TableWords(const CellPos& p) {
 }
 
 // All cells of the table that starts at `first` (its first U+FFF9).
-struct TCell { LONG s, e; int row, col; };  // text from s to e; e is the cell's end mark U+0007
+struct TCell {
+    LONG s, e;  // text from s to e; e is the cell's end mark U+0007
+    int row, col;
+    CellRegion g;  // see CellPos
+    // The editor has a cell for every column and row that a merged cell covers. They are empty,
+    // and the caret passes them.
+    bool Hidden() const { return row != g.r1 || col != g.c1; }
+};
 
-static std::vector<TCell> TableCells(const std::wstring& t, LONG first) {
+// The table of the document that is shown at `first`. The merged cells are only there: the
+// editor knows nothing of them. Null when the text has other rows by now (a row was added).
+static const Table* TableOf(const std::wstring& t, LONG first, int rows, int cols) {
+    int k = 0;
+    for (LONG i = 0; i < first; ++i) if (t[i] == 0xFFF9 && (i < 2 || t[i - 2] != 0xFFFB)) ++k;
+    for (int b = g_doc.PageBegin(g_page); b < g_doc.PageEnd(g_page); ++b) {
+        if (!g_doc.blocks[b].isTable || k-- > 0) continue;
+        const Table& tb = g_doc.blocks[b].t;
+        return (int)tb.rows.size() == rows && (int)tb.Columns() == cols ? &tb : nullptr;
+    }
+    return nullptr;
+}
+
+static std::vector<TCell> TextCells(const std::wstring& t, LONG first) {
     std::vector<TCell> out;
     LONG n = (LONG)t.size(), rs = first;
     int row = 1;
@@ -2824,7 +3170,8 @@ static std::vector<TCell> TableCells(const std::wstring& t, LONG first) {
         while (q < n && t[q] != 0xFFFB) {
             size_t e = t.find((wchar_t)7, q);
             if (e == std::wstring::npos) return out;
-            out.push_back({q, (LONG)e, row, col++});
+            out.push_back({q, (LONG)e, row, col, {row, col, row, col}});
+            ++col;
             q = (LONG)e + 1;
         }
         rs = q + 2;
@@ -2832,6 +3179,53 @@ static std::vector<TCell> TableCells(const std::wstring& t, LONG first) {
     }
     return out;
 }
+
+static std::vector<TCell> TableCells(const std::wstring& t, LONG first) {
+    std::vector<TCell> cells = TextCells(t, first);
+    int cols = 0;
+    for (auto& c : cells) cols = std::max(cols, c.col);
+    const Table* tb = cells.empty() ? nullptr : TableOf(t, first, cells.back().row, cols);
+    if (!tb || tb->props.empty()) return cells;
+    auto all = AllRegions(*tb);
+    for (auto& c : cells) {
+        if (c.col > (int)all[c.row - 1].size()) continue;
+        CellRegion g = all[c.row - 1][c.col - 1];
+        c.g = {g.r1 + 1, g.c1 + 1, g.r2 + 1, g.c2 + 1};
+    }
+    return cells;
+}
+
+static CellPos CellAt(const std::wstring& t, LONG c) {
+    CellPos p = TextCellAt(t, c);
+    p.g = {p.row, p.col, p.row, p.col};
+    if (p.table < 0) return p;
+    const Table* tb = TableOf(t, p.table, p.rows, p.cols);
+    if (!tb) return p;
+    CellRegion g = RegionAt(*tb, p.row - 1, p.col - 1);
+    p.g = {g.r1 + 1, g.c1 + 1, g.r2 + 1, g.c2 + 1};
+    return p;
+}
+
+// The keys below pass the cells a merged cell covers, so the document has to know the table as it
+// is in the editor: after a row was added or removed the page is read back first.
+static void KnowTable(const std::wstring& t) {
+    if (!EditorModified()) return;
+    CellPos p = TextCellAt(t, Caret());
+    if (p.table >= 0 && !TableOf(t, p.table, p.rows, p.cols)) CommitPage();
+}
+
+// index of the next cell that is shown from cell k, forward or back, or -1
+static int ShownCell(const std::vector<TCell>& cells, int k, int step) {
+    for (k += step; k >= 0 && k < (int)cells.size(); k += step) if (!cells[k].Hidden()) return k;
+    return -1;
+}
+
+static int CellNo(const std::vector<TCell>& cells, int row, int col) {
+    for (size_t i = 0; i < cells.size(); ++i) if (cells[i].row == row && cells[i].col == col) return (int)i;
+    return -1;
+}
+
+static LONG AfterTable(const std::vector<TCell>& cells) { return cells.back().e + 3; }  // past U+FFFB CR
 
 // index of the cell around caret c, or -1
 static int CellIndex(const std::vector<TCell>& cells, LONG c) {
@@ -2866,8 +3260,8 @@ static std::wstring SyncTableState() {
 // words for a move from one cell to another: only what changed, then the cell text
 static std::wstring MoveWords(const std::wstring& t, const TCell& from, const TCell& to) {
     std::wstring s;
-    if (to.row != from.row) s = L"Row " + std::to_wstring(to.row);
-    if (to.col != from.col) s += (s.empty() ? L"Column " : L", column ") + std::to_wstring(to.col);
+    if (to.g.r1 != from.g.r1 || to.g.r2 != from.g.r2) s = RowWords(to.g);
+    if (to.g.c1 != from.g.c1 || to.g.c2 != from.g.c2) s += s.empty() ? Capital(ColumnWords(to.g)) : L", " + ColumnWords(to.g);
     return (s.empty() ? L"" : s + L", ") + CellText(t, to);
 }
 
@@ -2890,9 +3284,26 @@ static void ReportTableMove() {
     if (p.table >= 0) {
         std::vector<TCell> cells = TableCells(t, p.table);
         int k = CellIndex(cells, cr.cpMax);
+        if (k >= 0 && cells[k].Hidden()) {
+            // a step from the cell beside it goes on in the same direction; anything else (mouse,
+            // going into the table) goes to the merged cell
+            int from = samePage && p.table == g_cell.table ? CellNo(cells, g_cell.row, g_cell.col) : -1;
+            int to = from == k - 1 ? ShownCell(cells, k, 1) : from == k + 1 ? ShownCell(cells, k, -1)
+                                                                          : CellNo(cells, cells[k].g.r1, cells[k].g.c1);
+            LONG at = to < 0 ? AfterTable(cells) : from == k + 1 ? cells[to].e : cells[to].s;
+            g_cellQuiet = true;
+            SetCaret(at);
+            g_cellQuiet = false;
+            p = CellAt(t, at);
+            k = to;
+        }
+    }
+    if (p.table >= 0) {
+        std::vector<TCell> cells = TableCells(t, p.table);
+        int k = CellIndex(cells, Caret());
         std::wstring text = k >= 0 ? L" " + CellText(t, cells[k]) : L"";
         if (!samePage || p.table != g_cell.table) Speak(TableWords(p) + L". " + CellWords(p) + L"." + text, false);
-        else if (p.row != g_cell.row || p.col != g_cell.col) Speak(CellWords(p) + L"." + text, false);
+        else if (!(p.g == g_cell.g)) Speak(CellWords(p) + L"." + text, false);
     } else if (samePage && g_cell.table >= 0) {
         Speak(L"Out of table.", false);
     }
@@ -2904,12 +3315,14 @@ static void ReportTableMove() {
 static void TableMove(int dr, int dc) {
     std::wstring t = RawText(g_edit);
     LONG c = Caret();
+    KnowTable(t);
     CellPos p = CellAt(t, c);
     if (p.table < 0) { Speak(L"Not in a table."); return; }
     std::vector<TCell> cells = TableCells(t, p.table);
     int k = CellIndex(cells, c);
     if (k < 0) { Speak(L"Not in a table."); return; }
-    int row = cells[k].row + dr, col = cells[k].col + dc;
+    const CellRegion& g = cells[k].g;
+    int row = dr > 0 ? g.r2 + 1 : g.r1 + dr, col = dc > 0 ? g.c2 + 1 : g.c1 + dc;
     if (row < 1) { Speak(L"First row."); return; }
     if (col < 1) { Speak(L"First column."); return; }
     int target = -1, rowLen = 0;
@@ -2924,6 +3337,7 @@ static void TableMove(int dr, int dc) {
         // a shorter row: its last cell
         for (size_t i = 0; i < cells.size(); ++i) if (cells[i].row == row) target = (int)i;
     }
+    if (cells[target].Hidden()) target = CellNo(cells, cells[target].g.r1, cells[target].g.c1);
     QuietCaret(cells[target].s);
     Speak(MoveWords(t, cells[k], cells[target]));
 }
@@ -2938,6 +3352,7 @@ static bool TableArrow(bool right) {
     std::wstring t = RawText(g_edit);
     if (t.find((wchar_t)0xFFF9) == std::wstring::npos) return false;
     LONG c = cr.cpMax;
+    KnowTable(t);
     CellPos p = CellAt(t, c);
     if (p.table < 0) return false;
     std::vector<TCell> cells = TableCells(t, p.table);
@@ -2946,9 +3361,11 @@ static bool TableArrow(bool right) {
     const TCell& cell = cells[k];
     if (right) {
         if (c == cell.e) {
-            if (k + 1 >= (int)cells.size()) return false;  // out of the table
-            QuietCaret(cells[k + 1].s);
-            Speak(MoveWords(t, cell, cells[k + 1]));
+            int next = ShownCell(cells, k, 1);
+            if (next < 0 && k + 1 == (int)cells.size()) return false;  // out of the table
+            if (next < 0) { SetCaret(AfterTable(cells)); return true; }
+            QuietCaret(cells[next].s);
+            Speak(MoveWords(t, cell, cells[next]));
             return true;
         }
         if (c + 1 == cell.e) {
@@ -2959,8 +3376,9 @@ static bool TableArrow(bool right) {
         return false;
     }
     if (c == cell.s) {
-        if (k == 0) return false;  // out of the table
-        QuietCaret(cells[k - 1].e);
+        int before = ShownCell(cells, k, -1);
+        if (before < 0) return false;  // out of the table
+        QuietCaret(cells[before].e);
         Speak(L"blank");
         return true;
     }
@@ -2979,11 +3397,166 @@ static bool TableUpDown(bool down) {
     if (cr.cpMin != cr.cpMax) return false;
     std::wstring t = RawText(g_edit);
     if (t.find((wchar_t)0xFFF9) == std::wstring::npos) return false;
+    KnowTable(t);
     CellPos p = CellAt(t, cr.cpMax);
     if (p.table < 0) return false;
+    if (down && p.g.r2 >= p.rows && p.row < p.rows) {  // the last row is under this merged cell
+        SetCaret(AfterTable(TableCells(t, p.table)));
+        return true;
+    }
     if (down ? p.row >= p.rows : p.row <= 1) return false;  // leave the table as usual
     TableMove(down ? 1 : -1, 0);
     return true;
+}
+
+// Tab and Shift+Tab in a table with merged cells. In other tables the editor does it.
+static bool TableTab(bool back) {
+    std::wstring t = RawText(g_edit);
+    if (t.find((wchar_t)0xFFF9) == std::wstring::npos) return false;
+    KnowTable(t);
+    CellPos p = CellAt(t, Caret());
+    if (p.table < 0) return false;
+    std::vector<TCell> cells = TableCells(t, p.table);
+    int k = CellIndex(cells, Caret()), to = k + (back ? -1 : 1);
+    if (k < 0 || to < 0 || to >= (int)cells.size() || !cells[to].Hidden()) return false;
+    to = ShownCell(cells, k, back ? -1 : 1);
+    if (to < 0) {  // the last cell: the editor adds a row, from its own last cell
+        QuietCaret(cells.back().s);
+        return false;
+    }
+    QuietCaret(cells[to].s);
+    Speak(MoveWords(t, cells[k], cells[to]));
+    return true;
+}
+
+// ---------------------------------------------------------------- merging table cells
+struct MergeChoice { CellRegion cell, want; int rows = 0, cols = 0; };  // from 0; want starts at cell
+
+static CellRegion FromOne(CellRegion g) { return {g.r1 + 1, g.c1 + 1, g.r2 + 1, g.c2 + 1}; }
+
+static INT_PTR CALLBACK MergeProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    MergeChoice* c = (MergeChoice*)GetWindowLongPtrW(h, DWLP_USER);
+    switch (m) {
+    case WM_INITDIALOG: {
+        c = (MergeChoice*)l;
+        SetWindowLongPtrW(h, DWLP_USER, l);
+        CellRegion g = FromOne(c->cell);
+        SetDlgItemTextW(h, IDC_MERGE_CELL, (RowWords(g) + L", " + ColumnWords(g) + (g.Merged() ? L", merged cell." : L".")).c_str());
+        for (int k = c->cell.c1; k < c->cols; ++k) {
+            CellRegion a{g.r1, g.c1, g.r1, k + 1};
+            std::wstring s = (k == c->cell.c1 ? L"Only " : L"") + ColumnWords(a);
+            SendDlgItemMessageW(h, IDC_MERGE_ACROSS, CB_ADDSTRING, 0, (LPARAM)Capital(s).c_str());
+        }
+        for (int k = c->cell.r1; k < c->rows; ++k) {
+            CellRegion a{g.r1, g.c1, k + 1, g.c1};
+            std::wstring s = k == c->cell.r1 ? L"Only row " + std::to_wstring(g.r1) : RowWords(a);
+            SendDlgItemMessageW(h, IDC_MERGE_DOWN, CB_ADDSTRING, 0, (LPARAM)s.c_str());
+        }
+        SendDlgItemMessageW(h, IDC_MERGE_ACROSS, CB_SETCURSEL, c->want.c2 - c->want.c1, 0);
+        SendDlgItemMessageW(h, IDC_MERGE_DOWN, CB_SETCURSEL, c->want.r2 - c->want.r1, 0);
+        std::wstring v;
+        if (g_autoTest) {  // self-test: "columns,rows" to merge, or "as it is"; nothing is Cancel
+            if (TestInput(v)) {
+                size_t q = v.find(L',');
+                if (v != L"as it is") SendDlgItemMessageW(h, IDC_MERGE_ACROSS, CB_SETCURSEL, _wtoi(v.c_str()) - 1, 0);
+                if (v != L"as it is") SendDlgItemMessageW(h, IDC_MERGE_DOWN, CB_SETCURSEL, q == std::wstring::npos ? 0 : _wtoi(v.c_str() + q + 1) - 1, 0);
+                PostMessageW(h, WM_COMMAND, IDOK, 0);
+            } else PostMessageW(h, WM_COMMAND, IDCANCEL, 0);
+        }
+        return TRUE;
+    }
+    case WM_COMMAND:
+        if (LOWORD(w) == IDOK) {
+            int across = (int)SendDlgItemMessageW(h, IDC_MERGE_ACROSS, CB_GETCURSEL, 0, 0);
+            int down = (int)SendDlgItemMessageW(h, IDC_MERGE_DOWN, CB_GETCURSEL, 0, 0);
+            c->want.c2 = c->want.c1 + std::max(0, across);
+            c->want.r2 = c->want.r1 + std::max(0, down);
+            if (!c->want.Merged() && !c->cell.Merged() && !g_autoTest) {
+                MessageBoxW(h, L"Only one cell is chosen. Choose how many columns or rows to merge.", L"Merge Table Cells", MB_ICONWARNING);
+                return TRUE;
+            }
+            EndDialog(h, IDOK);
+            return TRUE;
+        }
+        if (LOWORD(w) == IDCANCEL) { EndDialog(h, IDCANCEL); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+
+// Merges the cell at the caret with the ones to its right and below, or makes cells of it again.
+static void MergeCells(bool split) {
+    CommitPage();
+    CHARRANGE cr;
+    SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    std::wstring t = RawText(g_edit);
+    CellPos p;
+    if (t.find((wchar_t)0xFFF9) != std::wstring::npos) p = CellAt(t, cr.cpMin);
+    std::vector<TCell> cells;
+    if (p.table >= 0) cells = TableCells(t, p.table);
+    int k = CellIndex(cells, cr.cpMin);
+    // cells of more than one row are selected as whole rows, from the row mark
+    for (size_t i = 0; k < 0 && i < cells.size(); ++i) if (cells[i].s >= cr.cpMin && cells[i].s < cr.cpMax) k = (int)i;
+    if (k < 0) { Speak(L"Not in a table. Alt+Shift+T goes to the next table."); return; }
+    PageLayout L = Layout(g_page);
+    int bi = BlockAt(L, cells[k].s);
+    if (!g_doc.blocks[bi].isTable) { Speak(L"Not in a table."); return; }
+    // two tables with nothing between them are one in the editor
+    int above = 0;
+    for (auto& c : cells) if (c.s < L.blockStart[bi - g_doc.PageBegin(g_page)]) above = c.row;
+    const Table& tb = g_doc.blocks[bi].t;
+    MergeChoice ch;
+    ch.rows = (int)tb.rows.size();
+    ch.cols = (int)tb.Columns();
+    ch.cell = RegionAt(tb, cells[k].row - 1 - above, cells[k].col - 1);
+    ch.want = ch.cell;
+    int last = -1;
+    for (size_t i = 0; i < cells.size(); ++i) if (cells[i].s < cr.cpMax) last = (int)i;
+    if (last > k && cells[last].row - 1 - above < ch.rows) {  // the selected cells
+        int r = cells[last].row - 1 - above, c = cells[last].col - 1;
+        CellRegion s{ch.cell.r1, std::min(ch.cell.c1, c), std::max(ch.cell.r2, r), std::max(ch.cell.c2, c)};
+        ch.want = WholeRegion(tb, s);
+        ch.cell = RegionAt(tb, ch.want.r1, ch.want.c1);
+    }
+    if (split) {
+        if (!ch.cell.Merged()) { Speak(L"This cell is not merged."); return; }
+        ch.want = {ch.cell.r1, ch.cell.c1, ch.cell.r1, ch.cell.c1};
+    } else if (ch.cols - ch.cell.c1 < 2 && ch.rows - ch.cell.r1 < 2) {
+        Speak(L"There is no cell to the right or below to merge with.");
+        return;
+    } else if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_MERGE), g_main, MergeProc, (LPARAM)&ch) != IDOK) {
+        return;
+    }
+    auto say = [&](const std::wstring& s) { if (split) Speak(s); else SpeakAfterDialog(s); };
+    if (ch.want == ch.cell) { say(L"Nothing changed."); return; }
+    Table now = tb;
+    int width = std::max(1440, g_doc.page.width - g_doc.page.left - g_doc.page.right);
+    if (ch.cell.Merged()) SplitRegion(now, ch.cell.r1, ch.cell.c1, width);
+    if (ch.want.Merged() && !MergeRegion(now, ch.want, width)) { say(L"These cells cannot be merged."); return; }
+    KeepForUndo(cr.cpMin, ch.want.Merged() ? L"Merge undone." : L"Split undone.");
+    Block& b = g_doc.blocks[bi];
+    b.t = std::move(now);
+    b.dirty = true;
+    b.raw.clear();
+    b.runChanges.clear();
+    b.paraChanged = false;
+    g_doc.modified = true;
+    CellRegion g = RegionAt(b.t, ch.want.r1, ch.want.c1);
+    ShowPage(g_page, 0, 0);
+    // the first table on the page may stand lower now: find the cell again
+    t = RawText(g_edit);
+    LONG start = Layout(g_page).blockStart[bi - g_doc.PageBegin(g_page)];
+    std::wstring text;
+    p = CellAt(t, start + 2);
+    if (p.table >= 0) {
+        cells = TableCells(t, p.table);
+        k = CellNo(cells, g.r1 + 1 + above, g.c1 + 1);
+        if (k >= 0) { QuietCaret(cells[k].s); text = L" " + CellText(t, cells[k]); }
+    }
+    UpdateTitle();
+    std::wstring where = RowWords(FromOne(g)) + L", " + ColumnWords(FromOne(g)) + L".";
+    if (g.Merged()) say(L"Merged. " + where + text);
+    else say(L"Split into " + std::to_wstring((ch.cell.r2 - ch.cell.r1 + 1) * (ch.cell.c2 - ch.cell.c1 + 1)) + L" cells. " + where + text);
 }
 
 // ---------------------------------------------------------------- other commands
@@ -3004,7 +3577,7 @@ static void GoToLinePrompt() {
     if (!Prompt(L"Go to Line", L"Line on this page (1 to " + std::to_wstring(lines) + L"):", s)) return;
     LONG n = _wtol(s.c_str());
     if (n < 1 || n > lines) { Msg(L"Type a line number from 1 to " + std::to_wstring(lines) + L".", MB_ICONWARNING); return; }
-    SetCaret((LONG)SendMessageW(g_edit, EM_LINEINDEX, n - 1, 0));
+    SetCaret((LONG)EditLineIndex(g_edit, n - 1));
     Speak(LineText(n - 1));
 }
 
@@ -3055,7 +3628,7 @@ static void WordCount() {
         (g_doc.notes[i].endnote ? en : fn)++;
         noteWords += CountWords(g_doc.notes[i].Text());
     }
-    size_t objs[5] = {0, 0, 0, 0, 0};
+    size_t objs[OK_KINDS] = {};
     for (size_t i = 0; i < g_doc.objs.size(); ++i) if (n.obj[i]) objs[g_doc.objs[i].kind]++;
     std::wstring s = L"Pages: " + std::to_wstring(g_doc.wordPage.back()) + L"\r\nWords: " + std::to_wstring(words) +
                      L"\r\nCharacters with spaces: " + std::to_wstring(chars) + L"\r\nParagraphs: " + std::to_wstring(paras) +
@@ -3063,8 +3636,197 @@ static void WordCount() {
                      L"\r\nFootnotes: " + std::to_wstring(fn) + L"\r\nEndnotes: " + std::to_wstring(en) +
                      L"\r\nWords in notes: " + std::to_wstring(noteWords) + L"\r\nCharts: " + std::to_wstring(objs[OK_CHART]) +
                      L"\r\nPictures: " + std::to_wstring(objs[OK_PICTURE]) + L"\r\nEquations: " + std::to_wstring(objs[OK_EQUATION]) +
-                     L"\r\nText boxes: " + std::to_wstring(objs[OK_TEXTBOX]);
+                     L"\r\nText boxes: " + std::to_wstring(objs[OK_TEXTBOX]) + L"\r\nComments: " + std::to_wstring(objs[OK_COMMENT]);
     ShowText(L"Word Count", s);
+}
+
+// ---------------------------------------------------------------- changes in the file's own XML
+static bool Rework(const std::wstring& undone, const std::function<void(wm::Parts&)>& change, bool asNew = false) {
+    CommitPage();
+    HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+    std::string bytes;
+    std::wstring err;
+    wm::Parts p;
+    Document nd;
+    nd.displayFont = g_doc.displayFont;
+    int block = BlockAt(Layout(g_page), Caret());
+    bool ok = SaveDocxData(g_doc, bytes, err);
+    if (ok && (ok = p.Open(std::move(bytes)))) { change(p); ok = LoadDocxData(p.Bytes(), nd, err); }
+    SetCursor(old);
+    if (!ok) { Msg(L"This could not be done, and nothing was changed. " + err, MB_ICONERROR); return false; }
+    if (asNew) { nd.path.clear(); }
+    else {
+        KeepForUndo(Caret(), undone);
+        nd.path = g_doc.path;
+        nd.origin = g_doc.origin;
+        auto whole = std::make_shared<Document>(std::move(g_doc));
+        whole->blocks.clear();
+        g_docUndo.back().whole = whole;
+    }
+    g_doc = std::move(nd);
+    g_doc.modified = true;
+    SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+    if (block >= (int)g_doc.blocks.size() || asNew) block = asNew ? 0 : (int)g_doc.blocks.size() - 1;
+    int pg = g_doc.PageOfBlock(block);
+    ShowPage(pg, 0, 0);
+    if (!asNew) SetCaret(Layout(pg).blockStart[block - g_doc.PageBegin(pg)]);
+    UpdateTitle();
+    UpdateStatus();
+    return true;
+}
+
+static void TrackedChanges() {
+    CommitPage();
+    auto v = wm::TrackedIn(g_doc);
+    if (v.empty()) { Speak(L"This document has no tracked changes."); return; }
+    std::wstring n = std::to_wstring(v.size()) + (v.size() == 1 ? L" change" : L" changes");
+    std::vector<QuickItem> items;
+    int here = BlockAt(Layout(g_page), Caret());
+    for (auto& t : v) items.push_back({t.Words(), L"", 0});
+    items.push_back({L"Accept all " + n + L": the new text stays", L"", 0});
+    items.push_back({L"Reject all " + n + L": the old text comes back", L"", 0});
+    (void)here;
+    int k = QuickPick(g_main, L"Tracked Changes: " + n, L"&Type a part of the text, or press the down arrow. Accept all and Reject all are at the end:", items);
+    if (k < 0) return;
+    if (k >= (int)v.size()) {
+        bool yes = k == (int)v.size();
+        if (Rework(L"The tracked changes are back.", [&](wm::Parts& p) { wm::Settle(p, yes, nullptr); })) SpeakAfterDialog((yes ? L"Accepted " : L"Rejected ") + n + L". Ctrl+Z brings them back.");
+        return;
+    }
+    wm::Tracked t = v[k];
+    std::vector<QuickItem> what{{L"Go to this place", L"", 0}, {L"Accept this change", L"", 0}, {L"Reject this change", L"", 0}};
+    int w = QuickPick(g_main, t.Words(), L"&What to do:", what);
+    if (w < 0) return;
+    if (w == 0) {
+        if (t.block < 0) SpeakAfterDialog(L"It is in a note, or at the top or bottom of the pages."); else GoTo(Target{t.block, nullptr}, Shorten(g_doc.blocks[t.block].First().Text(), 300));
+        return;
+    }
+    if (t.block >= 0) GoTo(Target{t.block, nullptr}, L"");
+    if (Rework(L"The tracked change is back.", [&](wm::Parts& p) { wm::Settle(p, w == 1, &t.ids); })) SpeakAfterDialog(w == 1 ? L"Accepted." : L"Rejected.");
+}
+
+static void HeaderFooter() {
+    CommitPage();
+    std::string bytes;
+    std::wstring err;
+    wm::Parts p;
+    if (!SaveDocxData(g_doc, bytes, err) || !p.Open(std::move(bytes))) return;
+    auto v = wm::Edges(p);
+    std::vector<QuickItem> items;
+    for (auto& e : v) {
+        std::wstring n = e.header ? L"Header" : L"Footer", t = e.text;
+        if (e.type == "first") n += L" of the first page"; else if (e.type == "even") n += L" of even pages"; else n += L" of all pages";
+        if (e.section) n += L", section " + std::to_wstring(e.section + 1);
+        for (auto& c : t) if (c < 32) c = L' ';
+        items.push_back({n + L": " + (t.find_first_not_of(L" ") == std::wstring::npos ? L"empty" : Shorten(t, 200)) + (e.other ? L", also has a picture or a table" : L""), L"", 0});
+    }
+    int k = QuickPick(g_main, L"Header and Footer", L"&Header at the top or footer at the bottom of each page:", items);
+    if (k < 0) return;
+    std::wstring t, was;
+    for (wchar_t c : v[k].text) { if (c == L'\n') t += L"\r\n"; else t += c; }
+    was = t;
+    if (!AskLong(v[k].header ? L"Header" : L"Footer", L"&Text. {page} is the number of the page, {pages} how many there are:", t) || t == was) return;
+    if (Rework(v[k].header ? L"The old header is back." : L"The old footer is back.", [&](wm::Parts& q) { wm::SetEdge(q, v[k], t); })) SpeakAfterDialog(std::wstring(v[k].header ? L"The header is changed." : L"The footer is changed.") + (OriginFor(g_doc.path) ? L"" : L" This kind of file cannot keep it. Save the document as a Word file, .docx."));
+}
+
+// Letters: the document once for each row of an Excel list, with the texts of the row in it.
+static std::wstring g_listPath;
+static void LettersFromList() {
+    CommitPage();
+    for (;;) {
+        if (g_listPath.empty() || GetFileAttributesW(g_listPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            wchar_t b[MAX_PATH * 4] = L"";
+            OPENFILENAMEW o{};
+            o.lStructSize = sizeof(o);
+            o.hwndOwner = g_main;
+            o.lpstrFile = b;
+            o.nMaxFile = MAX_PATH * 4;
+            o.lpstrTitle = L"The Excel List With the Names";
+            o.lpstrFilter = L"Excel lists (*.xlsx;*.xls;*.csv)\0*.xlsx;*.xls;*.xlsm;*.csv\0All files (*.*)\0*.*\0";
+            o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
+            std::wstring v;
+            if (TestInput(v)) wcsncpy(b, v.c_str(), MAX_PATH * 4 - 1); else if (g_autoTest || !FileDialog(&o, false)) return;
+            g_listPath = b;
+        }
+        xl::Workbook w;
+        std::wstring err, e = Ext(g_listPath);
+        if (!(e == L".csv" || e == L".tsv" ? w.LoadCsv(g_listPath, err) : w.Load(g_listPath, err))) {
+            std::wstring p = g_listPath;
+            g_listPath.clear();
+            if (err != kCancelled) Msg(L"Could not open " + p + L".\n" + err, MB_ICONERROR);
+            return;
+        }
+        int s = std::max(0, w.firstSheet), rows = 0, cols = 0, head = 0;
+        w.Extent(s, rows, cols);
+        cols = std::min(cols, 500);
+        auto cell = [&](int r, int c) { std::wstring t = w.Shown(s, r, c); size_t a = t.find_first_not_of(L" \t\r\n"); return a == std::wstring::npos ? std::wstring() : t.substr(a, t.find_last_not_of(L" \t\r\n") - a + 1); };
+        for (int r = 0; r < rows && r < 20; ++r) { int n = 0; for (int c = 0; c < cols; ++c) n += !cell(r, c).empty(); if (n > 1 || (n == 1 && cols == 1)) { head = r; break; } }  // a title may stand above the headings
+        std::vector<std::wstring> names;
+        for (int c = 0; c < cols; ++c) names.push_back(cell(head, c));
+        std::vector<std::vector<std::wstring>> list;
+        for (int r = head + 1; r < rows; ++r) {
+            if (w.RowHidden(s, r)) continue;
+            std::vector<std::wstring> x;
+            bool any = false;
+            for (int c = 0; c < cols; ++c) { x.push_back(cell(r, c)); any |= !x.back().empty(); }
+            if (any) list.push_back(x);
+        }
+        size_t sl = g_listPath.find_last_of(L"\\/");
+        std::wstring file = g_listPath.substr(sl + 1);
+        if (list.empty()) { g_listPath.clear(); Msg(file + L" has no list. Its first row needs headings such as Name and Address, and each row under it is one letter.", MB_ICONWARNING); return; }
+        auto places = wm::Places(g_doc);
+        std::vector<QuickItem> items;
+        std::vector<int> what;                // -1 make, -2 another list, else the column
+        auto key = [](std::wstring t) { std::wstring o; for (wchar_t c : Lower(t)) if (c != L' ' && c != L'_' && c != 0xA0) o += c; return o; };
+        std::wstring missing;
+        int fits = 0;
+        for (auto& p : places) { bool f = false; for (auto& n : names) f |= key(n) == key(p); if (f) ++fits; else missing += (missing.empty() ? L"" : L", ") + p; }
+        if (fits) { items.push_back({L"Make " + std::to_wstring(list.size()) + (list.size() == 1 ? L" letter" : L" letters") + L" now, as a new document", L"", 0}); what.push_back(-1); }
+        for (int c = 0; c < cols; ++c) if (!names[c].empty()) { items.push_back({L"Put the place for " + names[c] + L" here, for example " + Shorten(list[0][c], 60), L"", 0}); what.push_back(c); }
+        items.push_back({L"Choose another list. Now it is " + file, L"", 0});
+        what.push_back(-2);
+        int k = QuickPick(g_main, L"Letters From an Excel List", fits ? L"&What to do:" : L"The letter has no places for the texts of the list yet. &Put one at the cursor:", items);
+        if (k < 0) return;
+        if (what[k] == -2) { g_listPath.clear(); continue; }
+        if (what[k] >= 0) {
+            std::wstring t = L"\x00AB" + names[what[k]] + L"\x00BB";
+            SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)t.c_str());
+            SpeakAfterDialog(L"The place for " + names[what[k]] + L" is in the text.");
+            return;
+        }
+        std::wstring v;
+        if (!missing.empty() && (TestInput(v) ? v == L"yes" ? IDYES : IDNO : Msg(L"The list has no column for: " + missing + L". These places stay as they are.\n\nMake the letters?", MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2)) != IDYES) return;
+        if (list.size() * std::max<size_t>(1, g_doc.blocks.size()) > 400000) { Msg(L"That would be a document too large to open: " + std::to_wstring(list.size()) + L" letters. Split the list into smaller ones.", MB_ICONWARNING); return; }
+        if (!ConfirmDiscard()) return;        // the letter itself stays in its file
+        RememberPosition();
+        if (Rework(L"", [&](wm::Parts& p) { wm::Letters(p, names, list); }, true)) {
+            DropDocUndo();
+            GuardSaved(KEPT_WORD);
+            g_format = FMT_DOCX;
+            SpeakAfterDialog(std::to_wstring(list.size()) + (list.size() == 1 ? L" letter is" : L" letters are") + L" ready in a new document. Each begins on a page of its own. Print it, or save it with a name.");
+        }
+        return;
+    }
+}
+
+static void CheckDocument() {
+    CommitPage();
+    auto v = wm::CheckWords(g_doc);
+    size_t t = wm::TrackedIn(g_doc).size();
+    if (t) v.push_back({-1, std::to_wstring(t) + (t == 1 ? L" tracked change is" : L" tracked changes are") + L" still open"});
+    Numbers n = ComputeNumbers(g_doc);
+    size_t c = 0;
+    for (size_t i = 0; i < g_doc.objs.size(); ++i) c += n.obj[i] && g_doc.objs[i].kind == OK_COMMENT;
+    if (c) v.push_back({-2, std::to_wstring(c) + (c == 1 ? L" comment is" : L" comments are") + L" in the text"});
+    if (v.empty()) { Speak(L"Nothing found. The headings follow one another, and pictures and tables are described."); return; }
+    std::vector<QuickItem> items;
+    for (auto& f : v) items.push_back({f.text + (f.block >= 0 ? L", page " + std::to_wstring(PrintedPage(g_doc.PageOfBlock(f.block))) : L""), L"", 0});
+    int k = QuickPick(g_main, L"Check the Document: " + std::to_wstring(v.size()) + (v.size() == 1 ? L" thing" : L" things") + L" to look at", L"&Enter goes there:", items);
+    if (k < 0) return;
+    if (v[k].block == -1) { TrackedChanges(); return; }
+    if (v[k].block == -2) { SetCaret(0); HandleCommand(IDM_NAV_NEXTCOMMENT); return; }
+    const Block& b = g_doc.blocks[v[k].block];
+    GoTo(Target{v[k].block, nullptr}, b.isTable ? TableText(b) : Shorten(b.p.Text(), 300));
 }
 
 static void InsertToc() {
@@ -3178,7 +3940,12 @@ static void SortCommand() {
 }
 
 static const wchar_t* kKeys =
-    L"Pages\r\n"
+    L"Quick work, in every window\r\n"
+    L"Alt+Q: find a command. Type what you want to do, in English or Kannada, and press Enter\r\n"
+    L"Ctrl+O: open any file (Word, Excel, PowerPoint, PDF, also the old .doc, .xls and .ppt).  Ctrl+Shift+O: recent files\r\n"
+    L"F11: the whole document as one text; Enter there goes to the place.  Alt+F7: spelling\r\n"
+    L"F12: save as.  File menu, Lock with a Password: the file opens only with its password\r\n"
+    L"\r\nPages\r\n"
     L"Ctrl+Page Down / Ctrl+Page Up: next / previous page\r\n"
     L"Alt+Home / Alt+End: first / last page\r\n"
     L"Ctrl+Shift+G: go to page.  Ctrl+G: go to line on this page\r\n"
@@ -3187,14 +3954,16 @@ static const wchar_t* kKeys =
     L"\r\nFootnotes, endnotes, charts and tables\r\n"
     L"Ctrl+Shift+F: insert footnote.  Ctrl+Shift+E: insert endnote\r\n"
     L"Ctrl+Shift+C: insert chart (from the table at the cursor, if any).  Ctrl+Shift+T: insert table\r\n"
-    L"F8: read the footnote, chart or picture at the cursor\r\n"
+    L"Ctrl+Shift+P: insert a picture with its description.  Shift+F2: write a comment at the cursor, or change it\r\n"
+    L"F8: read the footnote, chart, picture or comment at the cursor\r\n"
     L"Shift+F8: edit it.  Ctrl+F8: list of notes.  Ctrl+Shift+F8: chart data\r\n"
     L"Backspace or Delete next to a marker removes the note or chart (Ctrl+Z brings it back)\r\n"
     L"\r\nMoving around\r\n"
-    L"Alt+Shift+F: next footnote or endnote.  Alt+Shift+C: next chart.  Alt+Shift+P: next picture\r\n"
+    L"Alt+Shift+F: next footnote or endnote.  Alt+Shift+C: next chart.  Alt+Shift+P: next picture.  Alt+Shift+M: next comment\r\n"
     L"Alt+Shift+T: next table.  Alt+Shift+H: next heading.  Alt+Shift+1, 2, 3: next heading at that level\r\n"
     L"Alt+Down / Alt+Up: next / previous of the same kind as the last Alt+Shift jump\r\n"
     L"In a table: Ctrl+Alt+arrows (or Alt+Shift+arrows) move by cell and say only that cell\r\n"
+    L"Ctrl+Shift+J in a table: merge cells across (columns), down (rows) or both, or split a merged cell again\r\n"
     L"Up / Down arrows in a table: the cell above / below in the same column\r\n"
     L"Left / Right arrows: \"blank\" between two cells, then the next cell's text once\r\n"
     L"Left / Right arrows in Indian scripts: move by whole letters and say the whole letter (ಕಾ, ಕ್ಷ)\r\n"
@@ -3213,26 +3982,143 @@ static const wchar_t* kKeys =
     L"Ctrl+Shift+> / Ctrl+Shift+<: larger / smaller font.  Ctrl+] / Ctrl+[: one point larger / smaller\r\n"
     L"Ctrl+= / Ctrl+Shift+=: subscript / superscript\r\n"
     L"\r\nFiles\r\n"
-    L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as. Page Setup is in the File menu\r\n"
-    L"Ctrl+F find, F3 / Shift+F3 find next / previous, Ctrl+H replace\r\n";
+    L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+P print. Page Setup is in the File menu\r\n"
+    L"Ctrl+F find, F3 / Shift+F3 find next / previous, Ctrl+H replace\r\n"
+    L"Excel, PowerPoint and PDF files open in windows of their own (F1 there lists their keys).  Ctrl+F6: the other windows\r\n"
+    L"Tools menu: tracked changes, letters from an Excel list, check the document.  Insert menu: header and footer\r\n"
+    L"File menu, New or Open PowerPoint Presentation: slides, in a window of their own (F1 there lists its keys)\r\n"
+    L"File menu, Open PDF File: to read it, in a window of its own (F1 there lists its keys).  Save As PDF: this document as a PDF file\r\n";
 
 // Commands that act on all pages, or do nothing to the selection. Any other command (jumps,
 // inserting a footnote, a table, a page break ...) goes on from where the caret was before
 // Ctrl+A, so that inserting never takes the pages away.
 static bool KeepsAllPages(int id) {
     return (id >= IDM_FMT_FONT && id <= IDM_FMT_MINUS1) || (id >= IDM_VIEW_STATUS && id <= IDM_VIEW_ZOOMRESET) ||
-           (id >= IDM_FILE_NEW && id <= IDM_FILE_SAVEAS) || (id >= IDM_EDIT_UNDO && id <= IDM_EDIT_SELALL) ||
-           id == IDM_TOOLS_SORT || id == IDM_TOOLS_WORDCOUNT || id == IDM_HELP_KEYS || id == IDM_HELP_ABOUT;
+           (id >= IDM_FILE_NEW && id <= IDM_FILE_SAVEAS) || id == IDM_PDF_SAVE || (id >= IDM_EDIT_UNDO && id <= IDM_EDIT_SELALL) ||
+           id == IDM_TOOLS_SORT || id == IDM_TOOLS_WORDCOUNT || id == IDG_COMMANDS || id == IDM_HELP_KEYS || id == IDM_HELP_ABOUT || id == IDM_HELP_CHECK;
+}
+
+void ShowAbout(HWND owner) {
+    Msg(L"Accessible Office " APP_VERSION_W L"\nOffice programs for screen reader users.\n"
+        L"Doc: large Word documents page by page, with footnotes, endnotes and charts you can read and edit.\n"
+        L"Sheet: Excel workbooks in a window of their own, with formulas you choose from a list.\n"
+        L"Slide: PowerPoint presentations, with slides, objects and texts you reach with the arrow keys.\n"
+        L"PDF: files read as text, page after page. The three editors save as PDF too.",
+        MB_ICONINFORMATION, owner);
+}
+
+void ShowWordWindow() {
+    ShowWindow(g_main, IsIconic(g_main) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(g_main);
+    SetFocus(g_edit);
+}
+
+// The program ends with its last window.
+void WindowClosed() {
+    if (g_autoTest) return;
+    if (IsWindowVisible(g_main)) ShowWordWindow();
+    else if (WorkbookOpen()) ShowWorkbook();
+    else if (DeckOpen()) ShowDeck();
+    else if (PdfOpen()) ShowPdf();
+    else { SaveSettings(); DestroyWindow(g_main); }
+}
+
+// Ctrl+F6: Word, the workbook, the presentation, the PDF file, and Word again.
+void NextWindow(HWND from) {
+    if (from == g_main && WorkbookOpen()) ShowWorkbook();
+    else if (from != g_slideWin && from != g_pdfWin && DeckOpen()) ShowDeck();
+    else if (from != g_pdfWin && PdfOpen()) ShowPdf();
+    else if (from != g_main) ShowWordWindow();
+    else Speak(L"No other window is open. Ctrl+O opens every kind of file: Word, Excel, PowerPoint and PDF.");
+}
+
+static void SwitchEditor();
+
+// The whole document as one text (F11). Enter goes to the paragraph.
+void WordReadText() {
+    CommitPage();
+    std::wstring t;
+    std::vector<ReadPlace> at;
+    Numbers n = ComputeNumbers(g_doc);
+    int here = BlockAt(Layout(g_page), Caret());
+    size_t start = 0;
+    for (int b = 0; b < (int)g_doc.blocks.size(); ++b) {
+        const Block& k = g_doc.blocks[b];
+        if (b <= here) start = t.size();
+        at.push_back({t.size(), b, 0});
+        if (!k.isTable) { t += PlainBlockText(g_doc, k, n) + L"\r\n"; continue; }
+        t += L"Table, " + std::to_wstring(k.t.rows.size()) + L" rows.\r\n";
+        std::wstring x = PlainBlockText(g_doc, k, n);
+        for (wchar_t c : x) if (c == L'\t') t += L" | "; else t += c;
+        t += L"\r\n";
+    }
+    std::wstring clean;                       // an edit box wants \r\n; no signs of its own for objects
+    clean.reserve(t.size());
+    size_t k = 0;
+    for (size_t i = 0; i <= t.size(); ++i) {
+        while (k < at.size() && at[k].at == i) { if (start == i) start = clean.size(); at[k++].at = clean.size(); }
+        if (i == t.size()) break;
+        if (t[i] == L'\v') clean += L"\r\n"; else clean += t[i] < 32 && t[i] != L'\r' && t[i] != L'\n' && t[i] != L'\t' ? L' ' : t[i];
+    }
+    int p = ReadWholeText(g_main, L"The Whole Text", clean, at, std::min(start, clean.size()));
+    if (p >= 0 && at[p].a < (int)g_doc.blocks.size()) {
+        const Block& b = g_doc.blocks[at[p].a];
+        GoTo(Target{at[p].a, nullptr}, b.isTable ? TableText(b) : Shorten(b.p.Text(), 300));
+    }
+}
+
+void WordSpelling() {
+    CommitPage();
+    int first = g_page;
+    std::wstring t = EditorSearchText();
+    LONG c = Caret();
+    while (c > 0 && c <= (LONG)t.size() && !iswspace(t[c - 1])) --c;
+    SpellDoc d;
+    // from the cursor to the end, then from the beginning to the cursor
+    d.parts = [&] { return g_doc.PageCount() + (c > 0); };
+    auto page = [&](int i) { int n = g_doc.PageCount(); return first + i < n ? first + i : std::min(first + i - n, n - 1); };
+    d.look = [&](int i) { return PageSearchText(page(i)); };
+    auto to = [&](int i) { if (g_page != page(i)) ShowPage(page(i), 0, 0); };
+    d.get = [&](int i) { to(i); return SpellPart{EditorSearchText(), i ? 0 : (size_t)c, i && page(i) == first ? (size_t)c : (size_t)-1}; };
+    d.show = [&](int i, size_t a, size_t b) { to(i); Select((LONG)a, (LONG)b); };
+    d.change = [&](int i, size_t a, size_t b, const std::wstring& with) {
+        to(i);
+        Select((LONG)a, (LONG)b);
+        SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)with.c_str());
+        return EditorSearchText().compare(a, with.size(), with) == 0;
+    };
+    std::wstring say = CheckSpelling(g_main, d);
+    UpdateStatus();
+    SpeakAfterDialog(say);
+}
+
+bool GetSetting(const wchar_t* key, bool usual) { return g_autoTest ? usual : IniGet(L"General", key, usual ? L"1" : L"0") == L"1"; }
+void PutSetting(const wchar_t* key, bool on) { if (!g_autoTest) IniSet(L"General", key, on ? L"1" : L"0"); }
+std::vector<std::wstring> RecentFiles() { return g_set.recent; }
+void OpenRecent(const std::wstring& path) {
+    if (IsWorkbookPath(path)) OpenWorkbook(path, false);
+    else if (IsDeckPath(path)) OpenDeck(path, false);
+    else if (IsPdfPath(path)) OpenPdf(path, false);
+    else {
+        if (!IsWindowVisible(g_main) || GetForegroundWindow() != g_main) ShowWordWindow();
+        if (ConfirmDiscard()) { RememberPosition(); OpenPath(path, false); }
+    }
+}
+void PasswordChanged(QuickWindow w) {
+    if (w == QW_SHEET) g_wb.modified = true; else if (w == QW_SLIDES) g_deck.NeedsSaving(); else { g_doc.modified = true; UpdateStatus(); }
+}
+Origin* OriginOf(QuickWindow w) {
+    if (w == QW_SHEET) return OriginFor(g_wb.path) ? &g_wb.origin : nullptr;
+    if (w == QW_SLIDES) return &g_deck.origin;
+    return w == QW_WORD && OriginFor(g_doc.path) ? &g_doc.origin : nullptr;
 }
 
 void HandleCommand(int id) {
     if (g_all.on && !KeepsAllPages(id)) EndAllPages(true);
+    if (QuickCommand(QW_WORD, g_main, id)) return;
     if (id >= IDM_FILE_RECENT && id < IDM_FILE_RECENT + 9) {
         size_t i = id - IDM_FILE_RECENT;
-        if (i < g_set.recent.size() && ConfirmDiscard()) {
-            RememberPosition();
-            OpenPath(g_set.recent[i], false);
-        }
+        if (i < g_set.recent.size()) OpenRecent(std::wstring(g_set.recent[i]));
         return;
     }
     if (id >= IDM_FMT_H1 && id <= IDM_FMT_H6) { ApplyHeading(id - IDM_FMT_H1 + 1); return; }
@@ -3248,6 +4134,12 @@ void HandleCommand(int id) {
     }
     case IDM_FILE_SAVE: SaveDocument(false); break;
     case IDM_FILE_SAVEAS: SaveDocument(true); break;
+    case IDM_PDF_OPEN: AskPdf(); break;
+    case IDM_PDF_SAVE: { CommitPage(); std::wstring said = SaveDocumentAsPdf(); if (!said.empty()) SpeakAfterDialog(said); break; }
+    case IDM_FILE_PRINT:
+        CommitPage();
+        StartPrint(g_main, WordJob(g_doc, g_opt));
+        break;
     case IDM_FILE_PAGESETUP:
         CommitPage();
         if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PAGESETUP), g_main, PageSetupProc, 0) == IDOK) {
@@ -3256,6 +4148,11 @@ void HandleCommand(int id) {
             Speak(L"Page setup changed. " + std::to_wstring(g_doc.PageCount()) + L" pages.");
         }
         break;
+    case IDM_BOOK_NEW: NewWorkbook(); return;
+    case IDM_BOOK_OPEN: AskWorkbook(); return;
+    case IDM_BOOK_SWITCH: NextWindow(g_main); return;
+    case IDM_DECK_NEW: NewDeck(); return;
+    case IDM_DECK_OPEN: AskDeck(); return;
     case IDM_FILE_EXIT: PostMessageW(g_main, WM_CLOSE, 0, 0); break;
 
     case IDM_EDIT_UNDO:
@@ -3329,6 +4226,8 @@ void HandleCommand(int id) {
     case IDM_INS_FOOTNOTE: InsertNote(false); break;
     case IDM_INS_ENDNOTE: InsertNote(true); break;
     case IDM_INS_CHART: InsertChart(); break;
+    case IDM_INS_PICTURE: InsertPicture(); break;
+    case IDM_INS_COMMENT: InsertComment(); break;
     case IDM_INS_TABLE: InsertTable(); break;
     case IDM_INS_LINK: InsertLink(); break;
     case IDM_INS_PAGEBREAK: InsertPageBreak(); break;
@@ -3354,6 +4253,8 @@ void HandleCommand(int id) {
     case IDM_FMT_SMALLER: ChangeFontSize(-1); break;
     case IDM_FMT_PLUS1: ChangeFontSize(2); break;
     case IDM_FMT_MINUS1: ChangeFontSize(-2); break;
+    case IDM_FMT_MERGE: MergeCells(false); break;
+    case IDM_FMT_SPLIT: MergeCells(true); break;
     case IDM_FMT_NORMAL: ApplyHeading(0); break;
     case IDM_FMT_ALIGN_L: SetAlign(PFA_LEFT, L"Left"); break;
     case IDM_FMT_ALIGN_C: SetAlign(PFA_CENTER, L"Centered"); break;
@@ -3433,6 +4334,13 @@ void HandleCommand(int id) {
                 [](const Run& r) { return r.kind == RK_OBJECT && r.ref >= 0 && g_doc.objs[r.ref].kind == OK_PICTURE; },
                 [](const Run& r) { return ObjSpeech(r.ref); }, L"No more pictures.");
         break;
+    case IDM_NAV_NEXTCOMMENT:
+    case IDM_NAV_PREVCOMMENT:
+        g_navKind = IDM_NAV_NEXTCOMMENT;
+        NextRun(g_navBack || id == IDM_NAV_PREVCOMMENT,
+                [](const Run& r) { return r.kind == RK_OBJECT && r.ref >= 0 && g_doc.objs[r.ref].kind == OK_COMMENT; },
+                [](const Run& r) { return ObjSpeech(r.ref); }, L"No more comments.");
+        break;
     case IDM_NAV_NEXTKIND:
     case IDM_NAV_PREVKIND:
         g_navBack = id == IDM_NAV_PREVKIND;
@@ -3443,6 +4351,10 @@ void HandleCommand(int id) {
     case IDM_NAV_WHERE: WhereAmI(); break;
 
     case IDM_TOOLS_WORDCOUNT: WordCount(); break;
+    case IDM_TOOLS_CHANGES: TrackedChanges(); break;
+    case IDM_TOOLS_LETTERS: LettersFromList(); break;
+    case IDM_TOOLS_CHECKDOC: CheckDocument(); break;
+    case IDM_INS_EDGES: HeaderFooter(); break;
     case IDM_TOOLS_REPAGINATE: Repaginate(true); break;
     case IDM_TOOLS_SORT: SortCommand(); break;
     case IDM_TOOLS_PREFS:
@@ -3452,16 +4364,14 @@ void HandleCommand(int id) {
             g_opt.halfPts = g_set.size * 2;
             g_doc.displayFont = g_set.font;
             SaveSettings();
+            if (g_set.ownEditor != IsOwnEditor(g_edit)) SwitchEditor();
             ShowPage(g_page, Caret(), 0);
             Speak(L"Preferences saved.");
         }
         break;
     case IDM_HELP_KEYS: ShowText(L"Keyboard Shortcuts", kKeys); break;
-    case IDM_HELP_ABOUT:
-        Msg(L"AccessWord " APP_VERSION_W L"\nA document editor for screen reader users.\n"
-            L"Opens large Word documents page by page, with footnotes, endnotes and charts you can read and edit.",
-            MB_ICONINFORMATION);
-        break;
+    case IDM_HELP_CHECK: ShowText(L"Accessible Office on This Computer", GuardReport()); break;
+    case IDM_HELP_ABOUT: ShowAbout(g_main); break;
     }
     UpdateStatus();
     UpdateTitle();
@@ -3520,26 +4430,7 @@ static bool JoinWithPreviousPage() {
 // So Left and Right move by whole letters here, and a letter of more than one code
 // point is spoken whole, replacing the screen reader's reading.
 
-// Letter starts in t[a, b): stop[i] is set when a letter starts at a + i.
-std::vector<char> LetterStops(const std::wstring& t, LONG a, LONG b) {
-    int n = (int)(b - a);
-    std::vector<char> stop(n + 1, 1);
-    if (n <= 1) return stop;
-    std::vector<SCRIPT_ITEM> items(n + 2);
-    int count = 0;
-    if (FAILED(ScriptItemize(t.data() + a, n, n + 1, nullptr, nullptr, items.data(), &count))) return stop;
-    std::vector<SCRIPT_LOGATTR> la(n);
-    for (int k = 0; k < count; ++k) {
-        int s = items[k].iCharPos, e = items[k + 1].iCharPos;
-        if (e <= s) continue;
-        if (SUCCEEDED(ScriptBreak(t.data() + a + s, e - s, &items[k].a, la.data() + s)))
-            for (int i = s; i < e; ++i) stop[i] = la[i].fCharStop ? 1 : 0;
-    }
-    stop[0] = 1;
-    return stop;
-}
-
-static bool PlainLetter(wchar_t c) { return c >= 32 && c != 0x7F && (c < 0xFFF0 || c > 0xFFFD); }
+bool PlainLetter(wchar_t c) { return c >= 32 && c != 0x7F && (c < 0xFFF0 || c > 0xFFFD); }
 
 static LONG TextLength() {
     GETTEXTLENGTHEX gl{GTL_NUMCHARS | GTL_PRECISE, 1200};
@@ -3626,7 +4517,7 @@ void FlushBackspace() {
 }
 
 // NVDA's caret timeout (Advanced settings, 100 ms unless changed) and a little more.
-static UINT BackspaceWait() {
+UINT BackspaceWait() {
     static UINT ms = 0;
     if (!ms) {
         wchar_t buf[MAX_PATH], val[32];
@@ -3680,9 +4571,94 @@ static LONG ParagraphStart() {
 
 static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l);
 
+// To hear how a letter looks, NVDA selects it, asks for the format of the selection and selects again what was
+// selected before. It does so after each word that is typed. A letter that the user types in between would
+// take the place of the selected one, and the cursor would go back: "typed here" became "typer hee". So a
+// screen reader that selects one letter gets the answer about that letter, and the real selection stays.
+// Only when it does not ask for the format, it did want to select the letter.
+static struct { bool on, asked; ULONGLONG when; CHARRANGE r; } g_look;
+static const UINT_PTR kLookTimer = 0xB7;
+
+static bool FormatOf(LONG at, CHARFORMAT2W* f) {
+    ITextDocument* doc = Tom();
+    ITextRange* r = nullptr;
+    ITextFont* t = nullptr;
+    if (!doc || f->cbSize != sizeof(CHARFORMAT2W) || FAILED(doc->Range(at, at + 1, &r)) || !r) return false;
+    bool ok = SUCCEEDED(r->GetFont(&t)) && t;
+    if (ok) {
+        memset((char*)f + sizeof(f->cbSize), 0, sizeof(*f) - sizeof(f->cbSize));
+        LONG v = 0;
+        auto flag = [&](HRESULT hr, DWORD bit) { if (SUCCEEDED(hr) && v != tomUndefined) { f->dwMask |= bit; if (v) f->dwEffects |= bit; } };
+        flag(t->GetBold(&v), CFM_BOLD);
+        flag(t->GetItalic(&v), CFM_ITALIC);
+        flag(t->GetStrikeThrough(&v), CFM_STRIKEOUT);
+        flag(t->GetProtected(&v), CFM_PROTECTED);
+        flag(t->GetHidden(&v), CFM_HIDDEN);
+        flag(t->GetUnderline(&v), CFM_UNDERLINE);
+        if (f->dwEffects & CFE_UNDERLINE) { f->dwMask |= CFM_UNDERLINETYPE; f->bUnderlineType = (BYTE)v; }
+        f->dwMask |= CFM_SUBSCRIPT;  // the same bits as CFM_SUPERSCRIPT
+        if (SUCCEEDED(t->GetSubscript(&v)) && v == tomTrue) f->dwEffects |= CFE_SUBSCRIPT;
+        if (SUCCEEDED(t->GetSuperscript(&v)) && v == tomTrue) f->dwEffects |= CFE_SUPERSCRIPT;
+        float size = 0;
+        if (SUCCEEDED(t->GetSize(&size)) && size > 0) { f->dwMask |= CFM_SIZE; f->yHeight = (LONG)(size * 20 + 0.5f); }
+        if (SUCCEEDED(t->GetWeight(&v)) && v > 0) { f->dwMask |= CFM_WEIGHT; f->wWeight = (WORD)v; }
+        if (SUCCEEDED(t->GetForeColor(&v))) { f->dwMask |= CFM_COLOR; if (v < 0) f->dwEffects |= CFE_AUTOCOLOR; else f->crTextColor = (COLORREF)v; }
+        if (SUCCEEDED(t->GetBackColor(&v))) { f->dwMask |= CFM_BACKCOLOR; if (v < 0) f->dwEffects |= CFE_AUTOBACKCOLOR; else f->crBackColor = (COLORREF)v; }
+        BSTR n = nullptr;
+        if (SUCCEEDED(t->GetName(&n)) && n) { f->dwMask |= CFM_FACE; wcsncpy(f->szFaceName, n, LF_FACESIZE - 1); SysFreeString(n); }
+        f->dwMask |= CFM_CHARSET;
+        f->bCharSet = DEFAULT_CHARSET;
+        t->Release();
+    }
+    r->Release();
+    return ok;
+}
+
+static void LookEnd(HWND h, bool select) {
+    KillTimer(h, kLookTimer);
+    bool now = g_look.on && !g_look.asked && select;
+    g_look.on = false;
+    if (now) CallWindowProcW(g_editProc, h, EM_EXSETSEL, 0, (LPARAM)&g_look.r);
+}
+
+// true: answered here
+static bool LookMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& r) {
+    if (m == WM_TIMER && w == kLookTimer) { LookEnd(h, true); r = 0; return true; }
+    // the user goes on: a letter selected a while ago was meant to be selected
+    if (g_look.on && !g_look.asked && (m == WM_KEYDOWN || m == WM_SYSKEYDOWN || m == WM_COMMAND) && GetTickCount64() - g_look.when > 100) LookEnd(h, true);
+    if (m != EM_EXSETSEL && m != EM_EXGETSEL && m != EM_GETCHARFORMAT && m != EM_SCROLLCARET) return false;
+    if (!(InSendMessageEx(nullptr) & ISMEX_SEND) || IsOwnEditor(h)) return false;  // the program itself
+    if (m == EM_EXSETSEL) {
+        CHARRANGE c = *(const CHARRANGE*)l, real;
+        if (g_look.on && g_look.asked) { LookEnd(h, false); r = c.cpMax; return true; }  // back to what was selected before
+        LookEnd(h, false);
+        CallWindowProcW(g_editProc, h, EM_EXGETSEL, 0, (LPARAM)&real);
+        if (c.cpMin < 0 || c.cpMax != c.cpMin + 1 || (real.cpMin == c.cpMin && real.cpMax == c.cpMax) || !Tom()) return false;
+        g_look.on = true;
+        g_look.asked = false;
+        g_look.when = GetTickCount64();
+        g_look.r = c;
+        SetTimer(h, kLookTimer, 300, nullptr);
+        r = c.cpMax;
+        return true;
+    }
+    if (!g_look.on) return false;
+    if (m == EM_EXGETSEL) { if (g_look.asked) return false; *(CHARRANGE*)l = g_look.r; r = 0; return true; }
+    if (m == EM_SCROLLCARET) { r = 0; return true; }
+    if (!(w & SCF_SELECTION)) return false;
+    g_look.asked = true;
+    SetTimer(h, kLookTimer, 3000, nullptr);
+    auto* f = (CHARFORMAT2W*)l;
+    if (!FormatOf(g_look.r.cpMin, f)) return false;
+    r = f->dwMask;
+    return true;
+}
+
 // The screen reader reads the line the arrows go to, but this editor does not tell it that the
 // line is a heading. The app adds the level when the caret comes into another paragraph.
 static LRESULT CALLBACK EditSubclass(HWND h, UINT m, WPARAM w, LPARAM l) {
+    LRESULT looked;
+    if (LookMessage(h, m, w, l, looked)) return looked;
     if (g_all.on && AllPagesMessage(m, w)) return 0;
     if (m == WM_PASTE || (m == WM_KEYDOWN && (w == 'V' || w == VK_INSERT) && GetKeyState(VK_MENU) >= 0 &&
                           (GetKeyState(VK_CONTROL) < 0) == (w == 'V') && (GetKeyState(VK_SHIFT) < 0) == (w == VK_INSERT))) {
@@ -3712,13 +4688,18 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_tomHidden = true;
         return 0;
     }
+    if (m == WM_SETFOCUS && !g_autoTest && IsOwnEditor(h)) g_tomHidden = FindWindowW(L"wxWindowClassNR", L"NVDA") != nullptr;  // NVDA reads letters there itself
     if (m == WM_TIMER && w == kBackspaceTimer) { FlushBackspace(); return 0; }
     if (g_bs.on && (m == WM_KEYDOWN || m == WM_SYSKEYDOWN || (m == WM_CHAR && w != VK_BACK) || m == WM_LBUTTONDOWN ||
                     m == WM_KILLFOCUS || m == EM_REPLACESEL || m == EM_UNDO || m == WM_UNDO || m == WM_CUT || m == WM_PASTE))
         FlushBackspace();
+    static bool eatTab = false;  // the Tab went to another cell, its character is not typed
+    if (m == WM_CHAR && w == VK_TAB && eatTab) { eatTab = false; return 0; }
     if (m == WM_KEYDOWN) {
         bool ctrl = GetKeyState(VK_CONTROL) < 0, shift = GetKeyState(VK_SHIFT) < 0, alt = GetKeyState(VK_MENU) < 0;
         bool none = !ctrl && !shift && !alt;
+        eatTab = w == VK_TAB && !ctrl && !alt && TableTab(shift);
+        if (eatTab) return 0;
         if ((w == VK_LEFT || w == VK_RIGHT) && none && TableArrow(w == VK_RIGHT)) return 0;
         if ((w == VK_LEFT || w == VK_RIGHT) && none && LetterArrow(w == VK_RIGHT)) return 0;
         if ((w == VK_DOWN || w == VK_UP) && none && TableUpDown(w == VK_DOWN)) return 0;
@@ -3783,7 +4764,7 @@ static const COLORREF kDesk = RGB(234, 238, 245), kSheetEdge = RGB(208, 215, 226
 static HBRUSH g_deskBrush;
 static RECT g_sheet;  // the editor's place in the client area, when the sheet look is on
 
-static bool HighContrast() {
+bool IsHighContrast() {
     HIGHCONTRASTW hc{sizeof(hc)};
     return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
 }
@@ -3796,13 +4777,13 @@ static int Scaled(int px) {
 }
 
 static void ApplyTitleBarColour() {
-    HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+    HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!dwm) return;
     typedef HRESULT(WINAPI * SetAttr)(HWND, DWORD, LPCVOID, DWORD);
     SetAttr set = (SetAttr)(void*)GetProcAddress(dwm, "DwmSetWindowAttribute");
     if (set) {
         const DWORD kCaption = 35, kBorder = 34, kCorner = 33;  // DWMWA_CAPTION_COLOR, _BORDER_COLOR, _WINDOW_CORNER_PREFERENCE
-        COLORREF caption = HighContrast() ? 0xFFFFFFFF : kDesk, border = HighContrast() ? 0xFFFFFFFF : kSheetEdge;  // DWMWA_COLOR_DEFAULT
+        COLORREF caption = IsHighContrast() ? 0xFFFFFFFF : kDesk, border = IsHighContrast() ? 0xFFFFFFFF : kSheetEdge;  // DWMWA_COLOR_DEFAULT
         DWORD round = 2;  // DWMWCP_ROUND
         set(g_main, kCaption, &caption, sizeof(caption));
         set(g_main, kBorder, &border, sizeof(border));
@@ -3826,7 +4807,7 @@ static void LayoutWindow() {
     }
     int h = std::max(0, (int)rc.bottom - sh);
     RECT ed{0, 0, rc.right, h};
-    bool sheet = !HighContrast() && rc.right > Scaled(360);
+    bool sheet = !IsHighContrast() && rc.right > Scaled(360);
     if (sheet) {
         int gap = rc.right > Scaled(700) ? Scaled(28) : Scaled(10);
         int w = std::min<int>(rc.right - 2 * gap, Scaled(860));
@@ -3887,24 +4868,89 @@ static bool ProtectedEditAllowed(const ENPROTECTED* ep) {
     return true;
 }
 
+static const UINT_PTR kGuardTimer = 0xB7;
+// Windows is closing, or an installer asks to. No questions now: the copies are made (WM_QUERYENDSESSION),
+// and the next start offers them.
+void EndSession() {
+    RememberPosition();
+    SaveSettings();
+    ExitProcess(0);
+}
+
+// ---------------------------------------------------------------- which page editor
+// Windows' Rich Edit is the usual one. It is a part of Windows that Doc builds on more than on any
+// other, down to details that Microsoft does not promise to keep. So it is tried with a small page first
+// (EditorWorks). When it is missing, gives something else back, or stopped the program the last time, the
+// pages are in Doc's own editor (ownedit.cpp): the document stays safe and can be edited.
+std::wstring g_editorWhy;           // why the own editor is in use; empty when the user chose it or it is not in use
+std::wstring g_editorChoice;        // --editor own / windows, for the self-test
+
+static HMODULE SystemLibrary(const wchar_t* name) {
+    HMODULE m = LoadLibraryExW(name, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    return m ? m : LoadLibraryW(name);
+}
+
+static void MakeEditors(bool again) {
+    if (again) {
+        DestroyWindow(g_edit);
+        DestroyWindow(g_hidden);
+    }
+    g_edit = g_hidden = nullptr;
+    g_editorWhy.clear();
+    bool own = g_editorChoice == L"own" || (g_editorChoice.empty() && g_set.ownEditor);
+    if (!own) {
+        if (!again && !g_autoTest && IniGet(L"Editor", L"Trying", L"0") == L"1") {
+            g_editorWhy = L"it stopped the program the last time";
+            IniSet(L"Editor", L"Trying", L"0");  // the next start tries it again
+            own = true;
+        }
+    }
+    if (!own) {
+        if (!g_autoTest) IniSet(L"Editor", L"Trying", L"1");
+        SystemLibrary(L"Msftedit.dll");
+        g_edit = CreateWindowExW(0, MSFTEDIT_CLASS, L"",
+                                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_SAVESEL | WS_TABSTOP,
+                                 0, 0, 900, 600, g_main, (HMENU)(UINT_PTR)IDC_EDIT, g_inst, nullptr);  // wide enough for the test page
+        g_hidden = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | ES_MULTILINE, 0, 0, 600, 400, g_main,
+                                   (HMENU)(UINT_PTR)IDC_HIDDEN, g_inst, nullptr);
+        if (g_edit) PrepareRich(g_edit);
+        if (g_hidden) PrepareRich(g_hidden);
+        if (!EditorWorks(g_edit, g_hidden, g_editorWhy)) {
+            if (g_edit) DestroyWindow(g_edit);
+            if (g_hidden) DestroyWindow(g_hidden);
+            g_edit = g_hidden = nullptr;
+            own = true;
+        }
+        if (!g_autoTest) IniSet(L"Editor", L"Trying", L"0");
+    }
+    if (own) {
+        g_edit = CreateOwnEditor(g_main, IDC_EDIT, true, g_inst);
+        g_hidden = CreateOwnEditor(g_main, IDC_HIDDEN, false, g_inst);
+    }
+    SendMessageW(g_edit, EM_SETUNDOLIMIT, 200, 0);
+    SendMessageW(g_edit, EM_SETEVENTMASK, 0, g_eventMask);
+    SendMessageW(g_edit, EM_SETTARGETDEVICE, 0, 0);
+    g_editProc = (WNDPROC)SetWindowLongPtrW(g_edit, GWLP_WNDPROC, (LONG_PTR)EditSubclass);
+    g_tomHidden = false;
+}
+
+static void SwitchEditor() {
+    LONG caret = Caret();
+    CommitPage();
+    MakeEditors(true);
+    LayoutWindow();
+    if (g_zoom != 100) SendMessageW(g_edit, EM_SETZOOM, g_zoom, 100);
+    ShowPage(g_page, caret, 0);
+    SetFocus(g_edit);
+}
+
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE: {
         g_main = hwnd;
-        LoadLibraryW(L"Msftedit.dll");
-        g_edit = CreateWindowExW(0, MSFTEDIT_CLASS, L"",
-                                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_SAVESEL | WS_TABSTOP,
-                                 0, 0, 0, 0, hwnd, (HMENU)(UINT_PTR)IDC_EDIT, g_inst, nullptr);
-        g_hidden = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | ES_MULTILINE, 0, 0, 600, 400, hwnd,
-                                   (HMENU)(UINT_PTR)IDC_HIDDEN, g_inst, nullptr);
+        MakeEditors(false);
         g_status = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0, 0, 0, hwnd,
                                    (HMENU)(UINT_PTR)IDC_STATUS, g_inst, nullptr);
-        PrepareRich(g_edit);
-        PrepareRich(g_hidden);
-        SendMessageW(g_edit, EM_SETUNDOLIMIT, 200, 0);
-        SendMessageW(g_edit, EM_SETEVENTMASK, 0, g_eventMask);
-        SendMessageW(g_edit, EM_SETTARGETDEVICE, 0, 0);
-        g_editProc = (WNDPROC)SetWindowLongPtrW(g_edit, GWLP_WNDPROC, (LONG_PTR)EditSubclass);
         CheckMenuItem(GetMenu(hwnd), IDM_VIEW_STATUS, g_statusVisible ? MF_CHECKED : MF_UNCHECKED);
         RefreshRecentMenu();
         g_deskBrush = CreateSolidBrush(kDesk);
@@ -3966,10 +5012,22 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
+    case WM_TIMER:
+        if (wp == kGuardTimer) { GuardTimer(); return 0; }
+        break;
+    case WM_WORDKEPT: GuardWordKept(wp, lp); return 0;
+    case WM_QUERYENDSESSION: GuardKeepAll(); return TRUE;  // nothing is lost, so an update need not wait
+    case WM_ENDSESSION: if (wp) EndSession(); return 0;
     case WM_CLOSE:
         if (ConfirmDiscard()) {
             RememberPosition();
             SaveSettings();
+            if (WorkbookOpen() || DeckOpen() || PdfOpen()) {  // the other windows stay open
+                ResetDocument();
+                ShowWindow(hwnd, SW_HIDE);
+                if (WorkbookOpen()) ShowWorkbook(); else if (DeckOpen()) ShowDeck(); else ShowPdf();
+                return 0;
+            }
             DestroyWindow(hwnd);
         }
         return 0;
@@ -3986,9 +5044,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     std::wstring testLog, testDir, openFile;
+    bool restarted = false;
     for (int i = 1; i < argc; ++i) {
         std::wstring a = argv[i];
         if (a == L"--selftest" && i + 2 < argc) { testLog = argv[i + 1]; testDir = argv[i + 2]; i += 2; g_autoTest = true; }
+        else if (a == L"--restarted") restarted = true;  // by Windows, see GuardStart
+        else if (a == L"--editor" && i + 1 < argc) g_editorChoice = argv[++i];
         else openFile = a;
     }
     LocalFree(argv);
@@ -4009,27 +5070,47 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     wc.lpszClassName = L"AccessWordMain";
     wc.lpszMenuName = MAKEINTRESOURCEW(IDR_MAINMENU);
     RegisterClassExW(&wc);
-    HWND hwnd = CreateWindowExW(0, L"AccessWordMain", L"AccessWord", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
+    HWND hwnd = CreateWindowExW(0, L"AccessWordMain", L"Doc", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
                                 1000, 760, nullptr, nullptr, inst, nullptr);
     if (!hwnd) return 1;
+    FilesStart(SpeakNow);
+    GuardStart(restarted);
+    if (restarted && KeptFound().empty()) { GuardEnd(); return 0; }  // nothing to bring back
     if (g_autoTest) {
         int rc = RunSelfTest(testLog, testDir);
         DestroyWindow(hwnd);
         OleUninitialize();
         return rc;
     }
-    ShowWindow(hwnd, show == SW_HIDE ? SW_SHOWNORMAL : show);
-    UpdateWindow(hwnd);
-    if (!openFile.empty()) OpenPath(openFile, false);
+    bool other = IsWorkbookPath(openFile) || IsDeckPath(openFile) || IsPdfPath(openFile);  // a window of its own
+    if (!other || !OpenPath(openFile, false)) {
+        ShowWindow(hwnd, show == SW_HIDE ? SW_SHOWNORMAL : show);
+        UpdateWindow(hwnd);
+        if (!openFile.empty() && !other) OpenPath(openFile, false);
+    }
+    SetTimer(g_main, kGuardTimer, 5000, nullptr);
+    GuardOffer();
+    if (!g_editorWhy.empty() && IniGet(L"Editor", L"Told", L"") != g_editorWhy) {
+        IniSet(L"Editor", L"Told", g_editorWhy);
+        Msg(L"The page editor of Windows does not work here as Doc needs it (" + g_editorWhy +
+            L"). Doc uses its own page editor now. Everything can be written and saved as before; fonts, sizes and bold are kept and spoken, but not shown on the screen.", MB_ICONINFORMATION);
+    }
     HACCEL accel = LoadAcceleratorsW(inst, MAKEINTRESOURCEW(IDR_ACCEL));
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN || msg.message == WM_CHAR || msg.message == WM_COMMAND) GuardKey();
         if (BackspaceWaiting() && (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)) FlushBackspace();
-        if (!TranslateAcceleratorW(hwnd, accel, &msg)) {
+        bool book = WorkbookOpen() && (msg.hwnd == g_book || IsChild(g_book, msg.hwnd));
+        bool deck = DeckOpen() && (msg.hwnd == g_slideWin || IsChild(g_slideWin, msg.hwnd) || msg.hwnd == SlideShowWindow());
+        bool pdf = PdfOpen() && (msg.hwnd == g_pdfWin || IsChild(g_pdfWin, msg.hwnd));
+        if (QuickKeys(&msg)) continue;
+        if (pdf ? !PdfKeys(&msg) : deck ? !SlideKeys(&msg) : book ? !SheetKeys(&msg) : !TranslateAcceleratorW(hwnd, accel, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
     }
+    PrintWait();
+    GuardEnd();
     OleUninitialize();
     return (int)msg.wParam;
 }

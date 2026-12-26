@@ -6,6 +6,8 @@
 
 bool ParseChartXml(const std::string& xml, Chart& c);
 std::string ChartXml(const Chart& c);
+struct ChartRefs { std::string cats; std::vector<std::string> names, vals; };  // where the data stands, "Sheet1!$A$2:$A$5"; "" for none
+std::string ChartXmlFor(const Chart& c, const ChartRefs& r);                   // for a chart in a workbook
 std::string ChartDrawingRun(const Chart& c, const std::string& rid, int docPrId);
 std::wstring ChartTypeName(int type);
 std::wstring ChartSummary(const Chart& c);

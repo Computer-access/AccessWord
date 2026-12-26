@@ -5,6 +5,7 @@
 #include <set>
 
 #include "chart.h"
+#include "table.h"
 
 bool SameFormat(const Run& a, const Run& b) {
     return a.kind == b.kind && a.flags == b.flags && a.halfPts == b.halfPts && a.font == b.font &&
@@ -110,6 +111,7 @@ int SameRows(const Table& a, const Table& b) {
 }
 
 void KeepTableDetails(const Document& d, Table& n, const Table& o) {
+    std::vector<std::pair<int, int>> typed;  // cells that were empty
     n.tblPr = o.tblPr;
     n.tblGrid = o.tblGrid;
     n.props.clear();
@@ -133,15 +135,20 @@ void KeepTableDetails(const Document& d, Table& n, const Table& o) {
         if (!fill) continue;  // then the merged cells of this row are divided, and nothing is lost
         row.resize(was.size());
         n.props[i] = o.props[q];
-        for (size_t c = 0; c < row.size(); ++c) {
-            // Word does not show the text of a cell that is merged with the one above it
-            std::string& tc = n.props[i].tc[c];
-            size_t a = tc.find("<w:vMerge");
-            if (a == std::string::npos || CellEmpty(row[c]) || !CellEmpty(was[c])) continue;
-            size_t e = tc.find('>', a);
-            if (e != std::string::npos && tc.substr(a, e - a).find("restart") == std::string::npos) tc.erase(a, e + 1 - a);
-        }
+        for (size_t c = 0; c < row.size(); ++c)
+            if (!CellEmpty(row[c]) && CellEmpty(was[c])) typed.push_back({i, (int)c});
     }
+    // Word does not show the text of a cell that is merged with the one above or before it
+    int textWidth = std::max(1440, d.page.width - d.page.left - d.page.right);
+    for (auto& at : typed) {
+        CellRegion g = RegionAt(n, at.first, at.second);
+        bool left = RowHasProps(n, at.first) && n.props[at.first].covered[at.second];
+        if (left || g.r1 != at.first) ShowHiddenCell(n, at.first, at.second, textWidth);
+    }
+    // the places a merged cell covers have no format of their own
+    for (int r = 0; r < nn; ++r)
+        for (size_t c = 0; c < n.rows[r].size(); ++c)
+            if (RowHasProps(n, r) && n.props[r].covered[c]) n.rows[r][c].assign(1, Para());
 }
 
 // ---------------------------------------------------------------- numbering
@@ -158,7 +165,7 @@ Numbers ComputeNumbers(const Document& d) {
     n.note.assign(d.notes.size(), 0);
     n.obj.assign(d.objs.size(), 0);
     int fn = 0, en = 0;
-    int objCount[5] = {0, 0, 0, 0, 0};
+    int objCount[OK_KINDS] = {};
     for (int pg = 0; pg < d.PageCount(); ++pg) {
         if (d.fnSet.restart == 1) fn = 0;
         for (int b = d.PageBegin(pg); b < d.PageEnd(pg); ++b) {
@@ -210,6 +217,7 @@ std::wstring ObjKindName(ObjKind k) {
     switch (k) {
     case OK_CHART: return L"Chart";
     case OK_PICTURE: return L"Picture";
+    case OK_COMMENT: return L"Comment";
     case OK_EQUATION: return L"Equation";
     case OK_TEXTBOX: return L"Text box";
     default: return L"Object";
@@ -239,7 +247,8 @@ std::wstring MarkerText(const Document& d, const Run& r, const Numbers& n) {
         const Obj& o = d.objs[r.ref];
         std::wstring s = L"[" + ObjKindName(o.kind) + L" " + std::to_wstring(n.obj[r.ref]);
         std::wstring what;
-        if (o.kind == OK_CHART) what = o.chart.title.empty() ? ChartTypeName(o.chart.type) : o.chart.title;
+        if (o.kind == OK_COMMENT) what = o.text;
+        else if (o.kind == OK_CHART) what = o.chart.title.empty() ? ChartTypeName(o.chart.type) : o.chart.title;
         else if (o.kind == OK_EQUATION || o.kind == OK_TEXTBOX) what = o.text;
         else what = o.alt;
         what = Clean(what, 60);
@@ -256,6 +265,8 @@ std::wstring ObjDescription(const Document& d, int i, int number) {
     case OK_CHART: return head + L". " + ChartSummary(o.chart);
     case OK_PICTURE:
         return head + L": " + (o.alt.empty() ? std::wstring(L"no description. Shift+F8 adds one.") : Clean(o.alt, 2000));
+    case OK_COMMENT:
+        return head + (o.alt.empty() ? L"" : L" by " + Clean(o.alt, 100)) + (o.when.empty() ? L"" : L", " + o.when) + L": " + (o.text.empty() ? std::wstring(L"empty") : Clean(o.text, 4000));
     case OK_EQUATION:
     case OK_TEXTBOX: return head + L": " + (o.text.empty() ? std::wstring(L"empty") : Clean(o.text, 4000));
     default: return head + (o.alt.empty() ? L"" : L": " + Clean(o.alt, 2000));

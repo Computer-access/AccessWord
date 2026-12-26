@@ -40,7 +40,7 @@ for %%F in (src\*.cpp) do (
 )
 
 echo [4/4] Linking...
-g++ -municode -mwindows -static -o build\AccessWord.exe %OBJS% -lcomctl32 -lcomdlg32 -lshell32 -lgdi32 -luser32 -lkernel32 -lole32 -loleaut32 -luuid -lusp10
+g++ -municode -mwindows -static -o build\AccessWord.exe %OBJS% -lcomctl32 -lcomdlg32 -lshell32 -lgdi32 -luser32 -lkernel32 -lole32 -loleaut32 -loleacc -luuid -lgdiplus -lversion -lwinspool
 if errorlevel 1 goto :fail
 if exist lib\nvdaControllerClient64.dll copy /y lib\nvdaControllerClient64.dll build\ >nul
 

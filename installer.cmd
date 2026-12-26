@@ -30,5 +30,5 @@ if errorlevel 1 (
     exit /b 1
 )
 if defined SIGN call "%~dp0sign.cmd" || exit /b 1
-echo [OK] Installer created: %~dp0build\AccessWord-Setup-2.5.0.exe
+echo [OK] Installer created: %~dp0build\AccessibleOffice-Setup-3.0.0.exe
 endlocal

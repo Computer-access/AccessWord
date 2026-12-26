@@ -1,7 +1,7 @@
 # Builds AccessWord and its installer on Windows.
 # Code signing (optional, free for open source): SignPath Foundation, see docs/SIGNING.md.
 # It runs only when the repository variable SIGNPATH_ORGANIZATION_ID is set.
-# Publishing a release with a tag v* (for example v2.5.0) attaches the installer to it.
+# Publishing a release with a tag v* (for example v3.0.0) attaches the installer to it.
 name: build
 
 on:
@@ -54,14 +54,21 @@ jobs:
         run: |
           $dir = "$PWD\build\test"
           New-Item -ItemType Directory -Force $dir | Out-Null
+          copy tests\old\* $dir
           python tests\make_word_like.py $dir
-          $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--selftest', "$dir\selftest.txt", $dir -PassThru
-          $null = $p.Handle
-          $done = $p.WaitForExit(600000)
-          if (-not $done) { $p.Kill() }
-          Get-Content "$dir\selftest.txt" -Encoding utf8
-          if (-not $done) { throw 'The self-test did not finish in 10 minutes.' }
-          if ($p.ExitCode -ne 0) { throw 'Some self-tests failed, see FAIL above.' }
+          python tests\make_excel_like.py $dir
+          python tests\make_powerpoint_like.py $dir
+          python tests\make_pdf_like.py $dir
+          # once with the page editor of Windows and once with the program's own
+          foreach ($editor in 'windows', 'own') {
+            $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--editor', $editor, '--selftest', "$dir\selftest_$editor.txt", $dir -PassThru
+            $null = $p.Handle
+            $done = $p.WaitForExit(300000)
+            if (-not $done) { $p.Kill() }
+            Get-Content "$dir\selftest_$editor.txt" -Encoding utf8
+            if (-not $done) { throw "The self-test ($editor) did not finish in 5 minutes." }
+            if ($p.ExitCode -ne 0) { throw "Some self-tests ($editor) failed, see FAIL above." }
+          }
 
       - name: Upload unsigned program
         id: binaries
@@ -97,7 +104,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: installer
-          path: build/AccessWord-Setup-*.exe
+          path: build/AccessibleOffice-Setup-*.exe
 
       - name: Sign installer (SignPath)
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
@@ -130,5 +137,5 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/AccessWord-Setup-*.exe
+          files: build/AccessibleOffice-Setup-*.exe
           body_path: release_notes.md

@@ -1,0 +1,283 @@
+// The PowerPoint window: menu, shortcuts, dialogs. Included by app.rc.
+#include "slideres.h"
+#include "pdfres.h"
+
+IDR_SLIDEMENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New Presentation\tCtrl+N",        IDP_NEW
+        MENUITEM "&Open Presentation...\tCtrl+O",    IDP_OPEN
+        MENUITEM "&Save\tCtrl+S",                    IDP_SAVE
+        MENUITEM "Save &As...\tCtrl+Shift+S",        IDP_SAVEAS
+        MENUITEM "Save As PD&F...",                  IDP_PDF
+        MENUITEM "Loc&k with a Password...",         IDG_PASSWORD
+        MENUITEM SEPARATOR
+        MENUITEM "&Print...\tCtrl+P",                IDP_PRINT
+        MENUITEM "Presentation &Information...",     IDP_INFO
+        MENUITEM "&Recent Files...\tCtrl+Shift+O",   IDG_RECENT
+        MENUITEM "Next &Window\tCtrl+F6",            IDP_SWITCH
+        MENUITEM SEPARATOR
+        MENUITEM "&Close Presentation\tCtrl+F4",     IDP_CLOSE
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z",                    IDP_UNDO
+        MENUITEM "&Redo\tCtrl+Y",                    IDP_REDO
+        MENUITEM SEPARATOR
+        MENUITEM "&Edit Text\tF2",                   IDP_EDIT
+        MENUITEM "Cu&t\tCtrl+X",                     IDP_CUT
+        MENUITEM "&Copy\tCtrl+C",                    IDP_COPY
+        MENUITEM "&Paste\tCtrl+V",                   IDP_PASTE
+        MENUITEM "Duplicate O&bject",                IDP_DUPLICATE
+        MENUITEM "&Delete\tDelete",                  IDP_DELETE
+        MENUITEM "Select &All\tCtrl+A",              IDP_SELALL
+        MENUITEM SEPARATOR
+        MENUITEM "&Find...\tCtrl+F",                 IDP_FIND
+        MENUITEM "Find &Next\tF3",                   IDP_FINDNEXT
+        MENUITEM "Find Pre&vious\tShift+F3",         IDP_FINDPREV
+        MENUITEM "Rep&lace...\tCtrl+H",              IDP_REPLACE
+        MENUITEM "&Go to Slide...\tCtrl+G",          IDP_GOTO
+        MENUITEM SEPARATOR
+        MENUITEM "&Spelling...\tAlt+F7",             IDG_SPELLING
+    END
+    POPUP "&Slide"
+    BEGIN
+        MENUITEM "&New Slide\tCtrl+M",               IDP_NEWSLIDE
+        MENUITEM "New Slide &With Layout...\tCtrl+Shift+M", IDP_NEWSLIDEAS
+        MENUITEM "Slides From &Text...",             IDP_FROMTEXT
+        MENUITEM "&Duplicate Slide\tCtrl+D",         IDP_DUPSLIDE
+        MENUITEM "D&elete Slide",                    IDP_DELSLIDE
+        MENUITEM SEPARATOR
+        MENUITEM "Change &Layout...",                IDP_LAYOUT
+        MENUITEM "&Hide in the Slide Show",          IDP_HIDE
+        MENUITEM "T&ransition...",                   IDP_TRANSITION
+        MENUITEM "&Background Color...",             IDP_BACKGROUND
+        MENUITEM "&Colors of the Presentation...",   IDP_COLORS
+        MENUITEM SEPARATOR
+        MENUITEM "Ne&xt Slide\tCtrl+PgDn",           IDP_NEXTSLIDE
+        MENUITEM "&Previous Slide\tCtrl+PgUp",       IDP_PREVSLIDE
+        MENUITEM "&First Slide\tAlt+Home",           IDP_FIRSTSLIDE
+        MENUITEM "Last &Slide\tAlt+End",             IDP_LASTSLIDE
+    END
+    POPUP "&Insert"
+    BEGIN
+        MENUITEM "Text &Box\tCtrl+Shift+B",          IDP_TEXTBOX
+        MENUITEM "&Picture...\tCtrl+Shift+P",        IDP_PICTURE
+        MENUITEM "&Table...\tCtrl+Shift+T",          IDP_TABLE
+        MENUITEM "&Chart...\tCtrl+Shift+C",          IDP_CHART
+        MENUITEM "&Shape...",                        IDP_SHAPE
+        MENUITEM "&Link...\tCtrl+K",                 IDP_LINK
+        MENUITEM "Co&mment...\tShift+F2",            IDP_COMMENT
+    END
+    POPUP "F&ormat"
+    BEGIN
+        MENUITEM "&Bold\tCtrl+B",                    IDP_BOLD
+        MENUITEM "&Italic\tCtrl+I",                  IDP_ITALIC
+        MENUITEM "&Underline\tCtrl+U",               IDP_UNDERLINE
+        MENUITEM "&Font...",                         IDP_FONT
+        MENUITEM "Font Si&ze...",                    IDP_FONTSIZE
+        MENUITEM "&Larger\tCtrl+Shift+>",            IDP_LARGER
+        MENUITEM "S&maller\tCtrl+Shift+<",           IDP_SMALLER
+        MENUITEM "&Color...",                        IDP_COLOR
+        MENUITEM SEPARATOR
+        MENUITEM "Align L&eft\tCtrl+L",              IDP_LEFT
+        MENUITEM "Ce&nter\tCtrl+E",                  IDP_CENTER
+        MENUITEM "Align &Right\tCtrl+R",             IDP_RIGHT
+        MENUITEM "&Justify\tCtrl+J",                 IDP_JUSTIFY
+        MENUITEM SEPARATOR
+        MENUITEM "Bulle&ts\tCtrl+Shift+L",           IDP_BULLETS
+        MENUITEM "Numberin&g\tCtrl+Shift+N",         IDP_NUMBERING
+        MENUITEM "Lower Level\tTab",                 IDP_LOWER
+        MENUITEM "&Higher Level\tShift+Tab",         IDP_HIGHER
+    END
+    POPUP "O&bject"
+    BEGIN
+        MENUITEM "&Description...\tCtrl+Shift+D",    IDP_ALT
+        MENUITEM "&Place and Size...\tCtrl+Shift+G", IDP_PLACE
+        MENUITEM "&Chart Data...\tCtrl+Shift+F8",    IDP_CHARTDATA
+        MENUITEM "Appear One After &Another...\tCtrl+Shift+A", IDP_APPEAR
+        MENUITEM "Move &Earlier\tAlt+Shift+Up",      IDP_EARLIER
+        MENUITEM "Move &Later\tAlt+Shift+Down",      IDP_LATER
+        MENUITEM SEPARATOR
+        POPUP "&Table"
+        BEGIN
+            MENUITEM "Row &Above",                   IDP_ROWABOVE
+            MENUITEM "Row &Below",                   IDP_ROWBELOW
+            MENUITEM "Column to the &Left",          IDP_COLLEFT
+            MENUITEM "Column to the &Right",         IDP_COLRIGHT
+            MENUITEM "&Delete Row",                  IDP_DELROW
+            MENUITEM "D&elete Column",               IDP_DELCOL
+            MENUITEM "First Row Has &Headings",      IDP_HEADROW
+        END
+    END
+    POPUP "&Read"
+    BEGIN
+        MENUITEM "&Where Am I\tCtrl+Shift+W",        IDP_WHERE
+        MENUITEM "&About This...\tF8",               IDP_DETAILS
+        MENUITEM "&Read the Slide\tCtrl+Shift+R",    IDP_READSLIDE
+        MENUITEM "All &Text...\tF11",                IDG_READTEXT
+        MENUITEM "&Check Slides...\tF7",             IDP_CHECK
+        MENUITEM "Speaker &Notes\tF4",               IDP_NOTES
+        MENUITEM "Co&mments...\tAlt+Shift+M",        IDP_COMMENTS
+        MENUITEM "Ne&xt Part of the Window\tF6",     IDP_NEXTPANE
+        MENUITEM "&Previous Part\tShift+F6",         IDP_PREVPANE
+    END
+    POPUP "Slide Sho&w"
+    BEGIN
+        MENUITEM "From the &Beginning\tF5",          IDP_SHOW
+        MENUITEM "From &This Slide\tShift+F5",       IDP_SHOWHERE
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Find a Command...\tAlt+Q",        IDG_COMMANDS
+        MENUITEM "&Keyboard Shortcuts\tF1",          IDP_KEYS
+        MENUITEM "&About Accessible Office",             IDP_ABOUT
+    END
+END
+
+IDR_SLIDEACCEL ACCELERATORS
+BEGIN
+    "N",        IDP_NEW,         VIRTKEY, CONTROL
+    "O",        IDP_OPEN,        VIRTKEY, CONTROL
+    "S",        IDP_SAVE,        VIRTKEY, CONTROL
+    "P",        IDP_PRINT,       VIRTKEY, CONTROL
+    VK_F2,      IDP_COMMENT,     VIRTKEY, SHIFT
+    "M",        IDP_COMMENTS,    VIRTKEY, ALT, SHIFT
+    VK_F8,      IDP_CHARTDATA,   VIRTKEY, CONTROL, SHIFT
+    "A",        IDP_APPEAR,      VIRTKEY, CONTROL, SHIFT
+    "S",        IDP_SAVEAS,      VIRTKEY, CONTROL, SHIFT
+    VK_F6,      IDP_SWITCH,      VIRTKEY, CONTROL
+    VK_F4,      IDP_CLOSE,       VIRTKEY, CONTROL
+    "W",        IDP_CLOSE,       VIRTKEY, CONTROL
+    "Z",        IDP_UNDO,        VIRTKEY, CONTROL
+    "Y",        IDP_REDO,        VIRTKEY, CONTROL
+    VK_F2,      IDP_EDIT,        VIRTKEY
+    "X",        IDP_CUT,         VIRTKEY, CONTROL
+    "C",        IDP_COPY,        VIRTKEY, CONTROL
+    "V",        IDP_PASTE,       VIRTKEY, CONTROL
+    "A",        IDP_SELALL,      VIRTKEY, CONTROL
+    "F",        IDP_FIND,        VIRTKEY, CONTROL
+    VK_F3,      IDP_FINDNEXT,    VIRTKEY
+    VK_F3,      IDP_FINDPREV,    VIRTKEY, SHIFT
+    "H",        IDP_REPLACE,     VIRTKEY, CONTROL
+    "G",        IDP_GOTO,        VIRTKEY, CONTROL
+    "M",        IDP_NEWSLIDE,    VIRTKEY, CONTROL
+    "M",        IDP_NEWSLIDEAS,  VIRTKEY, CONTROL, SHIFT
+    "D",        IDP_DUPSLIDE,    VIRTKEY, CONTROL
+    VK_NEXT,    IDP_NEXTSLIDE,   VIRTKEY, CONTROL
+    VK_PRIOR,   IDP_PREVSLIDE,   VIRTKEY, CONTROL
+    VK_HOME,    IDP_FIRSTSLIDE,  VIRTKEY, ALT
+    VK_END,     IDP_LASTSLIDE,   VIRTKEY, ALT
+    "B",        IDP_TEXTBOX,     VIRTKEY, CONTROL, SHIFT
+    "P",        IDP_PICTURE,     VIRTKEY, CONTROL, SHIFT
+    "T",        IDP_TABLE,       VIRTKEY, CONTROL, SHIFT
+    "C",        IDP_CHART,       VIRTKEY, CONTROL, SHIFT
+    "K",        IDP_LINK,        VIRTKEY, CONTROL
+    VK_RETURN,  IDP_NEXTBOX,     VIRTKEY, CONTROL
+    "B",        IDP_BOLD,        VIRTKEY, CONTROL
+    "I",        IDP_ITALIC,      VIRTKEY, CONTROL
+    "U",        IDP_UNDERLINE,   VIRTKEY, CONTROL
+    VK_OEM_PERIOD, IDP_LARGER,   VIRTKEY, CONTROL, SHIFT
+    VK_OEM_COMMA, IDP_SMALLER,   VIRTKEY, CONTROL, SHIFT
+    VK_OEM_6,   IDP_LARGER,      VIRTKEY, CONTROL
+    VK_OEM_4,   IDP_SMALLER,     VIRTKEY, CONTROL
+    "L",        IDP_LEFT,        VIRTKEY, CONTROL
+    "E",        IDP_CENTER,      VIRTKEY, CONTROL
+    "R",        IDP_RIGHT,       VIRTKEY, CONTROL
+    "J",        IDP_JUSTIFY,     VIRTKEY, CONTROL
+    "L",        IDP_BULLETS,     VIRTKEY, CONTROL, SHIFT
+    "N",        IDP_NUMBERING,   VIRTKEY, CONTROL, SHIFT
+    "D",        IDP_ALT,         VIRTKEY, CONTROL, SHIFT
+    "G",        IDP_PLACE,       VIRTKEY, CONTROL, SHIFT
+    VK_UP,      IDP_EARLIER,     VIRTKEY, ALT, SHIFT
+    VK_DOWN,    IDP_LATER,       VIRTKEY, ALT, SHIFT
+    VK_RIGHT,   IDP_LOWER,       VIRTKEY, ALT, SHIFT
+    VK_LEFT,    IDP_HIGHER,      VIRTKEY, ALT, SHIFT
+    VK_LEFT,    IDP_CELLLEFT,    VIRTKEY, CONTROL, ALT
+    VK_RIGHT,   IDP_CELLRIGHT,   VIRTKEY, CONTROL, ALT
+    VK_UP,      IDP_CELLUP,      VIRTKEY, CONTROL, ALT
+    VK_DOWN,    IDP_CELLDOWN,    VIRTKEY, CONTROL, ALT
+    "W",        IDP_WHERE,       VIRTKEY, CONTROL, SHIFT
+    "R",        IDP_READSLIDE,   VIRTKEY, CONTROL, SHIFT
+    VK_F8,      IDP_DETAILS,     VIRTKEY
+    VK_F7,      IDP_CHECK,       VIRTKEY
+    VK_F4,      IDP_NOTES,       VIRTKEY
+    VK_F6,      IDP_NEXTPANE,    VIRTKEY
+    VK_F6,      IDP_PREVPANE,    VIRTKEY, SHIFT
+    VK_F5,      IDP_SHOW,        VIRTKEY
+    VK_F5,      IDP_SHOWHERE,    VIRTKEY, SHIFT
+    VK_F1,      IDP_KEYS,        VIRTKEY
+END
+
+IDD_PALT DIALOGEX 0, 0, 300, 128
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Description"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "&What blind readers hear for this object:", -1, 7, 7, 286, 10
+    EDITTEXT        IDC_PA_TEXT, 7, 19, 286, 60, ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL
+    AUTOCHECKBOX    "It is &only decoration and needs no description", IDC_PA_DECOR, 7, 86, 286, 10
+    DEFPUSHBUTTON   "OK", IDOK, 184, 106, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 243, 106, 50, 14
+END
+
+IDD_PPLACE DIALOGEX 0, 0, 260, 142
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Place and Size"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "", IDC_PP_INFO, 7, 7, 246, 10
+    LTEXT           "&Place on the slide:", -1, 7, 23, 90, 10
+    COMBOBOX        IDC_PP_PRESET, 100, 21, 153, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "From the &left, cm:", -1, 7, 41, 90, 10
+    EDITTEXT        IDC_PP_X, 100, 39, 60, 13, ES_AUTOHSCROLL
+    LTEXT           "From the &top, cm:", -1, 7, 59, 90, 10
+    EDITTEXT        IDC_PP_Y, 100, 57, 60, 13, ES_AUTOHSCROLL
+    LTEXT           "&Width, cm:", -1, 7, 77, 90, 10
+    EDITTEXT        IDC_PP_W, 100, 75, 60, 13, ES_AUTOHSCROLL
+    LTEXT           "&Height, cm:", -1, 7, 95, 90, 10
+    EDITTEXT        IDC_PP_H, 100, 93, 60, 13, ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "OK", IDOK, 144, 121, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 203, 121, 50, 14
+END
+
+IDD_PTABLE DIALOGEX 0, 0, 180, 70
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Insert Table"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "&Rows:", -1, 7, 9, 60, 10
+    EDITTEXT        IDC_PT_ROWS, 70, 7, 40, 13, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "&Columns:", -1, 7, 27, 60, 10
+    EDITTEXT        IDC_PT_COLS, 70, 25, 40, 13, ES_AUTOHSCROLL | ES_NUMBER
+    DEFPUSHBUTTON   "OK", IDOK, 64, 49, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 123, 49, 50, 14
+END
+
+IDD_PTEXT DIALOGEX 0, 0, 320, 216
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Slides From Text"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "&Text. An empty line starts a new slide. The first line of a slide is its title. A hyphen before a line puts it one level lower:", -1, 7, 7, 306, 18
+    EDITTEXT        IDC_PX_TEXT, 7, 28, 306, 160, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL
+    DEFPUSHBUTTON   "OK", IDOK, 204, 195, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 263, 195, 50, 14
+END
+
+IDD_PFIND DIALOGEX 0, 0, 290, 72
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Find and Replace"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Fi&nd what:", -1, 7, 9, 55, 10
+    EDITTEXT        IDC_PF_WHAT, 65, 7, 145, 13, ES_AUTOHSCROLL
+    LTEXT           "Re&place with:", -1, 7, 27, 55, 10
+    EDITTEXT        IDC_PF_REPL, 65, 25, 145, 13, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "Match &case", IDC_PF_CASE, 65, 43, 140, 10
+    DEFPUSHBUTTON   "&Find Next", IDOK, 220, 7, 63, 14
+    PUSHBUTTON      "Find Pre&vious", IDC_PF_PREV, 220, 23, 63, 14
+    PUSHBUTTON      "Replace &All", IDC_PF_ALL, 220, 39, 63, 14
+    PUSHBUTTON      "Close", IDCANCEL, 220, 55, 63, 14
+END

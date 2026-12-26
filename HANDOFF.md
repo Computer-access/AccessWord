@@ -1,4 +1,10 @@
-# AccessWord 2.5.0 – handoff
+# Accessible Office 3.0.0 – handoff
+
+Accessible Office is the name of the program; its editors are Doc (documents), Sheet (workbooks) and Slide (presentations), and its reader is PDF. The
+repository, `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and the version
+information's ProductName (used for signing) keep the first name, AccessWord, so that updates and settings go on working.
+Do not use "Access" as a name in the program: it is a trademark of Microsoft. (`AccessOffice.*` in the registry are internal ids of file kinds.)
+In messages the program calls itself Accessible Office where a bare "Sheet" or "Slide" could be taken for a sheet or a slide.
 
 Screen-reader friendly Word editor for very large books (1000–2000 pages). Pure Win32 C++17, built with
 MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1.0.0 was a plain RTF editor
@@ -22,13 +28,16 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `chart.*` DrawingML chart read/write (strLit/numLit, no workbook), text form of data, spoken summary.
 - `render.*` one page → RTF for the Rich Edit; read back via a hidden Rich Edit. Headings are encoded as
   paragraph space-before 241–249; markers `[1]`, `[E1]`, `[Chart 1: …]` are protected text mapped by `RenderMap`.
+- `workbook.*`, `formula.*`, `numfmt.*`, `sheetui.*`, `gridacc.*`, `fnlist.*`, `sheetdlg.*` Excel workbooks (Sheet), see the end of this file.
+- `slides.*`, `slidetext.cpp`, `slidetpl.cpp`, `slidedraw.*`, `slideui.*`, `slidepic.cpp`, `xdom.*` PowerPoint presentations (Slide), see the end of this file.
+- `print.*`, `wordprint.cpp`, `sheetprint.cpp`, `slideprint.cpp`, `ownedit.*`, `scripts.*`, `files.*`, `check.*`, `guard.*`, `recover.*`: see the end of this file.
 - `main.cpp` UI: window, menus, dialogs, commands, page merge (`MergePage`: unchanged prefix/suffix blocks kept),
   find/replace across pages, navigation, NVDA speech. `selftest.cpp` self-test (dialog answers via `g_testInputs`).
 - Settings: `%APPDATA%\AccessWord\settings.ini` (not read/written in self-test except defaults).
 
 ## Not done / ideas
-- Printing; comments and tracked changes are kept but not shown; headers/footers only page numbers.
-- Pictures can get alt text but are not inserted; equations and text boxes are read-only.
+- Tracked changes: listed and settled for the whole file (`wordmore.*`); editing a paragraph accepts the ones in it. One page size for the whole print.
+- Equations and text boxes are read-only.
 
 ## Shortcuts and tables (2.2.0)
 - No Ctrl+Alt shortcuts except the table arrows (Ctrl+Alt+arrows, the screen reader standard; the user asked to
@@ -112,16 +121,23 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   blocks directly call `DropDocUndo`.
 - Clipboard: RTF from `RenderRtf` with `exportMode` and `onlyHardBreaks` (Word gets real footnotes), and plain text.
   In this window `PasteCopied` puts in the paragraphs themselves (`g_copied`, notes and charts included, split into
-  pages); through the editor 2000 pages took over 3 minutes. Another AccessWord window gets `OwnFormat`: RTF with marks
+  pages); through the editor 2000 pages took over 3 minutes. Another Doc window gets `OwnFormat`: RTF with marks
   like [1] and the notes at the end, because the Rich Edit drops RTF footnotes silently.
 - Paragraph formats on all pages also go to table cells, as in Word. With one page selected the Rich Edit does not
   give them to the cells.
 
 ## Merged cells (unreleased)
-- `Table::props` keeps each row's w:trPr and each cell's w:tcPr as XML. The editor shows a row with merged cells filled
-  up with empty cells; `KeepTableDetails` (from `MergePage`) matches the edited rows with the old ones, takes the filling
-  away and gives the properties back; `TableXml` writes them. Text typed in a filling cell divides that row's merged
-  cells, and text typed in a cell merged with the one above gives it its own cell: Word would hide it otherwise.
+- `src/table.h`: every row of the model has all the columns of the grid. A cell that spans columns is followed by covered
+  cells (`RowProps::covered`), empty and not saved; cells merged down are cells with w:vMerge. `NormalizeGrid` (after
+  reading a file) adds the covered cells and drops grid columns where no cell starts, and edges less than 2 mm apart.
+  `RegionAt` / `AllRegions` give the merged cell of a place, `MergeRegion` / `SplitRegion` change it.
+- `Table::props` keeps each row's w:trPr and each cell's w:tcPr as XML. `KeepTableDetails` (from `MergePage`) matches
+  the edited rows with the old ones and gives the properties back; `TableXml` writes them. Text that gets into a hidden
+  cell anyway gives it its own cell (`ShowHiddenCell`): Word would not show it otherwise.
+- The Rich Edit knows nothing of merged cells: it has a cell for each place. `CellAt`/`TableCells` add the region from the
+  model (`TableOf`; none while a row was added and the page is not read back, see `KnowTable`), and the caret passes the
+  hidden cells (`ReportTableMove`, `TableMove`, `TableArrow`, `TableUpDown`, `TableTab`).
+- `MergeCells` (Ctrl+Shift+J, IDD_MERGE) works on the document and shows the page again; undo is `KeepForUndo`.
 - A table inside a table is still shown as plain paragraphs of its cell, and is written so when the table is edited.
 
 ## What the format keys and headings say (unreleased)
@@ -131,3 +147,116 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   so NVDA's own reading of the line is not cut. Page turns say it before the line.
 - `SpeakAfterDialog` waits 350 ms: NVDA stops its speech when a dialog closes. Not yet heard with real NVDA.
 - The GitHub build runs the self-test (without the Word check).
+
+## Excel workbooks (unreleased)
+- A window of its own (`AccessWordBook`, `sheetui.cpp`) in the same program; the Word window stays the main one and is only
+  hidden when it is closed while a workbook is open. `OpenPath` sends .xlsx/.xlsm to `OpenWorkbook`. One workbook at a time.
+- `workbook.*` keeps the file: every part is copied as it was, and only changed cells, rows, styles and strings are written
+  into the sheet's XML. Moving rows, columns, cells and sheet names is followed in formulas, names, charts, tables, conditional
+  formats, checks, comments and links. A change that cannot be followed is refused with a reason, never done halfway.
+- `formula.*` own formula engine (more than 220 functions). What it cannot calculate (array formulas that give
+  several cells, links to other files ...) keeps its last value and is `stale`; saving then sets `fullCalcOnLoad` for Excel.
+- `fnlist.*` the list of Choose a Formula: each function with its group, what it does (English, Kannada) and its boxes;
+  `FnWords` other words to find it by. The self-test fails when a function of the engine is not in the list. `sheetdlg.*`
+  the dialogs; `FormulaPart` turns what is typed in a box into a part of a formula (Ravi -> "Ravi", 25-12-2026 -> DATE).
+- Filter: `Workbook::Filter` hides the rows and writes `<autoFilter>` in the sheet or the table, with `_FilterDatabase`.
+  A filter that came with the file can be taken off (Show All Rows), not changed. Sort refuses rows with comments.
+  Copy, clear, fill and delete pass over hidden rows; cutting them or pasting into them is refused.
+- `numfmt.*` number formats and what a typed text means (12,34,567 / 25-12-2026 / 15% / 00123 stays a text). The short date and
+  the grouping of digits come from Windows.
+- `gridacc.*` MSAA for the cells: each cursor move is a new child id with the text as its name, role cell, and a focus event,
+  so NVDA reads it as its own focus and stops at the next key. Texts are kept a while because NVDA asks later. When the cells
+  do not have the focus yet (a dialog is closing), the text waits in `g_onFocus`. Messages go through `SendSpeech`.
+- Undo: cell steps keep the old cells; steps that move things (`Begin(what, true)`) keep the whole workbook state.
+- `Work` (sheetui.cpp) is around every command: when a dialog or the edit line closes, the cells get the focus only at the end
+  of the command, with the whole text, so the cell is read once. A command from the menu says its message half a second later,
+  because a closing menu stops the speech. Checked with the real NVDA (its log, 2026-12-25, synthesizer "silence"). Once in a
+  while NVDA says "pane" before a cell: the system's own focus event of the window reached it first.
+- `sheettest.cpp` self-test with `tests/make_excel_like.py`. The saved files were also checked with the Open XML SDK and
+  LibreOffice, not with Excel itself.
+- Not done: .xls, .xlsb, formulas that fill several cells, answers in the newer kind of comments.
+
+## PowerPoint presentations (unreleased)
+- A window of its own (`AccessWordSlides`, `slideui.cpp`). `OpenPath` sends .pptx/.pptm/.ppsx/.potx to `OpenDeck`. One presentation
+  at a time. `NextWindow` (Ctrl+F6) and `WindowClosed` in `main.cpp` know the three windows; the program ends with the last one.
+- `slides.*` keeps the file as its parts (`Deck`). A part nobody changed is copied from the old zip as it was. A changed part is an XML
+  tree (`xdom.*`) that keeps everything it does not know. `Edit(part)` copies the tree once per undo step, and a step keeps the old
+  trees, so undo gives back exactly what was there. The self-test types in one title and compares all other parts byte for byte.
+- Parts that nothing uses any more are left out when saving, but only when this program took them out of use.
+- `slidetext.cpp`: a text body as paragraphs and runs. In the program a paragraph ends with \n, a line break inside it is \v, an
+  equation or another unknown thing is U+FFFC and cannot be typed over by accident. Looks come from the shape, layout, master and theme.
+- Effects (animation) are kept. Deleting an object or paragraph takes its effects out, moving a paragraph takes them with it.
+- `slidetpl.cpp` the new presentation (8 layouts, 16:9). `slidedraw.*` draws a slide with GDI and GDI+: preview, slide show, and the
+  measuring behind "the text does not fit". It is close to PowerPoint, not the same (no shadows, effects, 3D, chart details).
+- The three parts of the window are a LISTBOX, a LISTBOX and a plain EDIT, each with a STATIC before it for its name, so NVDA reads them
+  itself. `Sync` touches only the lines that changed. The app adds only what NVDA cannot know: level, bullet, what a command did.
+- A list box that gets the focus sends two focus events, the window's and its line's; when 20 ms lie between them NVDA reads the line
+  twice. `ListProc` keeps WM_SETFOCUS from the list box until the next key or change of line (`g_asleep`, `Awake`). `Own` marks the
+  words of the chosen line in a message, and `Say` leaves them out when the list reads that line itself (`g_listReads`).
+- Backspace inside a letter works as in the Word window (`BackspaceSign`). The slide show has the role "graphic", or NVDA would read
+  the drawn letters as well. All of this was checked with the real NVDA (its log, 2026-12-26, synthesizer "silence").
+- The box shows \r\n; `TakeTyping` (EN_CHANGE) finds what is different and changes only that in the presentation.
+- Charts made here get a small workbook (`ChartBook`), so PowerPoint can edit their data.
+- `slidetest.cpp` self-test with `tests/make_powerpoint_like.py`. Saved files were also checked with the Open XML SDK, python-pptx and
+  LibreOffice, not with PowerPoint itself.
+- Not done: other animations than appearing, changing SmartArt, the slide master, grouping, .ppt.
+
+## Less of Windows, no hanging, nothing lost (unreleased)
+What the program takes from Windows, and what happens when it is missing or changed:
+- Rich Edit (Msftedit.dll), the page of Doc: the greatest risk, because the program depends on how it counts lines and
+  characters, its RTF and its TOM. `check.*` tries it out at each start (`EditorWorks`) in a window of 900x600 (without a width it counts
+  lines in another way). If a trial fails, `ownedit.*` is used: an editor of our own that answers the same EM_ messages, reads and
+  writes our RTF, and is read by NVDA like a plain EDIT. Preferences or `--editor own|windows` choose one. `IsOwnEditor` tells which one it is.
+- NVDA (through window messages, since 2.4.3) selects a letter for a moment to ask for its format, after every typed word, and then
+  selects the old place again. A letter typed in between replaced the selected one. `LookMessage` (main.cpp) answers about that letter
+  without touching the selection; `TestLooking` in the self-test. Found with 240 letters typed at 4 to 30 ms each beside the real NVDA.
+- Uniscribe and the sort order of Windows: gone. `scripts.*` divides Indian scripts into letters and compares by the script's
+  alphabet. Windows' tables change between versions, and an index sorted today must stay sorted.
+- NVDA's DLL: when it is missing or does not answer, `Notify` (main.cpp) raises a UIA notification from our own provider
+  (`MessageSource`), which NVDA, Narrator and JAWS read.
+- File dialogs: when they cannot be opened, a plain box asks for the path (`files.*`). `files.*` also has the one safe way to write a file
+  (new file next to it, flush, replace).
+- Left to Windows on purpose: menus, dialogs, EDIT, LISTBOX (screen readers know them), fonts and drawing, the print dialog and drivers.
+- `recover.*` copies of unsaved work in `%APPDATA%\AccessWord\Recovery` (one .ini and one file for each window). `guard.*` keeps them every
+  minute and at WM_QUERYENDSESSION, registers the restart (`--restarted`), tells with a voice when the window does not answer (`Watch`, a thread of its own), and has the Check command.
+- `print.*` the print dialog and the job, each on a thread of its own with a copy of the document. `wordprint.cpp`, `sheetprint.cpp` and
+  `slideprint.cpp` lay out the pages. `PrintWords` gives the words of each page for the self-test, `PrintTo` prints without a dialog.
+- Comments of a document are objects like notes (`OK_COMMENT`, marker `[Comment 1: ...]`). `bookextra.cpp` comments, charts and .csv of
+  workbooks; `deckextra.cpp` comments, chart data and appearing (`Steps`) of presentations. A formula with OFFSET or INDIRECT is
+  `dynamic`: `Recalculate` goes round until nothing changes.
+- `extratest.cpp` tests all of this. The build runs the self-test with both page editors, and once a week on several versions of Windows.
+- No program can promise: that Smart App Control or a virus scanner lets an unsigned program start (see docs/SIGNING.md), or that
+  a future NVDA reads as today.
+
+## PDF files (unreleased)
+- No library: `pdffile.*` (objects, damaged files, filters, passwords), `pdffont.*` (what the codes of a font mean), `pdftext.*` (letters
+  to words, lines, columns, paragraphs, tables, headings). They use nothing of Windows, so they can be tested on any computer:
+  `tests/pdf_dump.cpp` prints a file as the program reads it. They were compared with pdfium and fuzzed with damaged files.
+- `Reader::Read(page)` follows the tags of a tagged file (`FromTags`); without tags the order comes from the places on the page. Indian
+  scripts are often stored in the order they are drawn: `InOrder` puts vowel signs and repha back. /ActualText wins over all of it.
+- `pdftables.cpp` is made by `tools/make_pdf_tables.py` (names of glyphs, encodings).
+- `pdfui.cpp`, the window `AccessWordPdf`: one read-only Rich Edit with the text of all pages, or an ordinary edit box when Windows has no
+  Rich Edit (`g_pdfPlainBox`). `ReadPdf` is a thread with a `Job` that both sides hold; the window takes its pages
+  (`TakePages`) and never waits longer than a moment. A page is shown when the two after it are known, for the headers and footers.
+- `pdfwrite.*` makes files: shaping by Uniscribe (loaded when it is needed), a TrueType font with only its used glyphs, a code for each
+  glyph and text (so that copying gives the right letters), /ActualText for the words of Indian scripts, the structure tree, bookmarks.
+  Fonts whose maker forbids it are not put in; `Pick` chooses another one of Windows.
+- `pdfexport.cpp` lays out a Word document (sections, styles, lists, tables, notes, headers and footers), `pdfsheet.cpp` a workbook,
+  `pdfslides.cpp` a presentation: there the slide is drawn as a picture without its texts (`pp::g_textSink`), and the texts lie over it.
+  `LongWork` keeps the windows answering, says how far it is, and Escape stops it. Pages do not break exactly where Word breaks them.
+- `pdftest.cpp` self-test with `tests/make_pdf_like.py`: also writes documents and reads them again, letter by letter. The files made here
+  were also checked with qpdf, pdfium and Poppler, not with Adobe's own checker.
+- Not done: OCR, filling in forms, changing a PDF itself, a picture of the page, the letters of old Nudi and Baraha fonts, Japanese and Chinese
+  fonts without a table of their letters, conditional formats and comments of a workbook in the PDF.
+
+## Old files, passwords and quick work (3.0.0)
+- `oldopen.*` `OpenOffice` is the one way a file is opened: a ZIP as it is, a locked file (`oldlock.cpp`: agile, standard, RC4, CryptoAPI) after asking for
+  its password, an old binary file turned into the parts of a new one in memory (`docfile.cpp`, `xlsfile.cpp`, `pptfile.cpp`; `webfile.cpp` for tables that
+  only call themselves .xls). The usual loaders read those parts. `Origin` in the document says where it came from; `Origin.lost` is shown in a message.
+- These converters use no Windows headers and UTF-8 `std::string`, so they can be built on Linux with the sanitizers and fed with damaged files.
+- `tests/old` has one small file of each kind, made by `tests/make_old_files.py` (needs LibreOffice).
+- Not converted: XOR-locked files, PowerPoint 95 and before, Excel 4 and before; Word 6/95 gives only its text.
+- `quick.*`, `quick.rc`, `quickres.h`: commands that are the same in all windows (ids from 45001). `QuickKeys` is asked first in the message loop, `QuickCommand`
+  first in each window's command switch. The words that find a command are in `kAlso`; add the English word of a new menu item and its Kannada there.
+- `wordmore.*` works on the XML of the whole file: `Rework` in main.cpp saves to memory, changes the parts, loads them again and keeps the document for undo.
+- Spelling uses ISpellChecker; `g_spellTest` replaces it in the self-test.

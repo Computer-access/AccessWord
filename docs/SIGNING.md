@@ -18,7 +18,7 @@ Steps (done once by the project owner):
 1. Apply at https://signpath.org/apply and link this repository.
 2. In SignPath, create two artifact configurations for the project:
    - `binaries`: the zip contains `AccessWord.exe`; sign it (Authenticode), product name `AccessWord`.
-   - `installer`: the zip contains `AccessWord-Setup-*.exe`; sign it.
+   - `installer`: the zip contains `AccessibleOffice-Setup-*.exe`; sign it.
 3. Link SignPath to the GitHub repository (Trusted Build System: GitHub.com) and create an API token.
 4. In GitHub, repository Settings, Secrets and variables, Actions:
    - secret `SIGNPATH_API_TOKEN`
@@ -35,5 +35,5 @@ With an Authenticode certificate in your Windows certificate store and the Windo
     set SIGN_CERT_SHA1=<certificate thumbprint>
     sign.cmd
 
-It signs `build\AccessWord.exe` and, if present, `build\AccessWord-Setup-*.exe`. `installer.cmd` runs it by
+It signs `build\AccessWord.exe` and, if present, `build\AccessibleOffice-Setup-*.exe`. `installer.cmd` runs it by
 itself when `SIGN_CERT_SHA1` or `CODESIGN_SHA1` is set.

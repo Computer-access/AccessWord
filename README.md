@@ -1,6 +1,19 @@
-# AccessWord
+# Accessible Office
 
-A Word (.docx) editor for screen reader users, made for very large books of 1000 to 2000 pages.
+Office programs for screen reader users, in one small program (`AccessWord.exe`: the program was called AccessWord before):
+- **Doc**: Word documents (.docx, .doc), made for very large books of 1000 to 2000 pages.
+- **Sheet**: Excel workbooks (.xlsx, .xls, .csv), with more than 200 formulas to choose from a list.
+- **Slide**: PowerPoint presentations (.pptx, .ppt), made, read, checked and shown with the keyboard.
+- **PDF**: files read as text, page after page. The three editors save as PDF too.
+
+## Quick in every window
+- Alt+Q finds a command by what it does, in English or Kannada. Ctrl+O opens every kind of file, Ctrl+Shift+O the recent ones.
+- F11 reads the whole document, sheet or presentation as one text; Enter goes to the place. Alt+F7 checks the spelling.
+- Files with a password open, and can be locked with one.
+- Old files (.doc, .xls, .ppt) are read as they are and saved in the new kind. What cannot come along (macros, animations, the inside of
+  embedded objects) is said in a message; the old file stays unchanged.
+
+## Doc
 One page at a time is in the editor, so even the biggest book opens at once and every key answers
 immediately. Footnotes, endnotes and charts stay real Word objects, and the parts you do not change are
 saved exactly as they were.
@@ -8,11 +21,15 @@ saved exactly as they were.
 Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and others).
 
 ## What it does
-- Opens and saves .docx; also opens .rtf and .txt.
+- Opens and saves .docx; also opens .doc, .rtf and .txt.
+- Header and footer texts, tracked changes (list, accept, reject), letters from an Excel list, a check of the document.
 - Page by page: Ctrl+Page Down / Ctrl+Page Up, or the arrows at the end of a page. A page turn says only
   "Page 2"; the title has "Page 2 of 10".
+- Prints (Ctrl+P). Comments (Shift+F2) and pictures with a description (Ctrl+Shift+P).
 - Footnotes, endnotes and charts: insert (Ctrl+Shift+F / E / C), read (F8), edit (Shift+F8), list (Ctrl+F8).
 - Tables read by the app itself: Ctrl+Alt+arrows move from cell to cell and read only that cell.
+- Merge table cells across or down, and split them again (Ctrl+Shift+J); a merged cell is spoken as
+  "Row 1, columns 1 to 2".
 - Whole letters in Indian scripts: Left and Right move over ಕಾ, ರ್ಯ, क्ष as one letter, and Backspace says
   the sign it removed.
 - Ctrl+A asks: this page only, or all pages. Copy, delete, formats and sort then act on what was chosen.
@@ -23,8 +40,49 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - No shortcut uses Ctrl+Alt (NVDA's keys), except the table arrows.
 - F1 lists every shortcut. The full guide (in Kannada) is [Instruction.txt](Instruction.txt).
 
+## Sheet
+A workbook opens in a window of its own; F1 there lists its keys.
+- Says the heading of a column or row when you come to it. A row as a form (Ctrl+Shift+F) to read or fill a list quickly.
+- Totals for each group, repeated rows, one column into several, and a check for errors.
+- The arrows read the cell and then its name: "₹ 625.00  D2, formula". Comments, links, lists and merged cells are told.
+- Shift+F3 chooses a formula: find it by its name or by what it does, in English or Kannada, and fill it in box by box.
+- Sort rows (F9) in the order of the script's alphabet, and show only some rows (Ctrl+Shift+L).
+- Sheets, rows and columns, copy and fill, number formats, find and replace, undo.
+- Comments (Shift+F2), charts from cells (Ctrl+Shift+C) and read as text (Alt+Shift+C), printing (Ctrl+P), .csv files.
+- Pictures, pivot tables, macros and everything else it does not show stay in the file.
+
+## Slide
+File > New or Open PowerPoint Presentation, in a window of its own; F1 there lists its keys.
+- Three parts: the slides, the objects of the slide in reading order, and the text of the object. F6, Enter and Escape
+  go between them. Each is an ordinary list or text box, so the screen reader reads it by itself.
+- Type a presentation without leaving the keys: Ctrl+M a new slide, Ctrl+Enter the next box or slide, Tab a lower level.
+  Slides From Text makes many slides at once.
+- Pictures with a description, tables, charts, shapes, text boxes, links, speaker notes, layouts, colors, transitions.
+- Check Slides (F7) tells what a sighted person would notice: text that does not fit, small letters, weak colors.
+- Slide show (F5) that reads each slide, line by line if you like, with your notes. Points can appear one after another (Ctrl+Shift+A).
+- Comments (Shift+F2), the data of charts (Ctrl+Shift+F8), printing of slides, notes, handouts or the text alone (Ctrl+P).
+- Other animations, SmartArt, videos, macros and everything else it does not change stay in the file.
+
+## Steady through Windows updates
+- The parts most likely to change with Windows have a stand-in inside the program: the page editor, the letters of Indian
+  scripts, the alphabetical order. It tries the page editor of Windows at the start and takes its own when something is wrong.
+- Unsaved work is copied every minute and when Windows restarts, and is offered at the next start.
+- Help > Check Accessible Office on This Computer tells what works.
+- The same self-test runs on several versions of Windows, also once a week.
+
+## PDF
+File > Open PDF File, or open a .pdf from any Open window; F1 there lists its keys.
+- The whole file is one text, so the screen reader reads on from page to page. Lines are joined to paragraphs, columns are
+  read one after the other, and headers and footers are left out until you ask for them.
+- H, 1 to 6, K, T, G and F go to the next heading, link, table, picture and form field; Shift goes back. Ctrl+Page Down the next page.
+- Bookmarks, headings, links and tables in one list (F7); find; the cells of a table with Ctrl+Alt+arrows.
+- Files with a password open too. The text can be saved as a Word document or text file, or edited in Doc.
+- File > Save As PDF in Doc, Sheet and Slide makes a PDF with its fonts, headings, lists, tables,
+  picture descriptions, notes, links and bookmarks, so that screen readers read it well. Indian scripts included.
+- Pages that are only a picture (scans) need a program with OCR. Forms can be read, not filled in.
+
 ## Install
-Download `AccessWord-Setup-<version>.exe` from the [releases](../../releases) and run it.
+Download `AccessibleOffice-Setup-<version>.exe` from the [releases](../../releases) and run it.
 Windows 10 or 11, 64-bit.
 
 ## Build from the source
@@ -37,7 +95,7 @@ Windows 10 or 11, 64-bit.
 ## A new release
 The version is in `src/resource.h` (`APP_VERSION_STR`, `APP_VERSION_W`, `APP_VERSION_NUM`) and in
 `installer.nsi` / `installer.cmd`. Change all of them, add a section to [CHANGELOG.md](CHANGELOG.md), push,
-then publish a release with the tag `v<version>` (for example `v2.5.0`). GitHub builds the installer and
+then publish a release with the tag `v<version>` (for example `v3.0.0`). GitHub builds the installer and
 attaches it to the release, with that version's changelog section as the release notes.
 
 ## Code signing policy
@@ -47,8 +105,8 @@ Committers and reviewers: members of the [Computer-access](https://github.com/Co
 Approvers: owners of the organization.
 
 ## Privacy
-AccessWord sends nothing over the network. It keeps its settings and the last read page of each document in
-`%APPDATA%\AccessWord\settings.ini` on your computer.
+Accessible Office sends nothing over the network. It keeps its settings and the last read page of each document in
+`%APPDATA%\AccessWord\settings.ini` on your computer, and copies of unsaved work in `%APPDATA%\AccessWord\Recovery` until you save.
 
 ## Licence
 GNU General Public License 3.0, see [LICENSE](LICENSE).
