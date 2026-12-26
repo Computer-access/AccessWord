@@ -1,0 +1,60 @@
+!start build\test\word_sample.docx
+alt+h
+down
+down
+up
+up
+esc
+esc
+alt+q
+'about
+enter
+!wait 1
+esc
+alt+q
+'check
+enter
+!wait 1
+esc
+alt+q
+'this computer
+enter
+!wait 1
+down
+esc
+!kill
+!start build\test\sample.xls
+!wait 1
+enter
+!wait 1
+alt+q
+'about
+enter
+!wait 1
+esc
+!kill
+!start build\test\sample.ppt
+!wait 1
+enter
+!wait 1
+alt+q
+'about
+enter
+!wait 1
+esc
+!kill
+!start build\test\pdf_journal.pdf
+!wait 1
+alt+q
+'edit the text
+!wait 1
+esc
+alt+q
+'about
+enter
+!wait 1
+esc
+!kill
+!start
+!wait 1
+!kill
