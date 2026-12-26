@@ -195,6 +195,7 @@ BEGIN
     POPUP "&Help"
     BEGIN
         MENUITEM "&Keyboard Shortcuts\tF1",      IDM_HELP_KEYS
+        MENUITEM "&User Guide (Kannada)",         IDM_HELP_GUIDE
         MENUITEM "&Check Access Office on This Computer...", IDM_HELP_CHECK
         MENUITEM "&About Access Office",          IDM_HELP_ABOUT
     END

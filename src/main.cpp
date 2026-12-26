@@ -3495,7 +3495,31 @@ static const wchar_t* kKeys =
 static bool KeepsAllPages(int id) {
     return (id >= IDM_FMT_FONT && id <= IDM_FMT_MINUS1) || (id >= IDM_VIEW_STATUS && id <= IDM_VIEW_ZOOMRESET) ||
            (id >= IDM_FILE_NEW && id <= IDM_FILE_SAVEAS) || id == IDM_PDF_SAVE || (id >= IDM_EDIT_UNDO && id <= IDM_EDIT_SELALL) ||
-           id == IDM_TOOLS_SORT || id == IDM_TOOLS_WORDCOUNT || id == IDM_HELP_KEYS || id == IDM_HELP_ABOUT || id == IDM_HELP_CHECK;
+           id == IDM_TOOLS_SORT || id == IDM_TOOLS_WORDCOUNT || id == IDM_HELP_KEYS || id == IDM_HELP_ABOUT || id == IDM_HELP_CHECK || id == IDM_HELP_GUIDE;
+}
+
+// Installed from the Microsoft Store: Windows runs the program from a package.
+bool FromStore() {
+    typedef LONG(WINAPI * Name)(UINT32*, PWSTR);
+    UINT32 n = 0;
+    Name name = (Name)(void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetCurrentPackageFullName");
+    return name && name(&n, nullptr) == ERROR_INSUFFICIENT_BUFFER;
+}
+
+// Instruction.txt, next to the program. In a Store package nobody can open that folder.
+static void ShowGuide() {
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring dir(exe);
+    std::string raw;
+    if (!ReadWhole(dir.substr(0, dir.find_last_of(L"\\/") + 1) + L"Instruction.txt", raw)) { Msg(L"The user guide, Instruction.txt, is not in the folder of the program.", MB_ICONWARNING); return; }
+    std::wstring out;
+    for (wchar_t c : Utf8ToWide(raw)) {
+        if (c == L'\r' || c == 0xFEFF) continue;
+        if (c == L'\n') out += L'\r';
+        out += c;
+    }
+    ShowText(L"User Guide", out);
 }
 
 void ShowAbout(HWND owner) {
@@ -3790,6 +3814,7 @@ void HandleCommand(int id) {
         }
         break;
     case IDM_HELP_KEYS: ShowText(L"Keyboard Shortcuts", kKeys); break;
+    case IDM_HELP_GUIDE: ShowGuide(); break;
     case IDM_HELP_CHECK: ShowText(L"Access Office on This Computer", GuardReport()); break;
     case IDM_HELP_ABOUT: ShowAbout(g_main); break;
     }

@@ -1,0 +1,19 @@
+name: tmp-store
+on: pull_request
+permissions: {contents: read}
+jobs:
+  policy:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          $f = "$env:windir\schemas\CodeIntegrity\ExamplePolicies"
+          dir $f | Select-Object Name
+          $x = Get-Content "$f\SmartAppControl.xml" -Raw
+          $x | Select-String -AllMatches '<(EKU|Signer|CertRoot|CertEKU|Option)\b[^>]*>|<Option>[^<]*' | % { $_.Matches.Value } | Select-String -Pattern 'store|311\.76\.3|Option' 
+          "-----"; [regex]::Matches($x, '(?s)<EKU [^>]*>').Value
+          "-----"; [regex]::Matches($x, '(?s)<Signer .*?</Signer>').Value | Select-String 'STORE'
+          "-----"; [regex]::Matches($x, '(?s)<!--.*?-->').Value | Select-Object -First 40
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
+          Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue
+          (Get-Item "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe").FullName

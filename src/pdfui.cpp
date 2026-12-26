@@ -907,7 +907,9 @@ void PdfCommand(int id) {
     case IDV_SAVEAS: SaveAs(); break;
     case IDV_EDIT: EditInWord(); break;
     case IDV_INFO: AboutFile(); break;
-    case IDV_OUTSIDE: if ((INT_PTR)ShellExecuteW(g_pdfWin, L"open", g_path.c_str(), nullptr, nullptr, SW_SHOWNORMAL) <= 32) Say(L"No other program for PDF files was found."); break;
+    case IDV_OUTSIDE:  // from the Store this program can be the one of Windows for PDF files: then Windows asks which other one
+        if ((INT_PTR)ShellExecuteW(g_pdfWin, FromStore() ? L"openas" : L"open", g_path.c_str(), nullptr, nullptr, SW_SHOWNORMAL) <= 32) Say(L"No other program for PDF files was found.");
+        break;
     case IDV_SWITCH: NextWindow(g_pdfWin); break;
     case IDV_CLOSE: ClosePdfWindow(); return;
     case IDV_COPY:

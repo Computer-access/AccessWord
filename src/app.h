@@ -57,6 +57,7 @@ void AddRecent(const std::wstring& path);
 void RefreshRecentMenu();
 bool IsHighContrast();
 void ShowAbout(HWND owner);
+bool FromStore();  // installed from the Microsoft Store
 void ShowWordWindow();
 void KeepPosition(const std::wstring& path, const std::wstring& place);  // where the reader is in a file
 std::wstring KeptPosition(const std::wstring& path);

@@ -1,0 +1,450 @@
+"""Installs the Store package on this computer and uses it, the way Windows starts it for a user.
+
+    python store/test_package.py selftest-windows | selftest-own | use | files | nvda
+
+For a computer that is thrown away afterwards (GitHub's): it needs administrator rights, trusts a certificate made for
+the moment, and removes the program with its settings at the end. The package in build/ is signed with that
+certificate first; nothing else in it changes. In the Store, Microsoft's signature takes that place.
+"""
+import ctypes
+import glob
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import zipfile
+from ctypes import wintypes as w
+from xml.etree import ElementTree
+
+sys.stdout.reconfigure(encoding="utf-8")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORK = os.path.join(ROOT, "build", "test")
+u, k = ctypes.windll.user32, ctypes.windll.kernel32
+P = ctypes.c_void_p
+k.OpenProcess.restype = P
+k.GetPackageFullName.argtypes = [P, ctypes.POINTER(w.UINT), w.LPWSTR]
+k.TerminateProcess.argtypes = [P, w.UINT]
+k.WaitForSingleObject.argtypes = [P, w.DWORD]
+k.GetExitCodeProcess.argtypes = [P, ctypes.POINTER(w.DWORD)]
+u.SendMessageW.argtypes = [w.HWND, w.UINT, P, P]
+u.PostMessageW.argtypes = [w.HWND, w.UINT, P, P]
+failures = []
+
+
+def check(ok, what):
+    print(("ok    " if ok else "FAIL  ") + what, flush=True)
+    if not ok:
+        failures.append(what)
+    return ok
+
+
+def ids(name):
+    with open(os.path.join(ROOT, "src", "resource.h"), encoding="utf-8") as f:
+        return int(re.search(rf"#define {name}\s+(\d+)", f.read()).group(1))
+
+
+# ---------------------------------------------------------------- Windows
+def powershell(script):
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode:
+        raise SystemExit(f"FAIL  {script}\n{r.stdout}\n{r.stderr}")
+    return r.stdout.strip()
+
+
+class Com:
+    """A COM object, called by the place of the function in its table."""
+    def __init__(self, p):
+        self.p = p
+
+    def call(self, index, *args, types=()):
+        table = ctypes.cast(ctypes.cast(self.p, ctypes.POINTER(P))[0], ctypes.POINTER(P))
+        return ctypes.WINFUNCTYPE(ctypes.c_long, P, *types)(table[index])(self.p, *args)
+
+
+def guid(text):
+    g = (ctypes.c_ubyte * 16)()
+    ctypes.windll.ole32.CLSIDFromString(ctypes.c_wchar_p("{" + text + "}"), g)
+    return g
+
+
+class Package:
+    def __init__(self):
+        found = glob.glob(os.path.join(ROOT, "build", "AccessOffice-*.msix"))
+        if len(found) != 1:
+            raise SystemExit(f"One package is expected in build, not {found}.")
+        with zipfile.ZipFile(found[0]) as z:
+            tree = ElementTree.fromstring(z.read("AppxManifest.xml"))
+        ns = "{http://schemas.microsoft.com/appx/manifest/foundation/windows10}"
+        self.name = tree.find(ns + "Identity").get("Name")
+        publisher = tree.find(ns + "Identity").get("Publisher")
+        self.title = tree.find(f"{ns}Properties/{ns}DisplayName").text
+        signed = os.path.join(ROOT, "build", "signed-for-test.msix")
+        shutil.copy(found[0], signed)
+        tool = max(glob.glob(r"C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe"))
+        powershell(f"""
+          $c = New-SelfSignedCertificate -Type Custom -Subject '{publisher.replace("'", "''")}' -KeyUsage DigitalSignature -FriendlyName 'package test' `
+               -CertStoreLocation Cert:\\CurrentUser\\My -TextExtension @('2.5.29.37={{text}}1.3.6.1.5.5.7.3.3', '2.5.29.19={{text}}')
+          Export-Certificate -Cert $c -FilePath '{ROOT}\\build\\test.cer' | Out-Null
+          Import-Certificate -FilePath '{ROOT}\\build\\test.cer' -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople | Out-Null
+          & '{tool}' sign /q /fd SHA256 /sha1 $c.Thumbprint '{signed}'
+          if ($LASTEXITCODE) {{ throw 'signtool' }}
+          Add-AppxPackage -Path '{signed}'""")
+        self.signed = signed
+        self.look()
+
+    def look(self):
+        self.family, self.folder, status, self.full = powershell(
+            f"$p = Get-AppxPackage -Name '{self.name}'; $p.PackageFamilyName; $p.InstallLocation; $p.Status; $p.PackageFullName").splitlines()
+        check(status == "Ok", f"installed: {self.full}")
+        self.data = os.path.join(os.environ["LOCALAPPDATA"], "Packages", self.family)
+        self.kept = os.path.join(self.data, "LocalCache", "Roaming", "AccessWord")
+
+    def start(self, arguments="", wait=True):
+        """As the Start menu does it. Gives the process."""
+        o, pid = P(), w.DWORD()
+        ctypes.windll.ole32.CoCreateInstance(guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"), None, 4, guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), ctypes.byref(o))
+        r = Com(o).call(3, self.family + "!App", arguments, 0, ctypes.byref(pid), types=(w.LPCWSTR, w.LPCWSTR, ctypes.c_int, P))
+        if r:
+            raise SystemExit(f"FAIL  the program does not start: {r & 0xffffffff:08x}")
+        p = Program(pid.value)
+        if wait:
+            p.window(" - Access ", 20)
+        return p
+
+    def ours(self):
+        """The processes of this package."""
+        out = powershell("(Get-Process AccessWord -ErrorAction SilentlyContinue).Id -join ' '")
+        return [p for p in (Program(int(x)) for x in out.split()) if p.package() == self.full]
+
+    def handlers(self, ending):
+        """What File Explorer offers under Open with: [(name, Com)]."""
+        e, out = P(), []
+        if ctypes.windll.shell32.SHAssocEnumHandlers(ctypes.c_wchar_p(ending), 0, ctypes.byref(e)):
+            return out
+        while True:
+            h, n, name = P(), w.ULONG(), w.LPWSTR()
+            if Com(e).call(3, 1, ctypes.byref(h), ctypes.byref(n), types=(w.ULONG, P, P)) or not n.value:
+                return out
+            Com(h).call(4, ctypes.byref(name), types=(P,))
+            out.append((name.value, Com(h)))
+
+
+class Program:
+    def __init__(self, pid):
+        self.pid = pid
+        self.h = k.OpenProcess(0x1F0FFF, False, pid)
+
+    def package(self):
+        n, b = w.UINT(300), ctypes.create_unicode_buffer(300)
+        return b.value if k.GetPackageFullName(self.h, ctypes.byref(n), b) == 0 else ""
+
+    def windows(self):
+        out = []
+
+        @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, P)
+        def each(h, _):
+            pid = w.DWORD()
+            u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            if pid.value == self.pid and u.IsWindowVisible(h):
+                out.append((h, title(h)))
+            return True
+        u.EnumWindows(each, None)
+        return out
+
+    def window(self, words, seconds=10):
+        end = time.time() + seconds
+        while time.time() < end:
+            for h, t in self.windows():
+                if words in t:
+                    return h
+            time.sleep(0.2)
+        check(False, f"a window with '{words}' (there are {[t for _, t in self.windows()]})")
+        return None
+
+    def wait(self, seconds):
+        """The exit code; None when it still runs."""
+        code = w.DWORD()
+        if k.WaitForSingleObject(self.h, int(seconds * 1000)):
+            return None
+        k.GetExitCodeProcess(self.h, ctypes.byref(code))
+        return code.value
+
+    def kill(self):
+        k.TerminateProcess(self.h, 1)
+        self.wait(5)
+
+
+def title(h):
+    b = ctypes.create_unicode_buffer(1000)
+    u.GetWindowTextW(h, b, 1000)
+    return b.value
+
+
+def control(parent, number):
+    """The text of a control."""
+    b = ctypes.create_unicode_buffer(100000)
+    u.SendMessageW(u.GetDlgItem(parent, number), 0x0D, 100000, ctypes.cast(b, P))
+    return b.value
+
+
+class KI(ctypes.Structure):
+    _fields_ = [("vk", w.WORD), ("scan", w.WORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", ctypes.c_size_t)]
+
+
+class INPUT(ctypes.Structure):
+    class U(ctypes.Union):
+        _fields_ = [("ki", KI), ("pad", ctypes.c_ubyte * 32)]
+    _fields_ = [("type", w.DWORD), ("u", U)]
+
+
+KEYS = dict(ctrl=0x11, shift=0x10, alt=0x12, down=0x28, up=0x26, left=0x25, right=0x27, enter=0x0D, tab=0x09, esc=0x1B, home=0x24, end=0x23)
+
+
+def send(vk, scan, flags):
+    i = INPUT(1)
+    i.u.ki = KI(vk, scan, flags, 0, 0)
+    u.SendInput(1, ctypes.byref(i), ctypes.sizeof(INPUT))
+
+
+def key(combination, pause=0.5):
+    codes = [KEYS.get(x) or ord(x.upper()) for x in combination.split("+")]
+    for c in codes:
+        send(c, u.MapVirtualKeyW(c, 0), 1 if 0x23 <= c <= 0x28 else 0)
+        time.sleep(0.03)
+    for c in reversed(codes):
+        send(c, u.MapVirtualKeyW(c, 0), (1 if 0x23 <= c <= 0x28 else 0) | 2)
+        time.sleep(0.03)
+    time.sleep(pause)
+
+
+def write(text, pause=0.5):
+    for c in text:
+        send(0, ord(c), 4)
+        send(0, ord(c), 6)
+        time.sleep(0.02)
+    time.sleep(pause)
+
+
+def documents():
+    b = ctypes.create_unicode_buffer(300)
+    ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, b)
+    return b.value
+
+
+def samples():
+    os.makedirs(WORK, exist_ok=True)
+    for s in ("word", "excel", "powerpoint", "pdf"):
+        subprocess.run([sys.executable, os.path.join(ROOT, "tests", f"make_{s}_like.py"), WORK], check=True, stdout=subprocess.DEVNULL)
+
+
+# ---------------------------------------------------------------- the parts
+def selftest(package, editor):
+    samples()
+    log = os.path.join(WORK, f"package_{editor}.txt")
+    p = package.start(f'--editor {editor} --selftest "{log}" "{WORK}"', wait=False)
+    check(p.package() == package.full, "the self-test runs inside the package")
+    code = p.wait(500)
+    if code is None:
+        p.kill()
+    with open(log, encoding="utf-8") as f:
+        text = f.read()
+    print("\n".join(x for x in text.splitlines() if "FAIL" in x or not x.startswith("PASS")))
+    check(code == 0, f"self-test with the {editor} editor, {text.count('PASS')} checks passed (exit code {code})")
+
+
+def use(package):
+    first, second, third = "The first line of a new document", "ನ್ಯಾಯಶಾಸ್ತ್ರ ಪ್ರವೇಶ", " and this was not saved"
+    edit = ids("IDC_EDIT")
+    path = os.path.join(documents(), "ಪರೀಕ್ಷೆ one.docx")
+    if os.path.exists(path):
+        os.remove(path)
+    plain = os.path.join(os.environ["APPDATA"], "AccessWord")
+    fresh = not os.path.exists(plain)
+    p = package.start()
+    main = p.window("Access Word")
+    check(p.package() == package.full, "it runs inside the package")
+
+    u.PostMessageW(main, 0x111, ids("IDM_HELP_GUIDE"), None)
+    guide = p.window("User Guide")
+    check("ಬಳಕೆಯ ಸೂಚನೆ" in control(guide, ids("IDC_TEXT_BODY")), "the user guide in the package opens from the Help menu")
+    key("esc")
+    u.PostMessageW(main, 0x111, ids("IDM_HELP_CHECK"), None)
+    print(control(p.window("on This Computer"), ids("IDC_TEXT_BODY")))
+    key("esc")
+
+    write(first)
+    key("enter")
+    write(second)
+    key("ctrl+s", 2)
+    write(path)
+    key("enter", 2)
+    check(os.path.isfile(path), f"saved in Documents: {path}")
+    with zipfile.ZipFile(path) as z:
+        xml = z.read("word/document.xml").decode("utf-8")
+    check(first in xml and second in xml, "the file has both lines")
+
+    write(third, 9)  # a copy of unsaved work is made in the first pause
+    copies = glob.glob(os.path.join(package.kept, "Recovery", "*"))
+    check(any(c.endswith(".docx") for c in copies), f"a copy of unsaved work is kept: {[os.path.basename(c) for c in copies]}")
+    p.kill()
+    p = package.start(wait=False)
+    time.sleep(4)
+    box = [h for h, t in p.windows() if u.GetDlgItem(h, 6)]  # the question: Yes is button 6
+    if check(bool(box), "after a sudden end the copy is offered"):
+        u.SendMessageW(box[0], 0x111, 6, None)
+        time.sleep(2)
+        main = p.window("ಪರೀಕ್ಷೆ one.docx")
+        check(third in control(main, edit), "the copy has the words that were not saved")
+        key("ctrl+s", 2)
+        with zipfile.ZipFile(path) as z:
+            check(third.strip() in z.read("word/document.xml").decode("utf-8"), "and is saved into the file")
+        u.PostMessageW(main, 0x10, None, None)
+        check(p.wait(10) is not None, "it closes")
+    else:
+        p.kill()
+    settings = os.path.join(package.kept, "settings.ini")
+    check(os.path.isfile(settings), "the settings are kept with the package")
+    if fresh:
+        check(not os.path.exists(plain), "nothing is left outside the package")
+    p = package.start()
+    main = p.window("Access Word")
+    u.PostMessageW(main, 0x10, None, None)
+    check(p.wait(10) is not None, "it starts and closes again")
+
+    powershell(f"Remove-AppxPackage '{package.full}'")
+    time.sleep(3)
+    check(not os.path.exists(package.data) and not os.path.exists(package.folder), "removing it takes the program and its settings away")
+    check(os.path.isfile(path), "and leaves the documents")
+
+    os.makedirs(plain, exist_ok=True)  # somebody who had the setup program before
+    with open(os.path.join(plain, "settings.ini"), "w") as f:
+        f.write("[General]\nFont=Nirmala UI\nSize=20\nStatusBar=0\n")
+    powershell(f"Add-AppxPackage -Path '{package.signed}'")
+    package.look()
+    p = package.start()
+    u.PostMessageW(p.window("Access Word"), 0x10, None, None)
+    p.wait(10)
+    with open(settings, encoding="utf-8", errors="replace") as f:
+        check("Size=20" in f.read(), "settings of the setup version are taken over")
+    with open(os.path.join(plain, "settings.ini")) as f:
+        check("StatusBar=0" in f.read() and "Recent" not in open(os.path.join(plain, "settings.ini")).read(), "and the setup version keeps its own")
+
+
+def files(package):
+    samples()
+    sys.path.insert(0, os.path.join(ROOT, "store"))
+    import make_msix
+    plain = {".rtf": r"{\rtf1\ansi A short text.\par}", ".txt": "A short text.", ".md": "# A short text", ".csv": "Name,Marks\nAsha,81\n", ".tsv": "Name\tMarks\nAsha\t81\n"}
+    like = {"word": "word_sample.docx", "sheet": "excel_sample.xlsx", "slides": "powerpoint_sample.pptx", "pdf": "pdf_journal.pdf"}
+    editor = {"word": "Access Word", "sheet": "Access Sheet", "slides": "Access Slides", "pdf": "Access PDF"}
+    bhid, idata, iitem = guid("B8C0BD9F-ED24-455C-83E6-D5390C4FE8C4"), guid("0000010E-0000-0000-C000-000000000046"), guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")
+    for group, _, endings in make_msix.file_types():
+        for e in endings:
+            path = os.path.join(documents(), "ಕಡತ sample" + e)
+            if e in plain:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(plain[e])
+            else:
+                shutil.copy(os.path.join(WORK, like[group]), path)
+            offered = package.handlers(e)
+            ours = [h for n, h in offered if n == package.title]
+            if not check(bool(ours), f"{e}: File Explorer offers {package.title} (all: {[n for n, _ in offered]})"):
+                continue
+            item, data = P(), P()
+            ctypes.windll.shell32.SHCreateItemFromParsingName(ctypes.c_wchar_p(path), None, iitem, ctypes.byref(item))
+            Com(item).call(3, None, bhid, idata, ctypes.byref(data), types=(P, P, P, P))
+            r = ours[0].call(8, data, types=(P,))
+            end, got = time.time() + 15, ""
+            while time.time() < end and not (os.path.basename(path) in got and editor[group] in got):
+                time.sleep(0.5)
+                got = " | ".join(t for p in package.ours() for _, t in p.windows())
+            check(os.path.basename(path) in got and editor[group] in got, f"{e}: opens from File Explorer: {got} ({r & 0xffffffff:x})")
+            for p in package.ours():
+                p.kill()
+    # a double click
+    path = os.path.join(documents(), "ಕಡತ sample.pptx")
+    os.startfile(path)
+    time.sleep(6)
+    print("double click on a .pptx:", [t for p in package.ours() for _, t in p.windows()] or "Windows asks which program")
+    for p in package.ours():
+        p.kill()
+
+
+def nvda(package):
+    """What NVDA says; its voice is the silent one, and the words are taken from its log."""
+    samples()
+    found = glob.glob(r"C:\Program Files*\NVDA\nvda*.exe")
+    exe = next((p for p in found if "noUIAccess" in p), found[0])
+    folder = os.path.join(ROOT, "build", "nvda")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "nvda.ini"), "w") as f:
+        f.write("schemaVersion = 13\n[general]\n\tshowWelcomeDialogAtStartup = False\n\tsaveConfigurationOnExit = False\n[update]\n\taskedAllowUsageStats = True\n"
+                "\tautoCheck = False\n[speech]\n\tsynth = silence\n[keyboard]\n\tspeakTypedCharacters = 0\n")
+    log = os.path.join(folder, "nvda.log")
+    subprocess.Popen([exe, "-m", "-c", folder, "--log-level=12", "--log-file=" + log, "--disable-addons"])
+    time.sleep(12)
+    seen = [0]
+
+    def said(what, *words):
+        with open(log, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        new, seen[0] = text[seen[0]:], len(text)
+        spoken = []
+        for m in re.finditer(r"^Speaking \[(.*)\]$", new, re.M):
+            s = re.sub(r"[A-Z]\w*Command\s*\([^)]*\)\)?", "", m.group(1))
+            spoken.append(re.sub(r"[\s,]+", " ", s).strip())
+        spoken = " || ".join(spoken)
+        check(all(x in spoken for x in words), f"{what}: {spoken}")
+
+    said("NVDA starts")
+    p = package.start()
+    time.sleep(3)
+    said("the program starts", "Access Word")
+    write("one two")
+    key("enter")
+    write("ಕಾಲ ನ್ಯಾಯ")
+    key("up", 1)
+    said("up arrow: NVDA reads the line", "one two")
+    key("ctrl+a", 1)
+    key("ctrl+b", 1.5)
+    said("Ctrl+B: the program speaks through NVDA", "Selected text is bold")
+    key("ctrl+end", 1)
+    key("left", 1)
+    said("left arrow: a whole letter", "ಯ")
+    key("ctrl+s", 2)
+    path = os.path.join(documents(), "nvda.docx")
+    write(path)
+    key("enter", 3)
+    said("saving", "Saved.")
+    u.PostMessageW(p.window("Access Word"), 0x10, None, None)
+    p.wait(10)
+    said("closing")
+    for name, keys, words in (("excel_sample.xlsx", "down", "A2"), ("powerpoint_sample.pptx", "down", ""), ("pdf_journal.pdf", "down", "")):
+        p = package.start(f'"{os.path.join(WORK, name)}"')
+        time.sleep(4)
+        said(f"{name} opens")
+        key(keys, 1.5)
+        said(keys, words)
+        p.kill()
+    subprocess.run([exe, "-q"])
+
+
+def main():
+    part = sys.argv[1]
+    ctypes.windll.ole32.OleInitialize(None)
+    package = Package()
+    if part.startswith("selftest-"):
+        selftest(package, part.split("-")[1])
+    else:
+        {"use": use, "files": files, "nvda": nvda}[part](package)
+    powershell(f"Get-AppxPackage -Name '{package.name}' | Remove-AppxPackage")
+    if failures:
+        raise SystemExit(f"{len(failures)} checks failed.")
+    print("All checks passed.")
+
+
+if __name__ == "__main__":
+    main()

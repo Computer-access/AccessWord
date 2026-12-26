@@ -1,0 +1,68 @@
+# The package for the Microsoft Store (MSIX). The Store signs it, so it is uploaded in Partner Center and not offered
+# for download. See docs/STORE.md. The identity comes from the variables MSIX_IDENTITY_NAME, MSIX_PUBLISHER and
+# MSIX_PUBLISHER_DISPLAY_NAME; without them a test package is made, which the Store refuses.
+name: store
+
+on:
+  push:
+    tags: ['v*', 'V*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils
+      - name: Build
+        shell: cmd
+        run: |
+          set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
+          call build.cmd
+      - name: Package
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
+        run: python store/make_msix.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-package
+          path: build/AccessOffice-*.msix
+          if-no-files-found: error
+
+  # The package is installed on several versions of Windows and used there.
+  test:
+    needs: package
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        part: [selftest-windows, selftest-own, use, files, nvda]
+        include:
+          - {os: windows-2022, part: use}
+          - {os: windows-11-arm, part: use}
+          - {os: windows-11-arm, part: files}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-package
+          path: build
+      - name: NVDA
+        if: matrix.part == 'nvda'
+        run: choco install nvda -y --no-progress | Select-Object -Last 3
+      - name: Install and use the package
+        run: python store/test_package.py ${{ matrix.part }}
