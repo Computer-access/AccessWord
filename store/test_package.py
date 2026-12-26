@@ -210,8 +210,10 @@ class Program:
 
 def front(h):
     """To the front, as the Start menu would have it. Windows allows it after a key."""
-    end = time.time() + 5
+    end = time.time() + 15
     while u.GetForegroundWindow() != h and time.time() < end:
+        if title(u.GetForegroundWindow()) == "Search":  # Windows opens it by itself on a new computer
+            key("esc")
         send(0x87, 0, 0)  # F24, which means nothing to any program
         send(0x87, 0, 2)
         u.SetForegroundWindow(h)
@@ -497,7 +499,8 @@ def main():
     part = sys.argv[1]
     ctypes.windll.ole32.OleInitialize(None)
     # Windows 11 on GitHub's computers has its first-start questions over everything
-    subprocess.run(["taskkill", "/f", "/im", "WWAHost.exe"], capture_output=True)
+    if subprocess.run(["taskkill", "/f", "/im", "WWAHost.exe"], capture_output=True).returncode == 0:
+        time.sleep(5)
     package = Package()
     if part.startswith("selftest-"):
         selftest(package, part.split("-")[1])
