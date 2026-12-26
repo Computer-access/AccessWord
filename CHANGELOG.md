@@ -9,6 +9,7 @@
   - The letters of Indian scripts, the alphabetical order and the reading and writing of files are the program's own work now. A
     later Windows gives the same order as today.
   - Help, Check Access Office on This Computer tells which parts work and which stand-in is in use.
+- Fast typing with NVDA no longer loses or moves a letter in Access Word ("typed here" could become "typer hee"; also in 2.5.0).
 - Work is not lost and the program does not hang:
   - A copy of unsaved work is kept every minute, also when Windows restarts for an update. The next start offers it.
   - After a restart by Windows the program comes back by itself when there is something to bring back.

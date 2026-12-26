@@ -198,6 +198,9 @@ What the program takes from Windows, and what happens when it is missing or chan
   characters, its RTF and its TOM. `check.*` tries it out at each start (`EditorWorks`) in a window of 900x600 (without a width it counts
   lines in another way). If a trial fails, `ownedit.*` is used: an editor of our own that answers the same EM_ messages, reads and
   writes our RTF, and is read by NVDA like a plain EDIT. Preferences or `--editor own|windows` choose one. `IsOwnEditor` tells which one it is.
+- NVDA (through window messages, since 2.4.3) selects a letter for a moment to ask for its format, after every typed word, and then
+  selects the old place again. A letter typed in between replaced the selected one. `LookMessage` (main.cpp) answers about that letter
+  without touching the selection; `TestLooking` in the self-test. Found with 240 letters typed at 4 to 30 ms each beside the real NVDA.
 - Uniscribe and the sort order of Windows: gone. `scripts.*` divides Indian scripts into letters and compares by the script's
   alphabet. Windows' tables change between versions, and an index sorted today must stay sorted.
 - NVDA's DLL: when it is missing or does not answer, `Notify` (main.cpp) raises a UIA notification from our own provider
