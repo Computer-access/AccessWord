@@ -15,6 +15,7 @@
 #include <memory>
 
 #include "app.h"
+#include "quick.h"
 #include "docx.h"
 #include "pdfres.h"
 #include "sheetres.h"
@@ -895,7 +896,7 @@ static void Checks() {
     CheckMenuItem(GetMenu(g_pdfWin), IDV_LINES, g_look.printedLines ? MF_CHECKED : MF_UNCHECKED);
 }
 void PdfCommand(int id) {
-    if (!g_pdfWin) return;
+    if (!g_pdfWin || QuickCommand(QW_PDF, g_pdfWin, id)) return;
     auto heading = [](const View::Item& i, int level) { return IsHeading(i) && (!level || std::max(1, i.level) == level); };
     auto kind = [](const View::Item& i, int k) { return i.kind == k; };
     auto field = [](const View::Item& i, int) { return i.kind == K_FIELD || i.kind == K_COMMENT; };

@@ -18,6 +18,7 @@
 #include <functional>
 
 #include "app.h"
+#include "quick.h"
 #include "oldopen.h"
 #include "chart.h"
 #include "pdfexport.h"
@@ -1405,21 +1406,60 @@ static std::wstring SlideText(int s) {
     }
     return t.empty() ? L"The slide is empty." : t;
 }
-static void ReadAll() {
+static std::vector<TextAt> AllTexts();
+void SlidesReadText() {
+    if (!g_slideWin) return;
     std::wstring t;
+    std::vector<ReadPlace> at;
+    size_t start = 0;
+    auto add = [&](int s, int o, const std::wstring& x) {
+        if (s < g_s || (s == g_s && (o <= g_o || o < 0))) start = t.size();
+        at.push_back({t.size(), s, o});
+        t += x + L"\r\n";
+    };
     for (int s = 0; s < g_deck.Count(); ++s) {
-        t += L"Slide " + std::to_wstring(s + 1) + (g_deck.Hidden(s) ? L", hidden" : L"") + L"\r\n";
-        for (auto& o : g_deck.Objects(s)) {
+        add(s, -1, L"Slide " + std::to_wstring(s + 1) + (g_deck.Hidden(s) ? L", hidden" : L""));
+        auto objs = g_deck.Objects(s);
+        for (size_t i = 0; i < objs.size(); ++i) {
+            auto& o = objs[i];
             if (o.IsFooter()) continue;
-            if (o.kind == OB_TEXT) { std::wstring x = SpokenText(o.node->Kid("p:txBody")); if (!x.empty()) t += x + L"\r\n"; }
-            else if (o.kind == OB_TABLE) { pp::Table b = g_deck.TableOf(o); for (int r = 0; r < b.rows; ++r) { std::wstring l; for (int c = 0; c < b.cols; ++c) l += (c ? L" | " : L"") + (b.cells[r][c].node && !b.cells[r][c].merged ? OneLine(SpokenText(b.cells[r][c].node->Kid("a:txBody"))) : L""); t += l + L"\r\n"; } }
-            else t += g_deck.ObjWords(s, o) + L"\r\n";
+            if (o.kind == OB_TEXT) { std::wstring x = SpokenText(o.node->Kid("p:txBody")); if (!x.empty()) add(s, (int)i, x); }
+            else if (o.kind == OB_TABLE) {
+                pp::Table b = g_deck.TableOf(o);
+                std::wstring x;
+                for (int r = 0; r < b.rows; ++r) { std::wstring l; for (int c = 0; c < b.cols; ++c) l += (c ? L" | " : L"") + (b.cells[r][c].node && !b.cells[r][c].merged ? OneLine(SpokenText(b.cells[r][c].node->Kid("a:txBody"))) : L""); x += (r ? L"\r\n" : L"") + l; }
+                add(s, (int)i, x);
+            } else add(s, (int)i, g_deck.ObjWords(s, o));
         }
         std::wstring n = g_deck.Notes(s);
-        if (!n.empty()) t += L"Notes: " + n + L"\r\n";
+        if (!n.empty()) add(s, kNotes, L"Notes: " + n);
         t += L"\r\n";
     }
-    Show(L"All Text", t);
+    int k = ReadWholeText(g_slideWin, L"All Text", t, at, start);
+    if (k < 0) return;
+    GoToObject(at[k].a, at[k].b == -1 ? 0 : at[k].b);
+    FocusOn(at[k].b == -1 ? g_slideList : g_objList);
+}
+void SlidesSpelling() {
+    if (!g_slideWin) return;
+    auto v = AllTexts();
+    size_t from = 0;
+    while (from + 1 < v.size() && (v[from].slide < g_s || (v[from].slide == g_s && g_o != kNotes && v[from].obj != kNotes && v[from].obj < g_o) || (v[from].slide == g_s && g_o == kNotes && v[from].obj != kNotes))) ++from;
+    v.erase(v.begin(), v.begin() + from);
+    SpellDoc d;
+    d.parts = [&] { return (int)v.size(); };
+    d.look = [&](int i) { return g_deck.Text(v[i]); };
+    d.get = [&](int i) { return SpellPart{g_deck.Text(v[i]), 0}; };
+    auto to = [&](int i) { GoToObject(v[i].slide, v[i].obj); g_r = v[i].r; g_c = v[i].c; FillText(); };
+    d.show = [&](int i, size_t a, size_t b) { to(i); Select(a, b); };
+    d.change = [&](int i, size_t a, size_t b, const std::wstring& with) {
+        to(i);
+        bool ok = Change(L"spelling", [&] { std::wstring no = g_deck.Replace(v[i], a, b, with); if (no.empty()) Fit(g_deck, v[i]); return no; });
+        if (ok) FillText();
+        return ok;
+    };
+    std::wstring say = CheckSpelling(g_slideWin, d);
+    SayAfter(say);
 }
 static void Check() {
     auto v = CheckSlides(g_deck);
@@ -2021,6 +2061,7 @@ void SlideCommand(int id) {
     g_afterDialog = g_listReads = false;
     if (g_show) EndShow();
     if (id != IDP_KEYS && id != IDP_ABOUT) ListsNow();
+    if (QuickCommand(QW_SLIDES, g_slideWin, id)) return;
     switch (id) {
     case IDP_NEW: NewDeck(); break;
     case IDP_OPEN: AskDeck(); break;
@@ -2136,7 +2177,7 @@ void SlideCommand(int id) {
     case IDP_WHERE: Say(Where1()); break;
     case IDP_DETAILS: Details(); break;
     case IDP_READSLIDE: Say(SlideText(g_s)); break;
-    case IDP_READALL: ReadAll(); break;
+    case IDP_READALL: SlidesReadText(); break;
     case IDP_CHECK: Check(); break;
     case IDP_NOTES: {
         static int back;

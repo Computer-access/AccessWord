@@ -11,9 +11,11 @@ BEGIN
         MENUITEM "&Save\tCtrl+S",                    IDP_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",        IDP_SAVEAS
         MENUITEM "Save As PD&F...",                  IDP_PDF
+        MENUITEM "Loc&k with a Password...",         IDG_PASSWORD
         MENUITEM SEPARATOR
         MENUITEM "&Print...\tCtrl+P",                IDP_PRINT
         MENUITEM "Presentation &Information...",     IDP_INFO
+        MENUITEM "&Recent Files...\tCtrl+Shift+O",   IDG_RECENT
         MENUITEM "Next &Window\tCtrl+F6",            IDP_SWITCH
         MENUITEM SEPARATOR
         MENUITEM "&Close Presentation\tCtrl+F4",     IDP_CLOSE
@@ -36,6 +38,8 @@ BEGIN
         MENUITEM "Find Pre&vious\tShift+F3",         IDP_FINDPREV
         MENUITEM "Rep&lace...\tCtrl+H",              IDP_REPLACE
         MENUITEM "&Go to Slide...\tCtrl+G",          IDP_GOTO
+        MENUITEM SEPARATOR
+        MENUITEM "&Spelling...\tAlt+F7",             IDG_SPELLING
     END
     POPUP "&Slide"
     BEGIN
@@ -112,7 +116,7 @@ BEGIN
         MENUITEM "&Where Am I\tCtrl+Shift+W",        IDP_WHERE
         MENUITEM "&About This...\tF8",               IDP_DETAILS
         MENUITEM "&Read the Slide\tCtrl+Shift+R",    IDP_READSLIDE
-        MENUITEM "All &Text...",                     IDP_READALL
+        MENUITEM "All &Text...\tF11",                IDG_READTEXT
         MENUITEM "&Check Slides...\tF7",             IDP_CHECK
         MENUITEM "Speaker &Notes\tF4",               IDP_NOTES
         MENUITEM "Co&mments...\tAlt+Shift+M",        IDP_COMMENTS
@@ -126,6 +130,7 @@ BEGIN
     END
     POPUP "&Help"
     BEGIN
+        MENUITEM "&Find a Command...\tAlt+Q",        IDG_COMMANDS
         MENUITEM "&Keyboard Shortcuts\tF1",          IDP_KEYS
         MENUITEM "&About Access Office",             IDP_ABOUT
     END

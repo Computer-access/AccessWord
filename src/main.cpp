@@ -34,6 +34,8 @@
 #include "pdfui.h"
 #include "print.h"
 #include "recover.h"
+#include "quick.h"
+#include "quickres.h"
 #include "render.h"
 #include "resource.h"
 #include "scripts.h"
@@ -123,6 +125,8 @@ static void IniSet(const wchar_t* sec, const wchar_t* key, const std::wstring& v
     WritePrivateProfileStringW(sec, key, v.c_str(), SettingsPath().c_str());
 }
 
+static const int kRecent = 30;  // the menu shows the first 9, Ctrl+Shift+O all
+
 static void LoadSettings() {
     g_set.arrowTurn = IniGet(L"General", L"ArrowTurn", L"1") == L"1";
     g_set.announce = IniGet(L"General", L"Announce", L"1") == L"1";
@@ -132,7 +136,7 @@ static void LoadSettings() {
     g_set.size = std::max(8, std::min(48, _wtoi(IniGet(L"General", L"Size", L"12").c_str())));
     g_statusVisible = IniGet(L"General", L"StatusBar", L"1") == L"1";
     g_set.recent.clear();
-    for (int i = 1; i <= 9; ++i) {
+    for (int i = 1; i <= kRecent; ++i) {
         std::wstring v = IniGet(L"Recent", std::to_wstring(i).c_str(), L"");
         if (!v.empty()) g_set.recent.push_back(v);
     }
@@ -150,7 +154,7 @@ static void SaveSettings() {
     IniSet(L"General", L"Font", g_set.font);
     IniSet(L"General", L"Size", std::to_wstring(g_set.size));
     IniSet(L"General", L"StatusBar", g_statusVisible ? L"1" : L"0");
-    for (int i = 1; i <= 9; ++i)
+    for (int i = 1; i <= kRecent; ++i)
         IniSet(L"Recent", std::to_wstring(i).c_str(), i <= (int)g_set.recent.size() ? g_set.recent[i - 1] : L"");
 }
 
@@ -754,7 +758,7 @@ void AddRecent(const std::wstring& path) {
     auto& r = g_set.recent;
     r.erase(std::remove_if(r.begin(), r.end(), [&](const std::wstring& x) { return _wcsicmp(x.c_str(), path.c_str()) == 0; }), r.end());
     r.insert(r.begin(), path);
-    if (r.size() > 9) r.resize(9);
+    if (r.size() > (size_t)kRecent) r.resize(kRecent);
     SaveSettings();
 }
 
@@ -768,7 +772,7 @@ void RefreshRecentMenu() {
     if (!rec) return;
     while (GetMenuItemCount(rec) > 0) DeleteMenu(rec, 0, MF_BYPOSITION);
     if (g_set.recent.empty()) { AppendMenuW(rec, MF_STRING | MF_GRAYED, IDM_FILE_RECENT, L"(none)"); return; }
-    for (size_t i = 0; i < g_set.recent.size(); ++i) {
+    for (size_t i = 0; i < g_set.recent.size() && i < 9; ++i) {
         std::wstring label = L"&" + std::to_wstring(i + 1) + L" " + g_set.recent[i];
         AppendMenuW(rec, MF_STRING, IDM_FILE_RECENT + (UINT)i, label.c_str());
     }
@@ -1004,6 +1008,7 @@ static bool SaveDocument(bool forceAsk) {
     } else if (g_format == FMT_TXT || g_format == FMT_RTF) {
         // saving back to a simpler format is what the user opened; keep it
     }
+    if (!OriginFor(path) && !MayLosePassword(g_doc.origin, g_main)) return false;
     if (!SaveTo(path)) return false;
     Speak(L"Saved.");
     return true;
@@ -3790,7 +3795,7 @@ static const wchar_t* kKeys =
 static bool KeepsAllPages(int id) {
     return (id >= IDM_FMT_FONT && id <= IDM_FMT_MINUS1) || (id >= IDM_VIEW_STATUS && id <= IDM_VIEW_ZOOMRESET) ||
            (id >= IDM_FILE_NEW && id <= IDM_FILE_SAVEAS) || id == IDM_PDF_SAVE || (id >= IDM_EDIT_UNDO && id <= IDM_EDIT_SELALL) ||
-           id == IDM_TOOLS_SORT || id == IDM_TOOLS_WORDCOUNT || id == IDM_HELP_KEYS || id == IDM_HELP_ABOUT || id == IDM_HELP_CHECK;
+           id == IDM_TOOLS_SORT || id == IDM_TOOLS_WORDCOUNT || id == IDG_COMMANDS || id == IDM_HELP_KEYS || id == IDM_HELP_ABOUT || id == IDM_HELP_CHECK;
 }
 
 void ShowAbout(HWND owner) {
@@ -3824,22 +3829,94 @@ void NextWindow(HWND from) {
     else if (from != g_slideWin && from != g_pdfWin && DeckOpen()) ShowDeck();
     else if (from != g_pdfWin && PdfOpen()) ShowPdf();
     else if (from != g_main) ShowWordWindow();
-    else Speak(L"No other window is open. Ctrl+Shift+O opens an Excel workbook, and the File menu a PowerPoint presentation or a PDF file.");
+    else Speak(L"No other window is open. Ctrl+O opens every kind of file: Word, Excel, PowerPoint and PDF.");
 }
 
 static void SwitchEditor();
 
+// The whole document as one text (F11). Enter goes to the paragraph.
+void WordReadText() {
+    CommitPage();
+    std::wstring t;
+    std::vector<ReadPlace> at;
+    Numbers n = ComputeNumbers(g_doc);
+    int here = BlockAt(Layout(g_page), Caret());
+    size_t start = 0;
+    for (int b = 0; b < (int)g_doc.blocks.size(); ++b) {
+        const Block& k = g_doc.blocks[b];
+        if (b <= here) start = t.size();
+        at.push_back({t.size(), b, 0});
+        if (!k.isTable) { t += PlainBlockText(g_doc, k, n) + L"\r\n"; continue; }
+        t += L"Table, " + std::to_wstring(k.t.rows.size()) + L" rows.\r\n";
+        std::wstring x = PlainBlockText(g_doc, k, n);
+        for (wchar_t c : x) if (c == L'\t') t += L" | "; else t += c;
+        t += L"\r\n";
+    }
+    std::wstring clean;                       // an edit box wants \r\n; no signs of its own for objects
+    clean.reserve(t.size());
+    size_t k = 0;
+    for (size_t i = 0; i <= t.size(); ++i) {
+        while (k < at.size() && at[k].at == i) { if (start == i) start = clean.size(); at[k++].at = clean.size(); }
+        if (i == t.size()) break;
+        if (t[i] == L'\v') clean += L"\r\n"; else clean += t[i] < 32 && t[i] != L'\r' && t[i] != L'\n' && t[i] != L'\t' ? L' ' : t[i];
+    }
+    int p = ReadWholeText(g_main, L"The Whole Text", clean, at, std::min(start, clean.size()));
+    if (p >= 0 && at[p].a < (int)g_doc.blocks.size()) {
+        const Block& b = g_doc.blocks[at[p].a];
+        GoTo(Target{at[p].a, nullptr}, b.isTable ? TableText(b) : Shorten(b.p.Text(), 300));
+    }
+}
+
+void WordSpelling() {
+    CommitPage();
+    int first = g_page;
+    std::wstring t = EditorSearchText();
+    LONG c = Caret();
+    while (c > 0 && c <= (LONG)t.size() && !iswspace(t[c - 1])) --c;
+    SpellDoc d;
+    d.parts = [&] { return g_doc.PageCount() - first; };
+    d.look = [&](int i) { return PageSearchText(first + i); };
+    auto to = [&](int i) { if (g_page != first + i) ShowPage(first + i, 0, 0); };
+    d.get = [&](int i) { to(i); return SpellPart{EditorSearchText(), i ? 0 : (size_t)c}; };
+    d.show = [&](int i, size_t a, size_t b) { to(i); Select((LONG)a, (LONG)b); };
+    d.change = [&](int i, size_t a, size_t b, const std::wstring& with) {
+        to(i);
+        Select((LONG)a, (LONG)b);
+        SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)with.c_str());
+        return EditorSearchText().compare(a, with.size(), with) == 0;
+    };
+    std::wstring say = CheckSpelling(g_main, d);
+    UpdateStatus();
+    SpeakAfterDialog(say);
+}
+
+bool GetSetting(const wchar_t* key, bool usual) { return g_autoTest ? usual : IniGet(L"General", key, usual ? L"1" : L"0") == L"1"; }
+void PutSetting(const wchar_t* key, bool on) { if (!g_autoTest) IniSet(L"General", key, on ? L"1" : L"0"); }
+std::vector<std::wstring> RecentFiles() { return g_set.recent; }
+void OpenRecent(const std::wstring& path) {
+    if (IsWorkbookPath(path)) OpenWorkbook(path, false);
+    else if (IsDeckPath(path)) OpenDeck(path, false);
+    else if (IsPdfPath(path)) OpenPdf(path, false);
+    else {
+        if (!IsWindowVisible(g_main) || GetForegroundWindow() != g_main) ShowWordWindow();
+        if (ConfirmDiscard()) { RememberPosition(); OpenPath(path, false); }
+    }
+}
+void PasswordChanged(QuickWindow w) {
+    if (w == QW_SHEET) g_wb.modified = true; else if (w == QW_SLIDES) g_deck.NeedsSaving(); else { g_doc.modified = true; UpdateStatus(); }
+}
+Origin* OriginOf(QuickWindow w) {
+    if (w == QW_SHEET) return OriginFor(g_wb.path) ? &g_wb.origin : nullptr;
+    if (w == QW_SLIDES) return &g_deck.origin;
+    return w == QW_WORD && OriginFor(g_doc.path) ? &g_doc.origin : nullptr;
+}
+
 void HandleCommand(int id) {
     if (g_all.on && !KeepsAllPages(id)) EndAllPages(true);
+    if (QuickCommand(QW_WORD, g_main, id)) return;
     if (id >= IDM_FILE_RECENT && id < IDM_FILE_RECENT + 9) {
         size_t i = id - IDM_FILE_RECENT;
-        if (i < g_set.recent.size() && IsWorkbookPath(g_set.recent[i])) OpenWorkbook(std::wstring(g_set.recent[i]), false);
-        else if (i < g_set.recent.size() && IsDeckPath(g_set.recent[i])) OpenDeck(std::wstring(g_set.recent[i]), false);
-        else if (i < g_set.recent.size() && IsPdfPath(g_set.recent[i])) OpenPdf(std::wstring(g_set.recent[i]), false);
-        else if (i < g_set.recent.size() && ConfirmDiscard()) {
-            RememberPosition();
-            OpenPath(g_set.recent[i], false);
-        }
+        if (i < g_set.recent.size()) OpenRecent(std::wstring(g_set.recent[i]));
         return;
     }
     if (id >= IDM_FMT_H1 && id <= IDM_FMT_H6) { ApplyHeading(id - IDM_FMT_H1 + 1); return; }
@@ -4820,6 +4897,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         bool book = WorkbookOpen() && (msg.hwnd == g_book || IsChild(g_book, msg.hwnd));
         bool deck = DeckOpen() && (msg.hwnd == g_slideWin || IsChild(g_slideWin, msg.hwnd) || msg.hwnd == SlideShowWindow());
         bool pdf = PdfOpen() && (msg.hwnd == g_pdfWin || IsChild(g_pdfWin, msg.hwnd));
+        if (QuickKeys(&msg)) continue;
         if (pdf ? !PdfKeys(&msg) : deck ? !SlideKeys(&msg) : book ? !SheetKeys(&msg) : !TranslateAcceleratorW(hwnd, accel, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);

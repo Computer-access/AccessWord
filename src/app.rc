@@ -1,8 +1,10 @@
 #include <windows.h>
 #include "resource.h"
+#include "quickres.h"
 #include "sheet.rc"
 #include "slides.rc"
 #include "pdf.rc"
+#include "quick.rc"
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
 IDI_APP ICON "app.ico"
@@ -40,9 +42,10 @@ BEGIN
         MENUITEM "&Save\tCtrl+S",                IDM_FILE_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",    IDM_FILE_SAVEAS
         MENUITEM "Save As PD&F...",              IDM_PDF_SAVE
+        MENUITEM "Loc&k with a Password...",     IDG_PASSWORD
         MENUITEM SEPARATOR
         MENUITEM "New &Excel Workbook",          IDM_BOOK_NEW
-        MENUITEM "Open Exce&l Workbook...\tCtrl+Shift+O", IDM_BOOK_OPEN
+        MENUITEM "Open Exce&l Workbook...", IDM_BOOK_OPEN
         MENUITEM "New Po&werPoint Presentation",  IDM_DECK_NEW
         MENUITEM "Open PowerPo&int Presentation...", IDM_DECK_OPEN
         MENUITEM "Open P&DF File...",            IDM_PDF_OPEN
@@ -51,6 +54,7 @@ BEGIN
         MENUITEM "Page Set&up...",               IDM_FILE_PAGESETUP
         MENUITEM "&Print...\tCtrl+P",            IDM_FILE_PRINT
         MENUITEM SEPARATOR
+        MENUITEM "Searc&h Recent Files...\tCtrl+Shift+O", IDG_RECENT
         POPUP "&Recent Files"
         BEGIN
             MENUITEM "(none)",                   IDM_FILE_RECENT, GRAYED
@@ -74,6 +78,9 @@ BEGIN
         MENUITEM "Find Pre&vious\tShift+F3",     IDM_EDIT_FINDPREV
         MENUITEM "R&eplace...\tCtrl+H",          IDM_EDIT_REPLACE
         MENUITEM "&Go to Line...\tCtrl+G",       IDM_EDIT_GOTOLINE
+        MENUITEM SEPARATOR
+        MENUITEM "&Spelling...\tAlt+F7",         IDG_SPELLING
+        MENUITEM "Read the &Whole Text...\tF11", IDG_READTEXT
     END
     POPUP "&View"
     BEGIN
@@ -197,6 +204,7 @@ BEGIN
     END
     POPUP "&Help"
     BEGIN
+        MENUITEM "&Find a Command...\tAlt+Q",    IDG_COMMANDS
         MENUITEM "&Keyboard Shortcuts\tF1",      IDM_HELP_KEYS
         MENUITEM "&Check Access Office on This Computer...", IDM_HELP_CHECK
         MENUITEM "&About Access Office",          IDM_HELP_ABOUT
@@ -211,7 +219,6 @@ BEGIN
     "P",        IDM_INS_PICTURE,     VIRTKEY, CONTROL, SHIFT
     VK_F2,      IDM_INS_COMMENT,     VIRTKEY, SHIFT
     "M",        IDM_NAV_NEXTCOMMENT, VIRTKEY, ALT, SHIFT
-    "O",        IDM_BOOK_OPEN,       VIRTKEY, CONTROL, SHIFT
     VK_F6,      IDM_BOOK_SWITCH,     VIRTKEY, CONTROL
     "S",        IDM_FILE_SAVE,       VIRTKEY, CONTROL
     "S",        IDM_FILE_SAVEAS,     VIRTKEY, CONTROL, SHIFT

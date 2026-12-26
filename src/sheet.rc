@@ -11,9 +11,11 @@ BEGIN
         MENUITEM "&Save\tCtrl+S",                    IDX_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",        IDX_SAVEAS
         MENUITEM "Save As PD&F...",                  IDX_PDF
+        MENUITEM "Loc&k with a Password...",         IDG_PASSWORD
         MENUITEM SEPARATOR
         MENUITEM "&Print...\tCtrl+P",                IDX_PRINT
         MENUITEM "Workbook &Information...",         IDX_INFO
+        MENUITEM "&Recent Files...\tCtrl+Shift+O",   IDG_RECENT
         MENUITEM "Next &Window\tCtrl+F6",            IDX_WORD
         MENUITEM SEPARATOR
         MENUITEM "&Close Workbook\tCtrl+F4",         IDX_CLOSE
@@ -41,6 +43,8 @@ BEGIN
         MENUITEM "Find Pre&vious\tCtrl+F3",         IDX_FINDPREV
         MENUITEM "Replace...\tCtrl+H",               IDX_REPLACE
         MENUITEM "G&o to Cell...\tCtrl+G",           IDX_GOTO
+        MENUITEM SEPARATOR
+        MENUITEM "&Spelling...\tAlt+F7",             IDG_SPELLING
     END
     POPUP "&Insert"
     BEGIN
@@ -83,6 +87,11 @@ BEGIN
         MENUITEM "&Sort Rows...\tF9",                IDX_SORT
         MENUITEM "&Filter Rows...\tCtrl+Shift+L",    IDX_FILTER
         MENUITEM "Show &All Rows",                   IDX_SHOWALL
+        MENUITEM SEPARATOR
+        MENUITEM "Row as a F&orm...\tCtrl+Shift+F",  IDX_ROWFORM
+        MENUITEM "&Totals for Each Group...",        IDX_GROUPS
+        MENUITEM "&Remove Repeated Rows...",         IDX_REPEATED
+        MENUITEM "S&plit One Column into Several...", IDX_SPLITCOL
     END
     POPUP "&Sheet"
     BEGIN
@@ -97,13 +106,17 @@ BEGIN
     POPUP "&Read"
     BEGIN
         MENUITEM "&Where Am I\tCtrl+Shift+W",        IDX_WHERE
+        MENUITEM "&Read the Whole Sheet...\tF11",    IDG_READTEXT
         MENUITEM "&All About This Cell...\tF8",      IDX_DETAILS
         MENUITEM "&Choose From the List...\tAlt+Down", IDX_CHOICES
         MENUITEM "C&harts of This Sheet...\tAlt+Shift+C", IDX_CHARTS
         MENUITEM "Co&mments of This Sheet...\tAlt+Shift+M", IDX_COMMENTS
+        MENUITEM "Chec&k the Workbook...",           IDX_PROBLEMS
+        MENUITEM "Sa&y Headings While Moving\tCtrl+Shift+H", IDX_HEADS
     END
     POPUP "&Help"
     BEGIN
+        MENUITEM "&Find a Command...\tAlt+Q",        IDG_COMMANDS
         MENUITEM "&Keyboard Shortcuts\tF1",          IDX_KEYS
         MENUITEM "&About Access Office",             IDX_ABOUT
     END
@@ -142,6 +155,8 @@ BEGIN
     VK_F3,      IDX_FUNCTION,    VIRTKEY, SHIFT
     VK_F9,      IDX_SORT,        VIRTKEY
     "L",        IDX_FILTER,      VIRTKEY, CONTROL, SHIFT
+    "F",        IDX_ROWFORM,     VIRTKEY, CONTROL, SHIFT
+    "H",        IDX_HEADS,       VIRTKEY, CONTROL, SHIFT
     "H",        IDX_REPLACE,     VIRTKEY, CONTROL
     "G",        IDX_GOTO,        VIRTKEY, CONTROL
     VK_F5,      IDX_GOTO,        VIRTKEY
@@ -271,6 +286,21 @@ BEGIN
     AUTOCHECKBOX    "The first row has &headings and stays", IDC_XS_HEAD, 60, 45, 183, 10
     DEFPUSHBUTTON   "OK", IDOK, 134, 65, 50, 14
     PUSHBUTTON      "Cancel", IDCANCEL, 193, 65, 50, 14
+END
+
+IDD_ROWFORM DIALOGEX 0, 0, 300, 96
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Row"
+FONT 10, "Nirmala UI"
+BEGIN
+    LTEXT           "", IDC_RF_LABEL, 7, 7, 286, 11, SS_NOPREFIX
+    EDITTEXT        IDC_RF_VALUE, 7, 20, 286, 14, ES_AUTOHSCROLL
+    LTEXT           "Enter or Down: next field. Up: field before. Page Down and Page Up: next and previous row. Escape: back to the sheet.", -1, 7, 40, 286, 20
+    DEFPUSHBUTTON   "Next &Field", IDOK, 7, 75, 54, 14
+    PUSHBUTTON      "&Next Row", IDC_RF_NEXT, 65, 75, 54, 14
+    PUSHBUTTON      "&Previous Row", IDC_RF_PREV, 123, 75, 54, 14
+    PUSHBUTTON      "New &Row", IDC_RF_NEW, 181, 75, 54, 14
+    PUSHBUTTON      "Close", IDCANCEL, 239, 75, 54, 14
 END
 
 IDD_XFILTER DIALOGEX 0, 0, 250, 86
