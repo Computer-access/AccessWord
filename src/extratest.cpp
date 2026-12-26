@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <cmath>
+#include <functional>
 
 #include "app.h"
 #include "chart.h"
@@ -393,6 +394,52 @@ static void TestDeck(const std::wstring& dir) {
     CloseDeckWindow();
 }
 
+// Another program, as a screen reader is; its messages are answered while it runs.
+static void Other(const std::function<void()>& work) {
+    HANDLE t = CreateThread(nullptr, 0, [](LPVOID p) -> DWORD { (*(const std::function<void()>*)p)(); return 0; }, (LPVOID)&work, 0, nullptr);
+    while (MsgWaitForMultipleObjects(1, &t, FALSE, INFINITE, QS_SENDMESSAGE) != WAIT_OBJECT_0) { MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE); }
+    CloseHandle(t);
+}
+
+// NVDA selects a letter for a moment to hear how it looks. What is typed in between must not suffer.
+// (NVDA does this only with the editor of Windows; the own one is a plain edit box for it.)
+static void TestLooking() {
+    if (IsOwnEditor(g_edit)) return;
+    ResetDocument();
+    auto type = [](const wchar_t* t) { for (; *t; ++t) SendMessageW(g_edit, WM_CHAR, *t, 0); };
+    auto sel = [](LONG a, LONG b) { CHARRANGE c{a, b}; SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&c); };
+    auto now = []() { CHARRANGE c; SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&c); return std::to_wstring(c.cpMin) + L" " + std::to_wstring(c.cpMax); };
+    auto text = []() { int n = GetWindowTextLengthW(g_edit); std::wstring s(n + 1, L'\0'); GetWindowTextW(g_edit, &s[0], n + 1); s.resize(n); while (!s.empty() && (s.back() == L'\r' || s.back() == L'\n')) s.pop_back(); return s; };
+    type(L"type");
+    sel(1, 3);
+    CHARFORMAT2W bold{};
+    bold.cbSize = sizeof(bold);
+    bold.dwMask = CFM_BOLD;
+    bold.dwEffects = CFE_BOLD;
+    SendMessageW(g_edit, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&bold);
+    sel(4, 4);
+    CHARFORMAT2W f{};
+    f.cbSize = sizeof(f);
+    Other([&] { sel(2, 3); });
+    type(L"d ");
+    Other([&] { SendMessageW(g_edit, EM_GETCHARFORMAT, SCF_SELECTION, (LPARAM)&f); });
+    type(L"h");
+    Other([&] { sel(4, 4); });
+    type(L"ere");
+    Is(text(), L"typed here", L"letters typed while NVDA looks at a letter stay where they belong");
+    Is(now(), L"10 10", L"and the cursor stays at the end");
+    Check(((f.dwEffects & CFE_BOLD) && f.yHeight > 0 && f.szFaceName[0]) != 0, L"NVDA hears that the letter is bold");
+    std::wstring at;
+    Other([&] { sel(3, 3); at = now(); });
+    Is(at, L"3 3", L"NVDA can move the cursor");
+    Other([&] { sel(5, 6); at = now(); });
+    Is(at, L"5 6", L"and select one letter");
+    ULONGLONG end = GetTickCount64() + 600;
+    while (GetTickCount64() < end) { MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); Sleep(10); }
+    Is(now(), L"5 6", L"which stays selected");
+    ResetDocument();
+}
+
 static void TestSamples(const std::wstring& dir) {
     std::wstring err;
     xl::Workbook w;
@@ -451,6 +498,7 @@ void TestExtras(const std::wstring& dir, void (*check)(bool, const std::wstring&
     TestFiles(dir);
     TestBook(dir);
     TestWord(dir);
+    TestLooking();
     TestDeck(dir);
     TestSamples(dir);
     TestPrinter(dir);

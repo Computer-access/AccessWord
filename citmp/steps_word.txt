@@ -1,0 +1,24 @@
+!say typing fast in Access Word, then as PDF
+!start
+'the quick brown fox jumps over the lazy dog and types on without waiting
+enter
+'ನ್ಯಾಯಶಾಸ್ತ್ರದಲ್ಲಿ ಪ್ರತ್ಯಕ್ಷ ಅನುಮಾನ ಉಪಮಾನ ಶಬ್ದ
+up
+home
+down
+alt+f
+f
+!wait 1
+!path build\test\typed.pdf
+enter
+!wait 3
+alt+f
+d
+!wait 1
+!path build\test\typed.pdf
+enter
+!wait 2
+!title
+ctrl+home
+down
+!kill
