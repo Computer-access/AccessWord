@@ -211,6 +211,11 @@ static void TestTools(const std::wstring& dir) {
     SheetCommand(IDX_ROWFORM);
     g_testInputs.clear();
     Is(g_wb.Shown(0, 6, 2) + L" " + g_wb.Shown(0, 7, 0) + L" " + g_wb.Shown(0, 7, 1) + L" " + g_wb.Shown(0, 7, 2), L"44 Uma 7 35", L"a row as a form: a value is changed and a new row is filled");
+    Go(L"C8");
+    g_testInputs = {L"=5+*", L"<end>"};
+    SheetCommand(IDX_ROWFORM);
+    g_testInputs.clear();
+    Is(g_wb.EditText(0, 7, 2), L"35", L"Escape leaves the form after a mistake, with the old value");
     Go(L"B4");
     g_testInputs = {L"Class"};
     Has(SheetHeard(IDX_GROUPS), L"3 groups", L"totals for each group");

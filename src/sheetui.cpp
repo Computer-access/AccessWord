@@ -1903,7 +1903,7 @@ static INT_PTR CALLBACK FormProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         FormShow(h, *f, true);
         std::wstring v;
         while (TestInput(v)) {           // self-test: texts are typed, words with < are keys
-            if (v == L"<next>") FormMove(h, *f, 0, 1); else if (v == L"<row>") FormMove(h, *f, 1, 0); else if (v == L"<up>") FormMove(h, *f, -1, 0); else if (v == L"<end>") { PostMessageW(h, WM_COMMAND, IDCANCEL, 0); return TRUE; }
+            if (v == L"<next>") FormMove(h, *f, 0, 1); else if (v == L"<row>") FormMove(h, *f, 1, 0); else if (v == L"<up>") FormMove(h, *f, -1, 0); else if (v == L"<end>") { PostMessageW(h, WM_COMMAND, IDCANCEL, 0); PostMessageW(h, WM_COMMAND, IDCANCEL, 0); return TRUE; }
             else SetDlgItemTextW(h, IDC_RF_VALUE, v.c_str());
         }
         AutoCancel(h);
@@ -1914,7 +1914,7 @@ static INT_PTR CALLBACK FormProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case IDC_RF_NEXT: FormMove(h, *f, 1, 0); SetFocus(GetDlgItem(h, IDC_RF_VALUE)); return TRUE;
         case IDC_RF_PREV: FormMove(h, *f, -1, 0); SetFocus(GetDlgItem(h, IDC_RF_VALUE)); return TRUE;
         case IDC_RF_NEW: { std::wstring note; if (FormKeep(h, *f, note)) { f->r = f->a.r2 + 1; f->c = f->a.c1; FormShow(h, *f, true, note); SetFocus(GetDlgItem(h, IDC_RF_VALUE)); } return TRUE; }
-        case IDCANCEL: { std::wstring note; if (FormKeep(h, *f, note)) EndDialog(h, IDCANCEL); return TRUE; }
+        case IDCANCEL: { std::wstring note; if (FormKeep(h, *f, note)) EndDialog(h, IDCANCEL); else FormShow(h, *f, false, L"The old value is back. "); return TRUE; }
     }
     return FALSE;
 }
