@@ -29,6 +29,17 @@
   - Slide show (F5, Shift+F5 from this slide): each slide is read, Down and Up read it line by line, N reads the notes.
   - What it does not change (animations, SmartArt, comments, videos, macros) stays in the file. A digital signature does not
     survive a change, and it says so.
+- PDF files: Access PDF opens and reads them in a window of its own. File menu: Open PDF File.
+  - The whole file is one text for the screen reader: say all goes on from page to page. A large file can be read while the
+    rest of it is still being opened.
+  - One key goes to the next heading (H, 1 to 6), link (K), table (T), picture (G), form field or comment (F), with Shift to the one
+    before. Enter follows a link and Backspace comes back. F7 lists bookmarks, headings, links, tables and pictures.
+  - Go to a page by its printed number or its number in the file, find, where am I, about this file. Headers and footers are left
+    out, Ctrl+Shift+H shows them. Files with a password, and many damaged files, open too.
+  - The text can be saved as a Word document or a text file, or edited in Access Word as a new document.
+- Save As PDF in the File menu of Access Word, Access Sheet and Access Slides. The file has its fonts in it, so it looks the same
+  everywhere, and what screen readers need: headings, lists, tables with their heading cells, descriptions of pictures, the numbers
+  of charts, links, notes, bookmarks and the language. Text in Kannada, Hindi and other Indian scripts comes out letter by letter.
 - Select All (Ctrl+A) asks which text to select: this page only, or all pages. With all pages selected, copy, cut,
   delete, paste, typing, bold and the other formats, font, headings, alignment, lists and sort act on every page.
   Ctrl+Z brings the document back, one step for each command.

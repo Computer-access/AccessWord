@@ -190,3 +190,24 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `slidetest.cpp` self-test with `tests/make_powerpoint_like.py`. Saved files were also checked with the Open XML SDK, python-pptx and
   LibreOffice, not with PowerPoint itself.
 - Not done: making or playing animations, writing comments, changing SmartArt and the data of charts, the slide master, grouping, printing, .ppt.
+
+## PDF files (unreleased)
+- No library: `pdffile.*` (objects, damaged files, filters, passwords), `pdffont.*` (what the codes of a font mean), `pdftext.*` (letters
+  to words, lines, columns, paragraphs, tables, headings). They use nothing of Windows, so they can be tested on any computer:
+  `tests/pdf_dump.cpp` prints a file as the program reads it. They were compared with pdfium and fuzzed with damaged files.
+- `Reader::Read(page)` follows the tags of a tagged file (`FromTags`); without tags the order comes from the places on the page. Indian
+  scripts are often stored in the order they are drawn: `InOrder` puts vowel signs and repha back. /ActualText wins over all of it.
+- `pdftables.cpp` is made by `tools/make_pdf_tables.py` (names of glyphs, encodings).
+- `pdfui.cpp`, the window `AccessWordPdf`: one read-only Rich Edit with the text of all pages, or an ordinary edit box when Windows has no
+  Rich Edit (`g_pdfPlainBox`). `ReadPdf` is a thread with a `Job` that both sides hold; the window takes its pages
+  (`TakePages`) and never waits longer than a moment. A page is shown when the two after it are known, for the headers and footers.
+- `pdfwrite.*` makes files: shaping by Uniscribe (loaded when it is needed), a TrueType font with only its used glyphs, a code for each
+  glyph and text (so that copying gives the right letters), /ActualText for the words of Indian scripts, the structure tree, bookmarks.
+  Fonts whose maker forbids it are not put in; `Pick` chooses another one of Windows.
+- `pdfexport.cpp` lays out a Word document (sections, styles, lists, tables, notes, headers and footers), `pdfsheet.cpp` a workbook,
+  `pdfslides.cpp` a presentation: there the slide is drawn as a picture without its texts (`pp::g_textSink`), and the texts lie over it.
+  `LongWork` keeps the windows answering, says how far it is, and Escape stops it. Pages do not break exactly where Word breaks them.
+- `pdftest.cpp` self-test with `tests/make_pdf_like.py`: also writes documents and reads them again, letter by letter. The files made here
+  were also checked with qpdf, pdfium and Poppler, not with Adobe's own checker.
+- Not done: OCR, filling in forms, changing a PDF itself, a picture of the page, the letters of old Nudi and Baraha fonts, Japanese and Chinese
+  fonts without a table of their letters, conditional formats and comments of a workbook in the PDF.

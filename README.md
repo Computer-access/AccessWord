@@ -4,6 +4,7 @@ Office programs for screen reader users, in one small program (`AccessWord.exe`,
 - **Access Word**: Word documents (.docx), made for very large books of 1000 to 2000 pages.
 - **Access Sheet**: Excel workbooks (.xlsx, .xlsm), with more than 200 formulas to choose from a list.
 - **Access Slides**: PowerPoint presentations (.pptx, .pptm), made, read, checked and shown with the keyboard.
+- **Access PDF**: PDF files read as text, page after page. The three editors save as PDF too.
 
 ## Access Word
 One page at a time is in the editor, so even the biggest book opens at once and every key answers
@@ -46,6 +47,17 @@ File > New or Open PowerPoint Presentation, in a window of its own; F1 there lis
 - Check Slides (F7) tells what a sighted person would notice: text that does not fit, small letters, weak colors.
 - Slide show (F5) that reads each slide, line by line if you like, with your notes.
 - Animations, SmartArt, comments, videos, macros and everything else it does not change stay in the file.
+
+## Access PDF
+File > Open PDF File, or open a .pdf from any Open window; F1 there lists its keys.
+- The whole file is one text, so the screen reader reads on from page to page. Lines are joined to paragraphs, columns are
+  read one after the other, and headers and footers are left out until you ask for them.
+- H, 1 to 6, K, T, G and F go to the next heading, link, table, picture and form field; Shift goes back. Ctrl+Page Down the next page.
+- Bookmarks, headings, links and tables in one list (F7); find; the cells of a table with Ctrl+Alt+arrows.
+- Files with a password open too. The text can be saved as a Word document or text file, or edited in Access Word.
+- File > Save As PDF in Access Word, Access Sheet and Access Slides makes a PDF with its fonts, headings, lists, tables,
+  picture descriptions, notes, links and bookmarks, so that screen readers read it well. Indian scripts included.
+- Pages that are only a picture (scans) need a program with OCR. Forms can be read, not filled in.
 
 ## Install
 Download `AccessWord-Setup-<version>.exe` from the [releases](../../releases) and run it.
