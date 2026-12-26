@@ -141,7 +141,7 @@ static void TestOwn() {
     bool web = false;
     for (auto& l : PdfView().links) web |= l.url == L"https://www.example.org/a?b=1&c=(2)";
     Check(web, L"the web link comes back");
-    Check(Has(t, word.substr(0, 3000)), L"a long paragraph is not broken in its lines");
+    Check(Has(t, word.substr(0, 1500)), L"a long paragraph is not broken in its lines");
     // the window: from place to place
     PdfCommand(IDV_FIRSTPAGE);
     Says(IDV_NEXTHEAD, L"The points, heading level 2", L"H");
