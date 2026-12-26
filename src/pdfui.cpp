@@ -735,7 +735,7 @@ static void SaveAs() {
     o.lpstrDefExt = L"docx";
     o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     g_afterDialog = true;
-    if (!GetSaveFileNameW(&o)) return;
+    if (!FileDialog(&o, true)) return;
     std::wstring p = buf, e = Low(p.size() > 4 ? p.substr(p.find_last_of(L'.') == std::wstring::npos ? p.size() : p.find_last_of(L'.')) : L"");
     if (e != L".docx" && e != L".txt") p += o.nFilterIndex == 2 ? L".txt" : L".docx";
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
@@ -856,7 +856,7 @@ void AskPdf() {
     o.lpstrFilter = L"PDF Files (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0";
     o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     g_afterDialog = true;
-    if (GetOpenFileNameW(&o)) { std::wstring p = buf; if (IsPdfPath(p)) OpenPath(p, false); else OpenPdf(p, false); }
+    if (FileDialog(&o, false)) { std::wstring p = buf; if (IsPdfPath(p)) OpenPath(p, false); else OpenPdf(p, false); }
     g_afterDialog = false;
 }
 

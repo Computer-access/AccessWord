@@ -59,6 +59,7 @@
 #define IDC_PREF_RESUME  273
 #define IDC_PREF_FONT    274
 #define IDC_PREF_SIZE    275
+#define IDC_PREF_OWN     279
 #define IDC_TEXT_BODY    281
 #define IDD_SORT         290
 #define IDC_SORT_WHAT    291
@@ -78,6 +79,7 @@
 #define IDM_FILE_SAVE      40003
 #define IDM_FILE_SAVEAS    40004
 #define IDM_FILE_PAGESETUP 40005
+#define IDM_FILE_PRINT     40007
 #define IDM_FILE_EXIT      40006
 #define IDM_FILE_RECENT    40050   /* 40050..40058 */
 
@@ -110,6 +112,8 @@
 #define IDM_INS_PAGEBREAK  40306
 #define IDM_INS_DATETIME   40307
 #define IDM_INS_TOC        40308
+#define IDM_INS_PICTURE    40309
+#define IDM_INS_COMMENT    40310
 
 /* Format */
 #define IDM_FMT_FONT       40401
@@ -171,6 +175,8 @@
 #define IDM_NAV_PREVCHART  40633
 #define IDM_NAV_NEXTPIC    40634
 #define IDM_NAV_PREVPIC    40635
+#define IDM_NAV_NEXTCOMMENT 40636
+#define IDM_NAV_PREVCOMMENT 40637
 #define IDM_NAV_ELEMENTS   40640
 #define IDM_NAV_WHERE      40641
 #define IDM_NAV_NEXTKIND   40642
@@ -183,5 +189,6 @@
 #define IDM_TOOLS_SORT      40704
 #define IDM_HELP_KEYS       40801
 #define IDM_HELP_ABOUT      40802
+#define IDM_HELP_CHECK      40803
 
 #endif

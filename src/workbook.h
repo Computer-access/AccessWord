@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "formula.h"
+#include "chart.h"
 #include "zip.h"
 
 namespace xl {
@@ -101,7 +102,7 @@ public:
 
     void New();
     bool Load(const std::wstring& path, std::wstring& err);
-    bool Save(const std::wstring& path, std::wstring& err);
+    bool Save(const std::wstring& path, std::wstring& err, bool copy = false);  // copy: the open file stays the one it was
 
     // reading
     const Cell* At(int s, int r, int c) const;
@@ -147,6 +148,19 @@ public:
     void Recalculate(bool all = false);                 // after the changes of a step
     int Text(const std::wstring& t);                    // number in the pool
     const std::wstring& Text(int i) const { return pool_[i]; }
+
+    // comments, and the charts of a sheet (bookextra.cpp)
+    bool ThreadAt(int s, int r, int c) const;           // a conversation of newer Excels
+    std::wstring SetComment(int s, int r, int c, const std::wstring& text);  // "" deletes it
+    struct ChartOf { std::string part, drawing, rid; std::wstring name; Area place; Chart data; };  // data: as the cells are now
+    std::vector<ChartOf> Charts(int s) const;
+    static bool ChartRange(const Workbook& w, int s, const Area& a, Chart& c, ChartRefs& refs);  // what a chart of these cells shows
+    std::wstring AddChart(int s, const Area& a, int type, const std::wstring& title);
+    std::wstring DeleteChart(int s, const std::string& part);
+    // the values of a sheet as text, one row to a line
+    bool LoadCsv(const std::wstring& path, std::wstring& err);
+    bool SaveCsv(int s, const std::wstring& path, std::wstring& err) const;
+    bool OnlyValues(int s) const;                       // nothing is lost when it is saved as .csv
 
     // undo: Begin, the changes, End
     void Begin(const std::wstring& what, bool everything = false);
@@ -235,6 +249,12 @@ private:
     void WriteMerges(int s);
     int XfWithFormat(int style, const std::wstring& code) { return StyleWith(style, ST_FORMAT, 0, code); }
     std::set<std::string> Reachable() const;
+    std::string FreePart(const std::string& before, const std::string& after) const;  // xl/charts/chart, .xml
+    std::string AddRel(const std::string& part, const std::string& type, const std::string& target);  // its id
+    void DropRel(const std::string& part, const std::string& target);
+    void AddDefaultType(const std::string& ext, const std::string& type);
+    void TailElement(Sheet& sh, const std::string& name, const std::string& rid);  // <drawing r:id="..."/>
+    bool Strict() const;
 
     zipx::Reader zip_;
     bool haveZip_ = false;

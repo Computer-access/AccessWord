@@ -55,6 +55,7 @@
 #define IDX_WORD           42005
 #define IDX_CLOSE          42006
 #define IDX_INFO           42007
+#define IDX_PRINT          42008
 #define IDX_UNDO           42101
 #define IDX_REDO           42102
 #define IDX_CUT            42103
@@ -82,6 +83,9 @@
 #define IDX_SUM            42207
 #define IDX_TODAY          42208
 #define IDX_FUNCTION       42209
+#define IDX_COMMENT        42210
+#define IDX_DELCOMMENT     42211
+#define IDX_CHART          42212
 #define IDX_SORT           42250
 #define IDX_FILTER         42251
 #define IDX_SHOWALL        42252
@@ -106,6 +110,8 @@
 #define IDX_WHERE          42501
 #define IDX_DETAILS        42502
 #define IDX_CHOICES        42503
+#define IDX_CHARTS         42504
+#define IDX_COMMENTS       42505
 #define IDX_KEYS           42601
 #define IDX_ABOUT          42602
 

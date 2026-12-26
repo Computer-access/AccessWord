@@ -15,6 +15,8 @@
 #include "app.h"
 #include "chart.h"
 #include "docx.h"
+#include "ownedit.h"
+
 #include "render.h"
 #include "resource.h"
 #include "xml.h"
@@ -137,7 +139,6 @@ static void TestShortcuts() {
     if (h) DestroyAcceleratorTable(h);
 }
 
-std::vector<char> LetterStops(const std::wstring& t, LONG a, LONG b);  // main.cpp
 std::wstring SignWord(wchar_t c);  // main.cpp
 
 static void TestLetters() {
@@ -1182,8 +1183,8 @@ static void TestBigDocument(const std::wstring& dir) {
         Check(g_lastSpoken == L"Row 1, column 2. Head 2", L"moving inside a cell says nothing new");
         {
             LONG ln = (LONG)SendMessageW(g_edit, EM_EXLINEFROMCHAR, 0, (LONG)c2);
-            LONG li = (LONG)SendMessageW(g_edit, EM_LINEINDEX, ln, 0);
-            LONG ll = (LONG)SendMessageW(g_edit, EM_LINELENGTH, li, 0);
+            LONG li = (LONG)EditLineIndex(g_edit, ln);
+            LONG ll = (LONG)EditLineLength(g_edit, li);
             std::wstring line = t.substr(li, ll);
             for (auto& ch : line) if (ch < 32 || ch >= 0xFFF0) ch = L'|';
             Log(L"  editor line in cell 2 (what a screen reader reads as the line): " + line);
@@ -1220,7 +1221,7 @@ static void TestBigDocument(const std::wstring& dir) {
 
     // arrow keys turn pages
     LONG lines = (LONG)SendMessageW(g_edit, EM_GETLINECOUNT, 0, 0);
-    SetCaret((LONG)SendMessageW(g_edit, EM_LINEINDEX, lines - 1, 0));
+    SetCaret((LONG)EditLineIndex(g_edit, lines - 1));
     SendMessageW(g_edit, WM_KEYDOWN, VK_DOWN, 0);
     Check(g_page == 1, L"Down arrow on the last line goes to the next page");
     SendMessageW(g_edit, WM_KEYDOWN, VK_UP, 0);
@@ -1363,10 +1364,13 @@ static void TestCommands(const std::wstring& dir) {
     });
 }
 
+void TestExtras(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // extratest.cpp
+extern std::wstring g_editorWhy;
 int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     g_log = _wfopen(logPath.c_str(), L"w");
     if (!g_log) return 2;
     Log(L"AccessWord " APP_VERSION_W L" self-test");
+    Log(IsOwnEditor(g_edit) ? L"Page editor: Access Word's own. " + g_editorWhy : std::wstring(L"Page editor: Windows' Rich Edit"));
     ULONGLONG t0 = Now();
     TestZip();
     TestShortcuts();
@@ -1382,6 +1386,8 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestSelectAll(workDir);
     TestTableEdit(workDir);
     TestCommands(workDir);
+    Log(L"== Comments, pictures, charts, .csv, printing");
+    TestExtras(workDir, Check);
     Log(L"== Done in " + std::to_wstring(Now() - t0) + L" ms: " + std::to_wstring(g_pass) + L" passed, " +
         std::to_wstring(g_fail) + L" failed");
     fclose(g_log);

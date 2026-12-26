@@ -1,0 +1,38 @@
+!start build\test\powerpoint_sample.pptx
+shift+f2
+'Is this slide ready?
+tab
+enter
+!wait 1
+'Ravi
+enter
+!wait 1
+alt+shift+m
+esc
+ctrl+pgdn
+enter
+down
+ctrl+shift+a
+esc
+esc
+shift+f5
+!wait 1
+space
+space
+space
+space
+back
+down
+space
+esc
+ctrl+pgdn
+ctrl+pgdn
+f6
+down
+ctrl+shift+f8
+esc
+ctrl+p
+esc
+f1
+esc
+!kill

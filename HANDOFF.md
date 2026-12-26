@@ -28,13 +28,14 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   paragraph space-before 241–249; markers `[1]`, `[E1]`, `[Chart 1: …]` are protected text mapped by `RenderMap`.
 - `workbook.*`, `formula.*`, `numfmt.*`, `sheetui.*`, `gridacc.*`, `fnlist.*`, `sheetdlg.*` Excel workbooks (Access Sheet), see the end of this file.
 - `slides.*`, `slidetext.cpp`, `slidetpl.cpp`, `slidedraw.*`, `slideui.*`, `slidepic.cpp`, `xdom.*` PowerPoint presentations (Access Slides), see the end of this file.
+- `print.*`, `wordprint.cpp`, `sheetprint.cpp`, `slideprint.cpp`, `ownedit.*`, `scripts.*`, `files.*`, `check.*`, `guard.*`, `recover.*`: see the end of this file.
 - `main.cpp` UI: window, menus, dialogs, commands, page merge (`MergePage`: unchanged prefix/suffix blocks kept),
   find/replace across pages, navigation, NVDA speech. `selftest.cpp` self-test (dialog answers via `g_testInputs`).
 - Settings: `%APPDATA%\AccessWord\settings.ini` (not read/written in self-test except defaults).
 
 ## Not done / ideas
-- Printing; comments and tracked changes are kept but not shown; headers/footers only page numbers.
-- Pictures can get alt text but are not inserted; equations and text boxes are read-only.
+- Tracked changes are kept but not shown; headers/footers only page numbers. One page size for the whole print.
+- Equations and text boxes are read-only.
 
 ## Shortcuts and tables (2.2.0)
 - No Ctrl+Alt shortcuts except the table arrows (Ctrl+Alt+arrows, the screen reader standard; the user asked to
@@ -144,7 +145,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `workbook.*` keeps the file: every part is copied as it was, and only changed cells, rows, styles and strings are written
   into the sheet's XML. Moving rows, columns, cells and sheet names is followed in formulas, names, charts, tables, conditional
   formats, checks, comments and links. A change that cannot be followed is refused with a reason, never done halfway.
-- `formula.*` own formula engine (more than 220 functions). What it cannot calculate (OFFSET, INDIRECT, array formulas that give
+- `formula.*` own formula engine (more than 220 functions). What it cannot calculate (array formulas that give
   several cells, links to other files ...) keeps its last value and is `stale`; saving then sets `fullCalcOnLoad` for Excel.
 - `fnlist.*` the list of Choose a Formula: each function with its group, what it does (English, Kannada) and its boxes;
   `FnWords` other words to find it by. The self-test fails when a function of the engine is not in the list. `sheetdlg.*`
@@ -164,7 +165,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   while NVDA says "pane" before a cell: the system's own focus event of the window reached it first.
 - `sheettest.cpp` self-test with `tests/make_excel_like.py`. The saved files were also checked with the Open XML SDK and
   LibreOffice, not with Excel itself.
-- Not done: new charts, editing comments, printing, .xls, .xlsb, .csv as cells.
+- Not done: .xls, .xlsb, formulas that fill several cells, answers in the newer kind of comments.
 
 ## PowerPoint presentations (unreleased)
 - A window of its own (`AccessWordSlides`, `slideui.cpp`). `OpenPath` sends .pptx/.pptm/.ppsx/.potx to `OpenDeck`. One presentation
@@ -189,7 +190,31 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - Charts made here get a small workbook (`ChartBook`), so PowerPoint can edit their data.
 - `slidetest.cpp` self-test with `tests/make_powerpoint_like.py`. Saved files were also checked with the Open XML SDK, python-pptx and
   LibreOffice, not with PowerPoint itself.
-- Not done: making or playing animations, writing comments, changing SmartArt and the data of charts, the slide master, grouping, printing, .ppt.
+- Not done: other animations than appearing, changing SmartArt, the slide master, grouping, .ppt.
+
+## Less of Windows, no hanging, nothing lost (unreleased)
+What the program takes from Windows, and what happens when it is missing or changed:
+- Rich Edit (Msftedit.dll), the page of Access Word: the greatest risk, because the program depends on how it counts lines and
+  characters, its RTF and its TOM. `check.*` tries it out at each start (`EditorWorks`) in a window of 900x600 (without a width it counts
+  lines in another way). If a trial fails, `ownedit.*` is used: an editor of our own that answers the same EM_ messages, reads and
+  writes our RTF, and is read by NVDA like a plain EDIT. Preferences or `--editor own|windows` choose one. `IsOwnEditor` tells which one it is.
+- Uniscribe and the sort order of Windows: gone. `scripts.*` divides Indian scripts into letters and compares by the script's
+  alphabet. Windows' tables change between versions, and an index sorted today must stay sorted.
+- NVDA's DLL: when it is missing or does not answer, `Notify` (main.cpp) raises a UIA notification from our own provider
+  (`MessageSource`), which NVDA, Narrator and JAWS read.
+- File dialogs: when they cannot be opened, a plain box asks for the path (`files.*`). `files.*` also has the one safe way to write a file
+  (new file next to it, flush, replace).
+- Left to Windows on purpose: menus, dialogs, EDIT, LISTBOX (screen readers know them), fonts and drawing, the print dialog and drivers.
+- `recover.*` copies of unsaved work in `%APPDATA%\AccessWord\Recovery` (one .ini and one file for each window). `guard.*` keeps them every
+  minute and at WM_QUERYENDSESSION, registers the restart (`--restarted`), tells with a voice when the window does not answer (`Watch`, a thread of its own), and has the Check command.
+- `print.*` the print dialog and the job, each on a thread of its own with a copy of the document. `wordprint.cpp`, `sheetprint.cpp` and
+  `slideprint.cpp` lay out the pages. `PrintWords` gives the words of each page for the self-test, `PrintTo` prints without a dialog.
+- Comments of a document are objects like notes (`OK_COMMENT`, marker `[Comment 1: ...]`). `bookextra.cpp` comments, charts and .csv of
+  workbooks; `deckextra.cpp` comments, chart data and appearing (`Steps`) of presentations. A formula with OFFSET or INDIRECT is
+  `dynamic`: `Recalculate` goes round until nothing changes.
+- `extratest.cpp` tests all of this. The build runs the self-test with both page editors, and once a week on several versions of Windows.
+- No program can promise: that Smart App Control or a virus scanner lets an unsigned program start (see docs/SIGNING.md), or that
+  a future NVDA reads as today.
 
 ## PDF files (unreleased)
 - No library: `pdffile.*` (objects, damaged files, filters, passwords), `pdffont.*` (what the codes of a font mean), `pdftext.*` (letters

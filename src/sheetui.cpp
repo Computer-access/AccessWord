@@ -1,6 +1,8 @@
 // The Excel workbook window: cells with a cursor, a line above them where a cell is edited, and the
 // commands. See HANDOFF.md, "Excel workbooks".
 
+#include "guard.h"
+#include "recover.h"
 #include "sheetui.h"
 
 #include <commctrl.h>
@@ -16,6 +18,7 @@
 #include "gridacc.h"
 #include "pdfexport.h"
 #include "pdfres.h"
+#include "print.h"
 #include "sheetdlg.h"
 #include "sheetres.h"
 #include "sort.h"
@@ -1415,6 +1418,9 @@ static void Information() {
     for (auto& s : g_wb.sheets) { if (s.hidden) ++hidden; else ++sheets; comments += s.comments.size(); for (auto& r : s.rows) for (auto& c : r.second.cells) { if (c.second.t != V_EMPTY) ++cells; if (c.second.f) ++formulas; } }
     o += Count(sheets, L"sheet", L"sheets") + (hidden ? L", and " + Count(hidden, L"hidden sheet", L"hidden sheets") : L"") + L"\r\n";
     o += Count((double)cells, L"filled cell", L"filled cells") + L", " + Count((double)formulas, L"formula", L"formulas") + (comments ? L", " + Count((double)comments, L"comment", L"comments") : L"") + L"\r\n";
+    int charts = 0;
+    for (auto& s : g_wb.sheets) charts += s.grid ? s.charts : 0;
+    if (charts) o += Count(charts, L"chart", L"charts") + L". Alt+Shift+C reads the charts of a sheet.\r\n";
     std::wstring n = g_wb.NotShown();
     if (!n.empty()) o += L"Not shown here, but kept in the file: " + n + L"\r\n";
     if (g_wb.macros) o += L"The workbook has macros. They are kept and do not run here.\r\n";
@@ -1423,6 +1429,85 @@ static void Information() {
     if (stale) o += Count(stale, L"formula", L"formulas") + L" not up to date. Excel calculates them when it opens the file.\r\n";
     if (g_autoTest) { g_lastSpoken = o; return; }
     Show(L"Workbook Information", o);
+}
+
+// ---------------------------------------------------------------- comments, charts, printing
+static void Comment() {
+    std::wstring now = g_wb.CommentAt(g_sheet, g_r, g_c), t = now;
+    if (!now.empty() && g_wb.ThreadAt(g_sheet, g_r, g_c)) { Show(L"Comment of " + Addr(g_r, g_c), now + L"\r\n\r\nThis is a conversation made in a newer Excel. Only Excel can add to it."); return; }
+    LeaveCells();
+    if (!AskLong(now.empty() ? L"New Comment" : L"Change Comment", L"&Comment of " + Addr(g_r, g_c) + (now.empty() ? L":" : L" (empty deletes it):"), t, g_book) || t == now) return;
+    while (!t.empty() && iswspace(t.back())) t.pop_back();
+    if (t.empty() && now.empty()) return;
+    if (Change(L"comment", true, [&] { return g_wb.SetComment(g_sheet, g_r, g_c, t); })) Say(t.empty() ? L"Comment deleted." : now.empty() ? L"Comment added." : L"Comment changed.");
+}
+static void DeleteComment() {
+    if (g_wb.CommentAt(g_sheet, g_r, g_c).empty()) { Say(L"This cell has no comment."); return; }
+    if (g_wb.ThreadAt(g_sheet, g_r, g_c) && Ask(L"This comment is a conversation with all its answers. Delete all of it?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
+    if (Change(L"deleting a comment", true, [&] { return g_wb.SetComment(g_sheet, g_r, g_c, L""); })) Say(L"Comment deleted.");
+}
+static void CommentList() {
+    auto& all = g_wb.sheets[g_sheet].comments;
+    if (all.empty()) { Say(L"This sheet has no comments. Shift+F2 writes one."); return; }
+    std::vector<std::wstring> items;
+    std::vector<std::pair<int, int>> at;
+    int now = 0;
+    for (auto& c : all) {
+        std::wstring t = c.second;
+        for (auto& ch : t) if (ch == L'\n' || ch == L'\r') ch = L' ';
+        if (c.first == std::make_pair(g_r, g_c)) now = (int)at.size();
+        items.push_back(Addr(c.first.first, c.first.second) + L": " + t.substr(0, 300));
+        at.push_back(c.first);
+    }
+    int k = Pick(L"Comments", L"&Comments of this sheet; Enter goes to the cell:", items, now);
+    if (k >= 0) GoTo(at[k].first, at[k].second);
+}
+
+static void NewChart() {
+    Area a = SheetSelection();
+    if (OneCell()) { int t; Area f; a = g_wb.FilterAt(g_sheet, g_r, g_c, f, t) ? f : g_wb.Region(g_sheet, g_r, g_c); }  // the table around the cursor, as in Excel
+    a = Used(a);
+    Chart c;
+    ChartRefs refs;
+    if (!Workbook::ChartRange(g_wb, g_sheet, a, c, refs)) { Say(L"There are no numbers here. Select the cells with the numbers and their headings first."); return; }
+    std::vector<std::wstring> kinds;
+    for (int i = 0; i < CT_COUNT; ++i) kinds.push_back(ChartTypeName(i));
+    std::wstring what = std::to_wstring(c.series.size()) + (c.series.size() == 1 ? L" series: " : L" series: ") + c.series[0].name;
+    for (size_t i = 1; i < c.series.size() && i < 4; ++i) what += L", " + c.series[i].name;
+    int k = Pick(L"New Chart", L"&Kind of chart for " + AreaWords(a) + L", " + what + L", " + Count((double)c.cats.size(), L"category", L"categories") + L":", kinds, 0);
+    if (k < 0) return;
+    std::wstring title = c.series.size() == 1 ? c.series[0].name : L"";
+    if (!AskText(L"New Chart", L"&Title of the chart (may stay empty):", title)) return;
+    if (!Change(L"new chart", true, [&] { return g_wb.AddChart(g_sheet, a, k, title); })) return;
+    Say(kinds[k] + L" added" + (title.empty() ? L"" : L": " + title) + L". Alt+Shift+C reads the charts of this sheet.");
+}
+static void ChartList() {
+    auto all = g_wb.Charts(g_sheet);
+    if (all.empty()) { Say(L"This sheet has no charts. Select cells and press Ctrl+Shift+C for one."); return; }
+    std::vector<std::wstring> items;
+    for (auto& c : all) items.push_back((c.data.title.empty() ? c.name : c.data.title) + L". " + ChartTypeName(c.data.type) + L", at " + Addr(c.place.r1, c.place.c1));
+    int k = all.size() == 1 && !g_autoTest ? 0 : Pick(L"Charts", L"&Charts of this sheet:", items, 0);
+    if (k < 0) return;
+    std::wstring t = ChartToText(all[k].data), at = Addr(all[k].place.r1, all[k].place.c1);
+    int what = Pick(L"Chart", L"&" + items[k] + L":", {L"Read it", L"Delete it", L"Go to its place"}, 0);
+    if (what == 0) Show(L"Chart", ChartSummary(all[k].data) + L"\r\n\r\n" + t);
+    else if (what == 1) { if (Change(L"deleting a chart", true, [&] { return g_wb.DeleteChart(g_sheet, all[k].part); })) Say(L"Chart deleted."); }
+    else if (what == 2) GoTo(all[k].place.r1, all[k].place.c1);
+}
+
+static void PrintSheet() {
+    int rows, cols;
+    g_wb.Extent(g_sheet, rows, cols);
+    if (!rows) { Say(L"The sheet is empty."); return; }
+    Area a{0, 0, rows - 1, cols - 1};
+    if (!OneCell()) {
+        Area b = Used(SheetSelection());
+        int k = Pick(L"Print", L"&What to print:", {L"The whole sheet " + g_wb.sheets[g_sheet].name, L"Only the selected cells, " + AreaWords(b)}, 1);
+        if (k < 0) return;
+        if (k == 1) a = b;
+    }
+    LeaveCells();
+    StartPrint(g_book, SheetJob(g_wb, g_sheet, a));
 }
 
 static const wchar_t* kSheetKeys =
@@ -1448,9 +1533,12 @@ static const wchar_t* kSheetKeys =
     L"Ctrl+D / Ctrl+R: fill down / right.  Ctrl++ / Ctrl+-: insert / delete rows or columns\r\n"
     L"Ctrl+1: number format.  Ctrl+B, I, U: bold, italic, underline.  Ctrl+L, E, Ctrl+Shift+R: left, center, right\r\n"
     L"Ctrl+Shift+J: merge cells.  Shift+F11: add a sheet\r\n"
+    L"Shift+F2: write or change the comment of a cell.  Alt+Shift+M: all comments of the sheet\r\n"
+    L"Ctrl+Shift+C: a chart of the selected cells.  Alt+Shift+C: the charts of the sheet, read or deleted\r\n"
     L"F9: sort rows.  Ctrl+Shift+L: show only some rows (filter); Data menu, Show All Rows brings the others back\r\n"
     L"\r\nFiles and finding\r\n"
     L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+F4 close the workbook\r\n"
+    L"Ctrl+P print.  Open and Save As also take .csv files (values separated by commas)\r\n"
     L"Ctrl+F find, F3 / Ctrl+F3 next / previous, Ctrl+H replace\r\n"
     L"Ctrl+F6: the other windows\r\n";
 
@@ -1459,9 +1547,10 @@ static std::wstring Extension(const std::wstring& p) {
     size_t d = p.find_last_of(L'.'), s = p.find_last_of(L"\\/");
     return d == std::wstring::npos || (s != std::wstring::npos && d < s) ? L"" : Low(p.substr(d));
 }
+static bool IsCsv(const std::wstring& p) { std::wstring e = Extension(p); return e == L".csv" || e == L".tsv"; }
 bool IsWorkbookPath(const std::wstring& p) {
     std::wstring e = Extension(p);
-    return e == L".xlsx" || e == L".xlsm" || e == L".xltx" || e == L".xltm" || e == L".xls" || e == L".xlsb";
+    return e == L".xlsx" || e == L".xlsm" || e == L".xltx" || e == L".xltm" || e == L".xls" || e == L".xlsb" || IsCsv(p);
 }
 static bool AskBookPath(std::wstring& out, bool save) {
     if (g_autoTest) return false;
@@ -1480,15 +1569,16 @@ static bool AskBookPath(std::wstring& out, bool save) {
     const wchar_t* ext = save && g_wb.macros ? L"xlsm" : L"xlsx";
     o.lpstrDefExt = ext;
     if (save) {
-        o.lpstrFilter = g_wb.macros ? L"Excel Workbook with Macros (*.xlsm)\0*.xlsm\0" : L"Excel Workbook (*.xlsx)\0*.xlsx\0";
+        o.lpstrFilter = g_wb.macros ? L"Excel Workbook with Macros (*.xlsm)\0*.xlsm\0Values of this sheet (*.csv)\0*.csv\0" : L"Excel Workbook (*.xlsx)\0*.xlsx\0Values of this sheet (*.csv)\0*.csv\0";
         o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     } else {
-        o.lpstrFilter = L"Excel Workbooks (*.xlsx;*.xlsm)\0*.xlsx;*.xlsm;*.xltx;*.xltm\0All Files (*.*)\0*.*\0";
+        o.lpstrFilter = L"Excel Workbooks and .csv (*.xlsx;*.xlsm;*.csv)\0*.xlsx;*.xlsm;*.xltx;*.xltm;*.csv;*.tsv\0All Files (*.*)\0*.*\0";
         o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
-    if (!(save ? GetSaveFileNameW(&o) : GetOpenFileNameW(&o))) return false;
+    if (!FileDialog(&o, save)) return false;
     out = buf;
-    if (save && Extension(out) != std::wstring(L".") + ext) out += std::wstring(L".") + ext;
+    if (save && o.nFilterIndex == 2 && !IsCsv(out)) out = out.substr(0, out.size() - (Extension(out) == std::wstring(L".") + ext ? 5 : 0)) + L".csv";
+    if (save && !IsCsv(out) && Extension(out) != std::wstring(L".") + ext) out += std::wstring(L".") + ext;
     return true;
 }
 static ULONGLONG g_fileTime;  // of the file when it was opened or saved here
@@ -1499,10 +1589,12 @@ static ULONGLONG FileTimeOf(const std::wstring& p) {
 bool SaveWorkbookTo(const std::wstring& path) {
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     std::wstring err;
-    bool ok = g_wb.Save(path, err);
+    bool ok = IsCsv(path) ? g_wb.SaveCsv(g_sheet, path, err) : g_wb.Save(path, err);
+    if (ok && IsCsv(path)) { g_wb.path = path; g_wb.modified = false; }
     SetCursor(old);
     if (!ok) { Ask(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_fileTime = FileTimeOf(path);
+    GuardSaved(KEPT_SHEET);
     AddRecent(path);
     RefreshRecentMenu();
     Refresh();
@@ -1515,6 +1607,14 @@ static bool SaveBook(bool ask) {
     else if (ULONGLONG t = FileTimeOf(p); t && t != g_fileTime &&
              Ask(L"Another program has changed this file since it was opened here. Save over it? What was changed there will be lost. With No, Save As keeps both.",
                  MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2) != IDYES) return false;
+    if (IsCsv(p) && !g_wb.OnlyValues(g_sheet)) {
+        int r = Ask(L"A .csv file keeps only the values of this sheet: no formulas, formats, comments, charts or other sheets. Save an Excel workbook instead?\n\nYes saves an Excel workbook. No saves the .csv file.", MB_YESNOCANCEL | MB_ICONQUESTION);
+        if (r == IDCANCEL) return false;
+        if (r == IDYES) {
+            p = p.substr(0, p.size() - 4) + L".xlsx";
+            if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES && Ask(p + L" is there already. Replace it?", MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2) != IDYES) return false;
+        }
+    }
     if (!SaveWorkbookTo(p)) return false;
     int n = g_wb.StaleCount();
     Say(n ? L"Saved. Excel will calculate " + Count(n, L"formula", L"formulas") + L" when it opens the file." : L"Saved.");
@@ -1531,6 +1631,7 @@ static bool MayLeave() {
 
 static bool MakeWindow();
 static void Started(const std::wstring& say) {
+    GuardSaved(KEPT_SHEET);
     ++g_bookId;
     g_clip.book = -1;
     g_sheet = g_wb.firstSheet;
@@ -1556,8 +1657,9 @@ bool OpenWorkbook(const std::wstring& path, bool quiet) {
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     Workbook w;
     std::wstring err;
-    bool ok = w.Load(path, err);
+    bool ok = IsCsv(path) ? w.LoadCsv(path, err) : w.Load(path, err);
     SetCursor(old);
+    std::wstring warn = ok ? err : L"";
     if (!ok) { Ask(L"Could not open " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_wb = std::move(w);
     g_fileTime = FileTimeOf(path);
@@ -1565,10 +1667,22 @@ bool OpenWorkbook(const std::wstring& path, bool quiet) {
     RefreshRecentMenu();
     std::wstring say, n = g_wb.NotShown();
     if (!n.empty()) say = n + (n.compare(0, 2, L"1 ") == 0 && n.find(L" and ") == std::wstring::npos ? L" is not shown here, but stays in the file." : L" are not shown here, but stay in the file.");
+    int charts = 0;
+    for (auto& s : g_wb.sheets) charts += s.grid && !s.hidden ? s.charts : 0;
+    if (charts) say += (say.empty() ? L"" : L" ") + Count(charts, L"chart", L"charts") + L". Alt+Shift+C reads the charts of a sheet.";
     if (g_wb.isSigned) say += (say.empty() ? L"" : L" ") + std::wstring(L"The workbook has a digital signature. Saving a change removes it.");
     if (int k = g_wb.StaleCount()) say += (say.empty() ? L"" : L" ") + Count(k, L"formula", L"formulas") + L" cannot be calculated here.";
+    if (!warn.empty()) say = warn;
     Started(quiet ? L"" : say);
     return true;
+}
+
+// The open workbook is a copy of unsaved work that belongs to this file.
+void WorkbookWasKept(const std::wstring& path) {
+    g_wb.path = path;
+    g_wb.modified = true;
+    g_fileTime = FileTimeOf(path);
+    Refresh();
 }
 
 void AskWorkbook() {
@@ -1590,6 +1704,12 @@ void SheetCommand(int id) {
     case IDX_WORD: NextWindow(g_book); break;
     case IDX_CLOSE: PostMessageW(g_book, WM_CLOSE, 0, 0); break;
     case IDX_INFO: Information(); break;
+    case IDX_PRINT: PrintSheet(); break;
+    case IDX_COMMENT: Comment(); break;
+    case IDX_DELCOMMENT: DeleteComment(); break;
+    case IDX_COMMENTS: CommentList(); break;
+    case IDX_CHART: NewChart(); break;
+    case IDX_CHARTS: ChartList(); break;
     case IDX_UNDO: UndoRedo(true); break;
     case IDX_REDO: UndoRedo(false); break;
     case IDX_CUT: Copy(true); break;
@@ -1989,7 +2109,8 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (MayLeave()) CloseWorkbookWindow();
         return 0;
     }
-    case WM_QUERYENDSESSION: return g_wb.modified ? FALSE : TRUE;
+    case WM_QUERYENDSESSION: GuardKeepAll(); return TRUE;
+    case WM_ENDSESSION: if (w) EndSession(); return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
@@ -2050,6 +2171,7 @@ void CloseWorkbookWindow() {
     DestroyWindow(h);
     g_wb = Workbook();
     g_clip.book = -1;
+    GuardSaved(KEPT_SHEET);
     WindowClosed();
 }
 

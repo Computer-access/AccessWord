@@ -14,6 +14,7 @@ bool OpenWorkbook(const std::wstring& path, bool quiet);  // false: could not be
 void NewWorkbook();
 void AskWorkbook();               // Open Excel Workbook...
 bool WorkbookOpen();
+void WorkbookWasKept(const std::wstring& path);  // the open one is a copy of unsaved work
 void ShowWorkbook();              // brings its window to the front
 bool SheetKeys(MSG* msg);         // the message loop: shortcuts of the workbook window
 

@@ -39,7 +39,7 @@ BEGIN
         MENUITEM "&Open...\tCtrl+O",             IDM_FILE_OPEN
         MENUITEM "&Save\tCtrl+S",                IDM_FILE_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",    IDM_FILE_SAVEAS
-        MENUITEM "Save As &PDF...",              IDM_PDF_SAVE
+        MENUITEM "Save As PD&F...",              IDM_PDF_SAVE
         MENUITEM SEPARATOR
         MENUITEM "New &Excel Workbook",          IDM_BOOK_NEW
         MENUITEM "Open Exce&l Workbook...\tCtrl+Shift+O", IDM_BOOK_OPEN
@@ -49,6 +49,7 @@ BEGIN
         MENUITEM "Nex&t Window\tCtrl+F6",        IDM_BOOK_SWITCH
         MENUITEM SEPARATOR
         MENUITEM "Page Set&up...",               IDM_FILE_PAGESETUP
+        MENUITEM "&Print...\tCtrl+P",            IDM_FILE_PRINT
         MENUITEM SEPARATOR
         POPUP "&Recent Files"
         BEGIN
@@ -87,9 +88,11 @@ BEGIN
         MENUITEM "&Footnote...\tCtrl+Shift+F",   IDM_INS_FOOTNOTE
         MENUITEM "&Endnote...\tCtrl+Shift+E",    IDM_INS_ENDNOTE
         MENUITEM "&Chart...\tCtrl+Shift+C",      IDM_INS_CHART
+        MENUITEM "&Picture...\tCtrl+Shift+P",   IDM_INS_PICTURE
         MENUITEM "&Table...\tCtrl+Shift+T",     IDM_INS_TABLE
+        MENUITEM "Co&mment...\tShift+F2",       IDM_INS_COMMENT
         MENUITEM "&Hyperlink...\tCtrl+K",        IDM_INS_LINK
-        MENUITEM "&Page Break\tCtrl+Enter",      IDM_INS_PAGEBREAK
+        MENUITEM "Page &Break\tCtrl+Enter",      IDM_INS_PAGEBREAK
         MENUITEM "&Date and Time",               IDM_INS_DATETIME
         MENUITEM "Table of C&ontents",           IDM_INS_TOC
     END
@@ -173,6 +176,8 @@ BEGIN
         MENUITEM "Previous Chart", IDM_NAV_PREVCHART
         MENUITEM "Next P&icture\tAlt+Shift+P",    IDM_NAV_NEXTPIC
         MENUITEM "Previous Picture", IDM_NAV_PREVPIC
+        MENUITEM "Next Co&mment\tAlt+Shift+M",   IDM_NAV_NEXTCOMMENT
+        MENUITEM "Previous Comment", IDM_NAV_PREVCOMMENT
         MENUITEM SEPARATOR
         MENUITEM "Next of the Same &Kind\tAlt+Down", IDM_NAV_NEXTKIND
         MENUITEM "Previous of the Same Kin&d\tAlt+Up", IDM_NAV_PREVKIND
@@ -190,6 +195,7 @@ BEGIN
     POPUP "&Help"
     BEGIN
         MENUITEM "&Keyboard Shortcuts\tF1",      IDM_HELP_KEYS
+        MENUITEM "&Check Access Office on This Computer...", IDM_HELP_CHECK
         MENUITEM "&About Access Office",          IDM_HELP_ABOUT
     END
 END
@@ -198,6 +204,10 @@ IDR_ACCEL ACCELERATORS
 BEGIN
     "N",        IDM_FILE_NEW,        VIRTKEY, CONTROL
     "O",        IDM_FILE_OPEN,       VIRTKEY, CONTROL
+    "P",        IDM_FILE_PRINT,      VIRTKEY, CONTROL
+    "P",        IDM_INS_PICTURE,     VIRTKEY, CONTROL, SHIFT
+    VK_F2,      IDM_INS_COMMENT,     VIRTKEY, SHIFT
+    "M",        IDM_NAV_NEXTCOMMENT, VIRTKEY, ALT, SHIFT
     "O",        IDM_BOOK_OPEN,       VIRTKEY, CONTROL, SHIFT
     VK_F6,      IDM_BOOK_SWITCH,     VIRTKEY, CONTROL
     "S",        IDM_FILE_SAVE,       VIRTKEY, CONTROL
@@ -389,7 +399,7 @@ BEGIN
     PUSHBUTTON      "Cancel", IDCANCEL, 163, 54, 50, 14
 END
 
-IDD_PREFS DIALOGEX 0, 0, 260, 120
+IDD_PREFS DIALOGEX 0, 0, 260, 136
 STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Preferences"
 FONT 9, "Segoe UI"
@@ -397,12 +407,13 @@ BEGIN
     AUTOCHECKBOX    "&Down arrow on the last line opens the next page", IDC_PREF_ARROW, 7, 7, 246, 10
     AUTOCHECKBOX    "&Announce the page number", IDC_PREF_ANNOUNCE, 7, 21, 246, 10
     AUTOCHECKBOX    "&Open documents at the last read page", IDC_PREF_RESUME, 7, 35, 246, 10
-    LTEXT           "Editor &font:", -1, 7, 54, 60, 10
-    EDITTEXT        IDC_PREF_FONT, 70, 52, 120, 13, ES_AUTOHSCROLL
-    LTEXT           "Font &size:", -1, 7, 72, 60, 10
-    EDITTEXT        IDC_PREF_SIZE, 70, 70, 40, 13, ES_AUTOHSCROLL | ES_NUMBER
-    DEFPUSHBUTTON   "OK", IDOK, 144, 98, 50, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 203, 98, 50, 14
+    AUTOCHECKBOX    "&Use Access Word's own page editor instead of the one in Windows", IDC_PREF_OWN, 7, 49, 246, 10
+    LTEXT           "Editor &font:", -1, 7, 70, 60, 10
+    EDITTEXT        IDC_PREF_FONT, 70, 68, 120, 13, ES_AUTOHSCROLL
+    LTEXT           "Font &size:", -1, 7, 88, 60, 10
+    EDITTEXT        IDC_PREF_SIZE, 70, 86, 40, 13, ES_AUTOHSCROLL | ES_NUMBER
+    DEFPUSHBUTTON   "OK", IDOK, 144, 114, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 203, 114, 50, 14
 END
 
 IDD_TEXT DIALOGEX 0, 0, 300, 200

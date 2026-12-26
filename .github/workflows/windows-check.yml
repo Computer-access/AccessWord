@@ -1,0 +1,68 @@
+# Does the program still work on the newest Windows? The self-test on several versions of Windows, once a week
+# and by hand. GitHub renews these computers with the updates of Windows, so a change that breaks something
+# shows here (GitHub sends a mail when a scheduled run fails).
+name: windows-check
+
+on:
+  schedule:
+    - cron: '30 2 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils
+      - name: Build
+        shell: cmd
+        run: |
+          set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
+          call build.cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: program
+          path: |
+            build/AccessWord.exe
+            build/nvdaControllerClient64.dll
+          retention-days: 1
+
+  selftest:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022, windows-11-arm]
+        editor: [windows, own]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: program
+          path: build
+      - name: Self-test
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $dir = "$PWD\build\test"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          python tests\make_word_like.py $dir
+          python tests\make_excel_like.py $dir
+          python tests\make_powerpoint_like.py $dir
+          python tests\make_pdf_like.py $dir
+          $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--editor', '${{ matrix.editor }}', '--selftest', "$dir\selftest.txt", $dir -PassThru
+          $null = $p.Handle
+          $done = $p.WaitForExit(600000)
+          if (-not $done) { $p.Kill() }
+          Get-Content "$dir\selftest.txt" -Encoding utf8
+          if (-not $done) { throw 'The self-test did not finish in 10 minutes.' }
+          if ($p.ExitCode -ne 0) { throw 'Some self-tests failed, see FAIL above.' }

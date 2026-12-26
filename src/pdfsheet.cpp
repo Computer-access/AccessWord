@@ -397,7 +397,7 @@ void BookPdf::Things(int s, int sect) {
                 void* bits = nullptr;
                 HDC dc = CreateCompatibleDC(nullptr);
                 HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-                if (bm) { HGDIOBJ old = SelectObject(dc, bm); RECT rc{0, 0, px, py}; pp::DrawChart(dc, rc, c); GdiFlush(); im = w_.Image((const uint8_t*)bits, px, py, px * 4, false); SelectObject(dc, old); DeleteObject(bm); }
+                if (bm) { HGDIOBJ old = SelectObject(dc, bm); RECT rc{0, 0, px, py}; FillRect(dc, &rc, (HBRUSH)GetStockObject(WHITE_BRUSH)); pp::ChartLook look; look.size = py / 21.0; pp::DrawChart(dc, rc, c, look); GdiFlush(); im = w_.Image((const uint8_t*)bits, px, py, px * 4, false); SelectObject(dc, old); DeleteObject(bm); }
                 DeleteDC(dc);
             } else if (!pic.empty() && to.count(pic)) { std::string d; if (b_.PartData(to[pic], d)) im = w_.Image(d, w, h); if (alt.empty()) alt = L"Picture"; }
             if (im < 0) continue;

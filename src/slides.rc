@@ -10,8 +10,9 @@ BEGIN
         MENUITEM "&Open Presentation...\tCtrl+O",    IDP_OPEN
         MENUITEM "&Save\tCtrl+S",                    IDP_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",        IDP_SAVEAS
-        MENUITEM "Save As &PDF...",                  IDP_PDF
+        MENUITEM "Save As PD&F...",                  IDP_PDF
         MENUITEM SEPARATOR
+        MENUITEM "&Print...\tCtrl+P",                IDP_PRINT
         MENUITEM "Presentation &Information...",     IDP_INFO
         MENUITEM "Next &Window\tCtrl+F6",            IDP_SWITCH
         MENUITEM SEPARATOR
@@ -63,6 +64,7 @@ BEGIN
         MENUITEM "&Chart...\tCtrl+Shift+C",          IDP_CHART
         MENUITEM "&Shape...",                        IDP_SHAPE
         MENUITEM "&Link...\tCtrl+K",                 IDP_LINK
+        MENUITEM "Co&mment...\tShift+F2",            IDP_COMMENT
     END
     POPUP "F&ormat"
     BEGIN
@@ -89,6 +91,8 @@ BEGIN
     BEGIN
         MENUITEM "&Description...\tCtrl+Shift+D",    IDP_ALT
         MENUITEM "&Place and Size...\tCtrl+Shift+G", IDP_PLACE
+        MENUITEM "&Chart Data...\tCtrl+Shift+F8",    IDP_CHARTDATA
+        MENUITEM "Appear One After &Another...\tCtrl+Shift+A", IDP_APPEAR
         MENUITEM "Move &Earlier\tAlt+Shift+Up",      IDP_EARLIER
         MENUITEM "Move &Later\tAlt+Shift+Down",      IDP_LATER
         MENUITEM SEPARATOR
@@ -111,6 +115,7 @@ BEGIN
         MENUITEM "All &Text...",                     IDP_READALL
         MENUITEM "&Check Slides...\tF7",             IDP_CHECK
         MENUITEM "Speaker &Notes\tF4",               IDP_NOTES
+        MENUITEM "Co&mments...\tAlt+Shift+M",        IDP_COMMENTS
         MENUITEM "Ne&xt Part of the Window\tF6",     IDP_NEXTPANE
         MENUITEM "&Previous Part\tShift+F6",         IDP_PREVPANE
     END
@@ -131,6 +136,11 @@ BEGIN
     "N",        IDP_NEW,         VIRTKEY, CONTROL
     "O",        IDP_OPEN,        VIRTKEY, CONTROL
     "S",        IDP_SAVE,        VIRTKEY, CONTROL
+    "P",        IDP_PRINT,       VIRTKEY, CONTROL
+    VK_F2,      IDP_COMMENT,     VIRTKEY, SHIFT
+    "M",        IDP_COMMENTS,    VIRTKEY, ALT, SHIFT
+    VK_F8,      IDP_CHARTDATA,   VIRTKEY, CONTROL, SHIFT
+    "A",        IDP_APPEAR,      VIRTKEY, CONTROL, SHIFT
     "S",        IDP_SAVEAS,      VIRTKEY, CONTROL, SHIFT
     VK_F6,      IDP_SWITCH,      VIRTKEY, CONTROL
     VK_F4,      IDP_CLOSE,       VIRTKEY, CONTROL

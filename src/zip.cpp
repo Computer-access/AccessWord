@@ -1,5 +1,6 @@
 // Minimal ZIP support for .docx files: inflate (table driven), deflate (LZ77 + fixed Huffman).
 #include "zip.h"
+#include "files.h"
 
 #include <windows.h>
 #include <algorithm>
@@ -313,21 +314,7 @@ static uint32_t U32(const std::string& d, size_t p) {
 bool Reader::Open(const std::wstring& path) {
     data_.clear();
     entries_.clear();
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                           OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER size;
-    if (!GetFileSizeEx(h, &size) || size.QuadPart > 0x7FFFFFFF) { CloseHandle(h); return false; }
-    data_.resize((size_t)size.QuadPart);
-    DWORD got = 0;
-    size_t done = 0;
-    while (done < data_.size()) {
-        DWORD want = (DWORD)std::min<size_t>(data_.size() - done, 1 << 24);
-        if (!ReadFile(h, &data_[done], want, &got, nullptr) || got == 0) break;
-        done += got;
-    }
-    CloseHandle(h);
-    if (done != data_.size() || data_.size() < 22) return false;
+    if (!ReadWhole(path, data_) || data_.size() < 22) return false;
     // end of central directory
     size_t eocd = std::string::npos;
     size_t stop = data_.size() > 65557 ? data_.size() - 65557 : 0;
@@ -465,21 +452,7 @@ bool Writer::Save(const std::wstring& path) const {
     tail[at + 2] = (char)((cdSize >> 16) & 0xFF);
     tail[at + 3] = (char)(cdSize >> 24);
 
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    bool ok = true;
-    const std::string* parts[2] = {&out_, &tail};
-    for (const std::string* part : parts) {
-        size_t done = 0;
-        while (ok && done < part->size()) {
-            DWORD w = 0;
-            DWORD want = (DWORD)std::min<size_t>(part->size() - done, 1 << 24);
-            ok = WriteFile(h, part->data() + done, want, &w, nullptr) && w == want;
-            done += w;
-        }
-    }
-    CloseHandle(h);
-    return ok;
+    return WriteWhole(path, {&out_, &tail});
 }
 
 }  // namespace zipx

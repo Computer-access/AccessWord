@@ -35,7 +35,7 @@ bool AskPdfName(HWND owner, const std::wstring& document, std::wstring& out) {
     o.lpstrFilter = L"PDF File (*.pdf)\0*.pdf\0";
     o.lpstrDefExt = L"pdf";
     o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
-    if (!GetSaveFileNameW(&o)) return false;
+    if (!FileDialog(&o, true)) return false;
     out = buf;
     if (!IsPdfPath(out)) out += L".pdf";
     return true;
@@ -441,7 +441,9 @@ void DocPdf::Object(int ref, const Look& base, double maxW, double maxH, std::ve
         if (bm) {
             HGDIOBJ old = SelectObject(dc, bm);
             RECT rc{0, 0, pw, ph};
-            pp::DrawChart(dc, rc, o.chart);
+            FillRect(dc, &rc, (HBRUSH)GetStockObject(WHITE_BRUSH)); pp::ChartLook look;
+            look.size = ph / 21.0;
+            pp::DrawChart(dc, rc, o.chart, look);
             GdiFlush();
             q.image = w_.Image((const uint8_t*)px, pw, ph, pw * 4, false);
             SelectObject(dc, old);

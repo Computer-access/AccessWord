@@ -106,7 +106,7 @@ struct Chart {
     std::vector<Series> series;
 };
 
-enum ObjKind : uint8_t { OK_CHART = 0, OK_PICTURE, OK_EQUATION, OK_TEXTBOX, OK_OTHER };
+enum ObjKind : uint8_t { OK_CHART = 0, OK_PICTURE, OK_EQUATION, OK_TEXTBOX, OK_OTHER, OK_COMMENT, OK_KINDS };
 
 struct Obj {
     ObjKind kind = OK_OTHER;
@@ -119,6 +119,10 @@ struct Obj {
     std::string rid;           // relationship id of the chart
     bool dirty = false;        // chart data or description changed
     bool isNew = false;        // created in AccessWord, not saved yet
+    std::string data, ext;     // a new picture: its file and "png", "jpeg" ...
+    long long cx = 0, cy = 0;  // its size in EMU
+    int comment = -1;          // number of the comment in the file; alt is who wrote it, text what
+    std::wstring when;         // "2026-12-26"
 };
 
 struct Note {
@@ -167,7 +171,7 @@ struct Document {
     std::set<std::string> styleIds;
     std::map<int, std::vector<uint8_t>> numFormats;  // numId -> list type per level
     std::map<std::string, std::string> relTargets;   // rId -> target (resolved part name or URL)
-    std::string relsPart, stylesPart, numberingPart, notesPart[2];
+    std::string relsPart, stylesPart, numberingPart, notesPart[2], commentsPart;
     int maxNumId = 0, maxAbsNumId = 0;
     std::wstring displayFont = L"Nirmala UI";  // font for text without its own font
     bool hasWordPages = false;

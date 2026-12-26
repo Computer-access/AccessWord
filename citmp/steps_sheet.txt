@@ -1,0 +1,28 @@
+!start build\test\excel_sample.xlsx
+shift+f2
+'Look at this total
+tab
+enter
+!wait 1
+'Ravi
+enter
+!wait 1
+right
+left
+alt+shift+m
+esc
+alt+shift+c
+esc
+ctrl+shift+c
+esc
+ctrl+p
+esc
+right
+ctrl+home
+f8
+esc
+right
+'=SUM(OFFSET(B2,0,0,2,1))
+enter
+up
+!kill

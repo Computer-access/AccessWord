@@ -1,7 +1,7 @@
 !say save as PDF from the three editors, through the menus
 !start build\test\word_sample.docx
 alt+f
-p
+f
 !path build\test\w1.pdf
 enter
 !wait 3
@@ -20,7 +20,7 @@ ctrl+f6
 !kill
 !start build\test\excel_sample.xlsx
 alt+f
-p
+f
 enter
 !wait 1
 !path build\test\s1.pdf
@@ -44,7 +44,7 @@ ctrl+right
 !kill
 !start build\test\powerpoint_sample.pptx
 alt+f
-p
+f
 enter
 !wait 1
 !path build\test\p1.pdf

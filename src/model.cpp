@@ -158,7 +158,7 @@ Numbers ComputeNumbers(const Document& d) {
     n.note.assign(d.notes.size(), 0);
     n.obj.assign(d.objs.size(), 0);
     int fn = 0, en = 0;
-    int objCount[5] = {0, 0, 0, 0, 0};
+    int objCount[OK_KINDS] = {};
     for (int pg = 0; pg < d.PageCount(); ++pg) {
         if (d.fnSet.restart == 1) fn = 0;
         for (int b = d.PageBegin(pg); b < d.PageEnd(pg); ++b) {
@@ -210,6 +210,7 @@ std::wstring ObjKindName(ObjKind k) {
     switch (k) {
     case OK_CHART: return L"Chart";
     case OK_PICTURE: return L"Picture";
+    case OK_COMMENT: return L"Comment";
     case OK_EQUATION: return L"Equation";
     case OK_TEXTBOX: return L"Text box";
     default: return L"Object";
@@ -239,7 +240,8 @@ std::wstring MarkerText(const Document& d, const Run& r, const Numbers& n) {
         const Obj& o = d.objs[r.ref];
         std::wstring s = L"[" + ObjKindName(o.kind) + L" " + std::to_wstring(n.obj[r.ref]);
         std::wstring what;
-        if (o.kind == OK_CHART) what = o.chart.title.empty() ? ChartTypeName(o.chart.type) : o.chart.title;
+        if (o.kind == OK_COMMENT) what = o.text;
+        else if (o.kind == OK_CHART) what = o.chart.title.empty() ? ChartTypeName(o.chart.type) : o.chart.title;
         else if (o.kind == OK_EQUATION || o.kind == OK_TEXTBOX) what = o.text;
         else what = o.alt;
         what = Clean(what, 60);
@@ -256,6 +258,8 @@ std::wstring ObjDescription(const Document& d, int i, int number) {
     case OK_CHART: return head + L". " + ChartSummary(o.chart);
     case OK_PICTURE:
         return head + L": " + (o.alt.empty() ? std::wstring(L"no description. Shift+F8 adds one.") : Clean(o.alt, 2000));
+    case OK_COMMENT:
+        return head + (o.alt.empty() ? L"" : L" by " + Clean(o.alt, 100)) + (o.when.empty() ? L"" : L", " + o.when) + L": " + (o.text.empty() ? std::wstring(L"empty") : Clean(o.text, 4000));
     case OK_EQUATION:
     case OK_TEXTBOX: return head + L": " + (o.text.empty() ? std::wstring(L"empty") : Clean(o.text, 4000));
     default: return head + (o.alt.empty() ? L"" : L": " + Clean(o.alt, 2000));

@@ -1,6 +1,9 @@
 // The PowerPoint window: a list of slides, a list of the objects of the slide, and a box for the text of an
 // object. All three are ordinary Windows controls. See HANDOFF.md, "PowerPoint presentations".
 
+#include "guard.h"
+#include "recover.h"
+#include "files.h"
 #include "slideui.h"
 
 #include <commctrl.h>
@@ -19,6 +22,7 @@
 #include "pdfexport.h"
 #include "pdfres.h"
 #include "sheetres.h"
+#include "print.h"
 #include "slidedraw.h"
 #include "slideres.h"
 #include "workbook.h"
@@ -798,16 +802,7 @@ static void InsertShape() {
     if (k < 0) return;
     if (Change(L"shape", [&] { g_o = g_deck.AddText(g_s, FreeBox(3600000, 1440000), t[k].k); g_r = g_c = -1; return std::wstring(); })) Inserted(v[k], true);
 }
-static bool ReadBytes(const std::wstring& path, std::string& out) {
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER z;
-    bool ok = GetFileSizeEx(h, &z) && z.QuadPart < 200 * 1024 * 1024;
-    if (ok) out.resize((size_t)z.QuadPart);
-    for (size_t at = 0; ok && at < out.size();) { DWORD n = 0; ok = ReadFile(h, &out[at], (DWORD)std::min<size_t>(out.size() - at, 1 << 24), &n, nullptr) && n; at += n; }
-    CloseHandle(h);
-    return ok;
-}
+static bool ReadBytes(const std::wstring& path, std::string& out) { return ReadWhole(path, out) && out.size() < 200u * 1024 * 1024; }
 static void PutPicture(const std::string& data, bool ask) {
     std::string ext;
     int w = 0, h = 0;
@@ -827,26 +822,10 @@ static void PutPicture(const std::string& data, bool ask) {
         })) Inserted(L"Picture", false);
 }
 static void InsertPicture() {
-    std::wstring p;
-    if (!TestInput(p)) {
-        if (g_autoTest) return;
-        static wchar_t buf[MAX_PATH * 4];
-        buf[0] = 0;
-        OPENFILENAMEW o{};
-        o.lStructSize = sizeof(o);
-        o.hwndOwner = g_slideWin;
-        o.lpstrFile = buf;
-        o.nMaxFile = MAX_PATH * 4;
-        o.lpstrFilter = L"Pictures (*.png;*.jpg;*.gif;*.bmp;*.tif)\0*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff\0All Files (*.*)\0*.*\0";
-        o.lpstrTitle = L"Insert Picture";
-        o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER | OFN_NOCHANGEDIR;
-        g_afterDialog = true;
-        if (!GetOpenFileNameW(&o)) return;
-        p = buf;
-    }
-    std::string data;
-    if (!ReadBytes(p, data)) { Refuse(L"The file could not be read."); return; }
-    PutPicture(data, true);
+    std::string data, ext;
+    int w, h;
+    g_afterDialog = true;
+    if (AskPicture(g_slideWin, data, ext, w, h)) PutPicture(data, true);
 }
 static void InsertTable() {
     int z[2] = {3, 3};
@@ -875,34 +854,16 @@ static bool ChartBook(const Chart& c, std::string& xml, std::string& book) {
     bool ok = w.Save(name, err) && ReadBytes(name, book);
     DeleteFileW(name.c_str());
     DeleteFileW(file);
-    std::string sheet = "'" + WideToUtf8(w.sheets[0].name) + "'!";
-    P d = xd::Parse(ChartXml(c));
-    if (!ok || !d) return false;
-    int j = 0;
-    std::string last = std::to_string(c.cats.size() + 1);
-    xd::Walk(*d, [&](Node& n) {
-        if (!n.Is("c:ser")) return true;
-        std::string col = WideToUtf8(xl::ColName(j + 1));
-        ++j;
-        auto ref = [&](Node* k, const char* lit, const char* kind, const char* cache, const std::string& where) {
-            if (!k) return;
-            P r = xd::Make(kind), f = xd::Make("c:f"), q = xd::Make(cache);
-            f->SetText(sheet + where);
-            if (Node* l = k->Kid(lit)) q->kids = l->kids;
-            else if (Node* v = k->Kid("c:v")) { q->Add(xd::Make("c:ptCount", {{"val", "1"}})); P pt = xd::Make("c:pt", {{"idx", "0"}}); pt->Add(xd::Clone(*v)); q->Add(pt); }
-            r->Add(f);
-            r->Add(q);
-            k->kids = {r};
-        };
-        ref(n.Kid("c:tx"), "", "c:strRef", "c:strCache", "$" + col + "$1");
-        ref(n.Kid("c:cat"), "c:strLit", "c:strRef", "c:strCache", "$A$2:$A$" + last);
-        ref(n.Kid("c:xVal"), "c:numLit", "c:numRef", "c:numCache", "$A$2:$A$" + last);
-        ref(n.Kid("c:val"), "c:numLit", "c:numRef", "c:numCache", "$" + col + "$2:$" + col + "$" + last);
-        ref(n.Kid("c:yVal"), "c:numLit", "c:numRef", "c:numCache", "$" + col + "$2:$" + col + "$" + last);
-        return false;
-    });
-    xml = xd::Document(*d);
-    return true;
+    std::string sheet = "'" + WideToUtf8(w.sheets[0].name) + "'!", last = std::to_string(c.cats.size() + 1);
+    ChartRefs refs;
+    refs.cats = sheet + "$A$2:$A$" + last;
+    for (size_t j = 0; j < c.series.size(); ++j) {
+        std::string col = WideToUtf8(xl::ColName((int)j + 1));
+        refs.names.push_back(sheet + "$" + col + "$1");
+        refs.vals.push_back(sheet + "$" + col + "$2:$" + col + "$" + last);
+    }
+    xml = ChartXmlFor(c, refs);
+    return ok && !xml.empty();
 }
 static void InsertChart() {
     Chart c;
@@ -928,6 +889,85 @@ static void InsertChart() {
     int fill = EmptyPlace({"chart", "obj"});
     if (Change(L"chart", [&] { g_o = g_deck.AddChart(g_s, xml, book, L"", fill); g_r = g_c = -1; if (fill < 0) Settle(g_o, true); return std::wstring(); })) Inserted(L"Chart", false);
 }
+static void EditChart() {
+    pp::Obj o;
+    Chart c;
+    if (!NowObject(o) || o.kind != OB_CHART) { Say(L"Choose a chart in the list of objects first."); return; }
+    if (!g_deck.ChartData(g_s, o, c)) { Refuse(L"This kind of chart cannot be read here. It stays in the file as it is."); return; }
+    if (c.series.empty()) c.series.push_back({L"Series 1", {}});
+    g_afterDialog = true;
+    if (!ChartDialog(L"Chart Data", c, g_slideWin)) return;
+    std::string xml, book;
+    if (!ChartBook(c, xml, book)) { Refuse(L"The chart could not be changed."); return; }
+    if (Change(L"chart data", [&] { return g_deck.SetChart(g_s, g_o, c, xml, book); }, true)) Say(L"Chart changed. " + ChartShortDescription(c));
+}
+
+// ---- comments
+static std::wstring RemarkWords(const pp::Remark& r) {
+    return std::wstring(r.answer ? L"Answer" : L"Comment") + (r.who.empty() ? L"" : L" by " + r.who) + (r.when.empty() ? L"" : L", " + r.when) + L": " + OneLine(r.text);
+}
+static void NewComment() {
+    std::wstring t;
+    g_afterDialog = true;
+    if (!AskLong(L"New Comment", L"&Comment on slide " + std::to_wstring(g_s + 1) + L":", t, g_slideWin)) return;
+    while (!t.empty() && iswspace(t.back())) t.pop_back();
+    if (t.empty()) return;
+    std::wstring who = CommentName(g_slideWin);
+    if (who.empty()) return;
+    if (Change(L"comment", [&] { return g_deck.AddRemark(g_s, who, t); }, true)) Say(L"Comment added to slide " + std::to_wstring(g_s + 1) + L".");
+}
+static void CommentsList() {
+    std::vector<std::wstring> items;
+    std::vector<std::pair<int, int>> at;
+    int now = 0;
+    for (int s = 0; s < g_deck.Count(); ++s) {
+        auto v = g_deck.Remarks(s);
+        if (s == g_s) now = (int)items.size();
+        for (size_t i = 0; i < v.size(); ++i) { items.push_back(L"Slide " + std::to_wstring(s + 1) + L". " + RemarkWords(v[i])); at.push_back({s, (int)i}); }
+    }
+    if (items.empty()) { Say(L"The presentation has no comments. Shift+F2 writes one."); return; }
+    int k = Pick(L"Comments", L"&Comments of all slides:", items, std::min(now, (int)items.size() - 1));
+    if (k < 0) return;
+    pp::Remark r = g_deck.Remarks(at[k].first)[at[k].second];
+    int what = Pick(L"Comment", L"&" + items[k].substr(0, 200) + L":", {L"Go to its slide", L"Read it", L"Change it", L"Delete it"}, 0);
+    if (what < 0) return;
+    if (what == 1) { Show(L"Comment", RemarkWords(r) + L"\r\n\r\n" + ToBox(r.text)); return; }
+    GoToObject(at[k].first, 0);
+    if (what == 0) { FocusOn(g_slideList); return; }
+    if (what == 2) {
+        std::wstring t = r.text;
+        g_afterDialog = true;
+        if (r.modern) { Refuse(L"This comment is of the newer kind. Only PowerPoint can change it."); return; }
+        if (!AskLong(L"Change Comment", L"&Comment:", t, g_slideWin) || t == r.text) return;
+        if (Change(L"comment", [&] { return g_deck.SetRemark(at[k].first, at[k].second, t); }, true)) Say(L"Comment changed.");
+    } else if (Change(L"deleting a comment", [&] { return g_deck.DeleteRemark(at[k].first, at[k].second); }, true)) Say(L"Comment deleted.");
+}
+
+// ---- one after another in the slide show
+static void Appear() {
+    pp::Obj o;
+    if (!NowObject(o)) { Say(L"Choose an object in the list first, for example the text with the points."); return; }
+    int now = g_deck.AppearOf(g_s, o);
+    std::vector<std::wstring> v = {L"There from the start", L"The whole object on a press of the space bar"};
+    if (o.kind == OB_TEXT && !o.IsTitle()) v.push_back(L"Each point on its own press");
+    int k = Pick(L"Appear One After Another", L"&When does this object appear in the slide show?", v, std::min(now, (int)v.size() - 1));
+    if (k < 0 || k == now) return;
+    if (!Change(L"appearing", [&] { return g_deck.SetAppear(g_s, g_o, k); }, true)) return;
+    size_t n = g_deck.Steps(g_s).size();
+    Say(k ? std::wstring(k == 1 ? L"It appears on a press." : L"Each point appears on its own press.") + L" The slide has " + Many((int)n - 1, L"press", L"presses") + L"." : L"It is there from the start.");
+}
+
+static void PrintDeck() {
+    int k = Pick(L"Print", L"&What to print:", {L"Slides, one on a page", L"Slides with their speaker notes", L"2 slides on a page", L"6 slides on a page", L"Only the text, as an outline"}, 0);
+    if (k < 0) return;
+    static const int kinds[] = {HO_SLIDES, HO_NOTES, HO_TWO, HO_SIX, HO_OUTLINE};
+    bool hidden = false, any = false;
+    for (int i = 0; i < g_deck.Count(); ++i) any |= g_deck.Hidden(i);
+    if (any) { int r = Ask(L"Print the hidden slides too?", MB_YESNOCANCEL | MB_ICONQUESTION); if (r == IDCANCEL) return; hidden = r == IDYES; }
+    g_afterDialog = true;
+    StartPrint(g_slideWin, DeckJob(g_deck, kinds[k], hidden, g_opt));
+}
+
 static void InsertLink() {
     size_t a, b, x, y;
     if (!g_deck.CanType(Here())) { Say(L"Choose a text first."); return; }
@@ -1317,7 +1357,7 @@ static std::wstring SlideDetails() {
     s = g_deck.Transition(g_s);
     o += L"Transition: " + (s.empty() ? L"none" : s) + L"\r\n";
     int n = g_deck.Animations(g_s);
-    if (n) o += L"Animation: " + Many(n, L"effect", L"effects") + L". They stay in the file and play in PowerPoint; the slide show here shows everything at once\r\n";
+    if (n) o += L"Animation: " + Many(n, L"effect", L"effects") + L". In the slide show here, objects and points appear with the space bar; other effects stay in the file and play in PowerPoint\r\n";
     s.clear();
     n = g_deck.Comments(g_s, s);
     if (n) o += Many(n, L"comment", L"comments") + L":\r\n" + s + L"\r\n";
@@ -1413,8 +1453,8 @@ static void Information() {
     o += Many(g_deck.Count(), L"slide", L"slides") + (hidden ? L", " + std::to_wstring(hidden) + L" of them hidden" : L"") + L"; " + Cm(w) + L" by " + Cm(h) + L" cm\r\n";
     o += Many(words, L"word", L"words") + L", " + Many(pics, L"picture", L"pictures") + L", " + Many(charts, L"chart", L"charts") + L"\r\n";
     o += L"Speaker notes on " + Many(notes, L"slide", L"slides") + L"\r\n";
-    if (cm) o += Many(cm, L"comment", L"comments") + L". They are read with F8 in the list of slides, and stay in the file\r\n";
-    if (fx) o += Many(fx, L"animation effect", L"animation effects") + L". They stay in the file and play in PowerPoint, not in the slide show here\r\n";
+    if (cm) o += Many(cm, L"comment", L"comments") + L". Alt+Shift+M lists them\r\n";
+    if (fx) o += Many(fx, L"animation effect", L"animation effects") + L". They stay in the file. In the slide show here things appear one after another, without movement\r\n";
     if (g_deck.macros) o += L"The presentation has macros. They are kept and do not run here.\r\n";
     if (g_deck.isSigned) o += L"The presentation has a digital signature. Saving a change removes it.\r\n";
     if (g_deck.writeLocked) o += L"The file has a password against changes. Changes are saved under another name.\r\n";
@@ -1441,18 +1481,20 @@ static const wchar_t* kSlideKeys =
     L"\r\nObjects\r\n"
     L"Ctrl+Shift+B: text box.  Ctrl+Shift+P: picture.  Ctrl+Shift+T: table.  Ctrl+Shift+C: chart\r\n"
     L"Ctrl+Shift+D: description for blind readers.  Ctrl+Shift+G: place and size\r\n"
+    L"Ctrl+Shift+F8 or Enter on a chart: change its data.  Ctrl+Shift+A: appear one after another in the slide show\r\n"
     L"The objects are in reading order; a later one lies in front of an earlier one\r\n"
     L"In a table: Tab / Shift+Tab: next / previous cell.  Ctrl+Alt+arrows: the cell in that direction\r\n"
     L"\r\nReading\r\n"
     L"Ctrl+Shift+W: where am I.  F8: all about the slide, object or text.  Ctrl+Shift+R: read the whole slide\r\n"
     L"F7: check the slides: titles, descriptions, texts that do not fit, letters that are too small\r\n"
+    L"Shift+F2: write a comment on the slide.  Alt+Shift+M: all comments\r\n"
     L"\r\nSlide show\r\n"
     L"F5: from the beginning.  Shift+F5: from this slide.  Escape ends it\r\n"
     L"In it: Space, Enter, Right or Page Down: next.  Backspace, Left or Page Up: previous\r\n"
     L"Down / Up: read the slide line by line.  N: read the notes.  R: read the slide again.  B: black screen\r\n"
     L"A number and Enter: that slide\r\n"
     L"\r\nFiles\r\n"
-    L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+F4 close.  Ctrl+F6: the other windows\r\n"
+    L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+P print, Ctrl+F4 close.  Ctrl+F6: the other windows\r\n"
     L"Ctrl+Z / Ctrl+Y: undo / redo.  Ctrl+F find, F3 / Shift+F3 next / previous, Ctrl+H replace\r\n";
 
 // ---------------------------------------------------------------- find and replace
@@ -1657,7 +1699,7 @@ static bool AskDeckPath(std::wstring& out, bool save) {
         o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
     g_afterDialog = true;
-    if (!(save ? GetSaveFileNameW(&o) : GetOpenFileNameW(&o))) return false;
+    if (!FileDialog(&o, save)) return false;
     out = buf;
     if (save && Extension(out) != std::wstring(L".") + ext) out += std::wstring(L".") + ext;
     return true;
@@ -1674,6 +1716,7 @@ bool SaveDeckTo(const std::wstring& path) {
     if (!ok) { Ask(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
     EndTyping();
     g_fileTime = FileTimeOf(path);
+    GuardSaved(KEPT_SLIDES);
     AddRecent(path);
     RefreshRecentMenu();
     Title();
@@ -1699,6 +1742,7 @@ static bool MayLeave() {
 }
 static bool MakeWindow();
 static void Started(const std::wstring& say) {
+    GuardSaved(KEPT_SLIDES);
     g_s = 0;
     g_o = 0;
     g_r = g_c = -1;
@@ -1735,8 +1779,8 @@ bool OpenDeck(const std::wstring& path, bool quiet) {
     std::wstring say = Many(g_deck.Count(), L"slide", L"slides") + L".", kept, x;
     int fx = 0, cm = 0;
     for (int s = 0; s < g_deck.Count(); ++s) { fx += g_deck.Animations(s); cm += g_deck.Comments(s, x); }
-    if (cm) say += L" " + Many(cm, L"comment", L"comments") + L", read with F8 on the slide.";
-    if (fx) say += L" " + Many(fx, L"animation effect", L"animation effects") + (fx == 1 ? L" is not shown here, but stays in the file." : L" are not shown here, but stay in the file.");
+    if (cm) say += L" " + Many(cm, L"comment", L"comments") + L". Alt+Shift+M lists them.";
+    if (fx) say += L" " + Many(fx, L"animation effect", L"animation effects") + L". In the slide show here things appear one after another, without movement.";
     if (g_deck.isSigned) say += L" The presentation has a digital signature. Saving a change removes it.";
     if (g_deck.writeLocked) say += L" The file has a password against changes. Changes are saved under another name.";
     Started(quiet ? L"" : say);
@@ -1748,6 +1792,9 @@ void AskDeck() { std::wstring p; if (AskDeckPath(p, false)) OpenPath(p, false); 
 // ---------------------------------------------------------------- the slide show
 static HWND g_show;
 static int g_at, g_line = -1;             // slide, and the line read last with the arrows
+static std::vector<pp::Unseen> g_steps;   // what the slide starts without, and what each press shows
+static int g_step;
+static pp::Unseen g_unseen;
 static bool g_black;
 static std::wstring g_number;
 static std::vector<std::wstring> g_lines;
@@ -1766,8 +1813,43 @@ static void ShowSlide(int s, const std::wstring& before = L"") {
         else if (o.kind == OB_TABLE) { pp::Table b = g_deck.TableOf(o); for (int r = 0; r < b.rows; ++r) { std::wstring l; for (int c = 0; c < b.cols; ++c) if (b.cells[r][c].node && !b.cells[r][c].merged) { std::wstring w = OneLine(SpokenText(b.cells[r][c].node->Kid("a:txBody"))); l += (l.empty() ? L"" : L", ") + (w.empty() ? L"blank" : w); } g_lines.push_back(L"Table row " + std::to_wstring(r + 1) + L": " + l); } }
         else if (o.kind != OB_GROUP && o.kind != OB_LINE) g_lines.push_back(g_deck.ObjWords(s, o));
     }
+    g_steps = g_deck.Steps(s);
+    g_step = 0;
+    g_unseen = g_steps.empty() ? pp::Unseen() : g_steps[0];
     InvalidateRect(g_show, nullptr, FALSE);
-    ShowSay(before + L"Slide " + std::to_wstring(s + 1) + L". " + SlideText(s));
+    std::wstring head = before + L"Slide " + std::to_wstring(s + 1) + L". ";
+    if (g_steps.empty()) { ShowSay(head + SlideText(s)); return; }
+    // the speaker hears what the others see: the points come with the presses
+    std::wstring t = g_deck.Title(s);
+    ShowSay(head + OneLine(t) + (t.empty() ? L"" : L". ") + Many((int)g_steps.size() - 1, L"point", L"points") + L" to come. The space bar shows the next one.");
+}
+// The text of what a press shows.
+static std::wstring StepWords(int n) {
+    std::wstring w;
+    auto add = [&](const std::wstring& t) { if (!t.empty()) w += (w.empty() ? L"" : L". ") + t; };
+    for (auto& o : g_deck.Objects(g_at)) {
+        if (g_steps[n].objs.count(o.id)) { add(o.kind == OB_TEXT ? OneLine(SpokenText(o.node->Kid("p:txBody"))) : g_deck.ObjWords(g_at, o)); continue; }
+        auto p = g_steps[n].paras.find(o.id);
+        if (p == g_steps[n].paras.end()) continue;
+        std::wstring x = SpokenText(o.node->Kid("p:txBody")), l;
+        int k = 0;
+        for (size_t i = 0; i <= x.size(); ++i) if (i == x.size() || x[i] == L'\n') { if (p->second.count(k)) add(OneLine(l)); l.clear(); ++k; } else l += x[i];
+    }
+    return w.empty() ? L"Shown" : w;
+}
+static bool StepBy(int by) {  // false: the slide has no more of them
+    if (g_steps.empty()) return false;
+    int n = g_step + by;
+    if (n < 0 || n >= (int)g_steps.size()) return false;
+    g_step = n;
+    g_unseen = pp::Unseen();
+    for (int i = n + 1; i < (int)g_steps.size(); ++i) {
+        g_unseen.objs.insert(g_steps[i].objs.begin(), g_steps[i].objs.end());
+        for (auto& p : g_steps[i].paras) g_unseen.paras[p.first].insert(p.second.begin(), p.second.end());
+    }
+    InvalidateRect(g_show, nullptr, FALSE);
+    ShowSay(by > 0 ? StepWords(n) : n ? L"Back to: " + StepWords(n) : std::wstring(L"Back to the start of the slide"));
+    return true;
 }
 static void EndShow() {
     HWND h = g_show;
@@ -1801,9 +1883,10 @@ void ShowKey(int vk) {
     case VK_ESCAPE: EndShow(); break;
     case VK_SPACE: case VK_RETURN: case VK_RIGHT: case VK_NEXT:
         if (g_black) { g_black = false; InvalidateRect(g_show, nullptr, FALSE); ShowSay(L"Slide " + std::to_wstring(g_at + 1)); break; }
+        if (StepBy(1)) break;
         if (!Turn(1)) ShowSay(L"This is the last slide. Escape ends the slide show.");
         break;
-    case VK_BACK: case VK_LEFT: case VK_PRIOR: if (!Turn(-1)) ShowSay(L"This is the first slide."); break;
+    case VK_BACK: case VK_LEFT: case VK_PRIOR: if (StepBy(-1)) break; if (!Turn(-1)) ShowSay(L"This is the first slide."); break;
     case VK_HOME: g_at = -1; Turn(1); break;
     case VK_END: g_at = g_deck.Count(); Turn(-1); break;
     case VK_DOWN: case VK_UP: {
@@ -1829,7 +1912,7 @@ static LRESULT CALLBACK ShowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         HDC dc = CreateCompatibleDC(dc0);
         HBITMAP bm = CreateCompatibleBitmap(dc0, std::max(1L, rc.right), std::max(1L, rc.bottom)), old = (HBITMAP)SelectObject(dc, bm);
         FillRect(dc, &rc, (HBRUSH)GetStockObject(BLACK_BRUSH));
-        if (!g_black) DrawSlide(dc, rc, g_deck, g_at);
+        if (!g_black) DrawSlide(dc, rc, g_deck, g_at, -1, &g_unseen);
         BitBlt(dc0, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY);
         SelectObject(dc, old);
         DeleteObject(bm);
@@ -1921,6 +2004,7 @@ static void EnterObject() {
     if (!NowObject(o)) return;
     if (o.kind == OB_GROUP) { Say(L"The objects of the group are next in the list."); return; }
     if (o.kind == OB_PICTURE) { Describe(); return; }
+    if (o.kind == OB_CHART) { EditChart(); return; }
     Details();
 }
 
@@ -1939,6 +2023,11 @@ void SlideCommand(int id) {
     case IDP_PDF: Say(SaveDeckAsPdf()); break;
     case IDP_INFO: Information(); break;
     case IDP_SWITCH: NextWindow(g_slideWin); break;
+    case IDP_PRINT: PrintDeck(); break;
+    case IDP_COMMENT: NewComment(); break;
+    case IDP_COMMENTS: CommentsList(); break;
+    case IDP_CHARTDATA: EditChart(); break;
+    case IDP_APPEAR: Appear(); break;
     case IDP_CLOSE: PostMessageW(g_slideWin, WM_CLOSE, 0, 0); break;
     case IDP_UNDO: UndoRedo(true); break;
     case IDP_REDO: UndoRedo(false); break;
@@ -2333,7 +2422,8 @@ static LRESULT CALLBACK DeckProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_fromMenu = false;
         return 0;
     case WM_CLOSE: if (g_show) { EndShow(); return 0; } if (MayLeave()) CloseDeckWindow(); g_afterDialog = false; return 0;
-    case WM_QUERYENDSESSION: return g_deck.Modified() ? FALSE : TRUE;
+    case WM_QUERYENDSESSION: GuardKeepAll(); return TRUE;
+    case WM_ENDSESSION: if (w) EndSession(); return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
@@ -2369,6 +2459,13 @@ void ShowDeck() {
     ShowWindow(g_slideWin, IsIconic(g_slideWin) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(g_slideWin);
 }
+// The open presentation is a copy of unsaved work that belongs to this file.
+void DeckWasKept(const std::wstring& path) {
+    g_deck.path = path;
+    g_deck.NeedsSaving();
+    g_fileTime = FileTimeOf(path);
+    Title();
+}
 void CloseDeckWindow() {
     if (g_show) { HWND s = g_show; g_show = nullptr; DestroyWindow(s); }
     HWND h = g_slideWin;
@@ -2381,6 +2478,7 @@ void CloseDeckWindow() {
     g_deck = Deck();
     g_shown.clear();
     g_model.clear();
+    GuardSaved(KEPT_SLIDES);
     WindowClosed();
 }
 bool SlideKeys(MSG* msg) {

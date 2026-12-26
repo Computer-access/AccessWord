@@ -1,4 +1,5 @@
 #include "workbook.h"
+#include "files.h"
 
 #include <windows.h>
 
@@ -291,12 +292,9 @@ void Workbook::New() {
 
 bool Workbook::Load(const std::wstring& p, std::wstring& err) {
     *this = Workbook();
-    HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) { err = L"The file could not be read."; return false; }
+    unsigned got = 0;
     unsigned char sig[8] = {0};
-    DWORD got = 0;
-    ReadFile(h, sig, 8, &got, nullptr);
-    CloseHandle(h);
+    if (!ReadStart(p, sig, 8, got)) { err = L"The file could not be read."; return false; }
     if (got >= 4 && sig[0] == 0xD0 && sig[1] == 0xCF && sig[2] == 0x11 && sig[3] == 0xE0) {
         err = L"It is locked with a password, or it is an old Excel file (.xls). In Excel, remove the password or save it as an "
               L"Excel Workbook (.xlsx), and open that here.";
@@ -991,10 +989,10 @@ double Workbook::ColWidth(int s, int c) const {
 }
 std::wstring Workbook::NotShown() const {
     int ch = 0, pic = 0, piv = 0;
-    for (auto& s : sheets) { ch += s.charts + (s.grid ? 0 : 1); pic += s.pictures; piv += s.pivots; }
+    for (auto& s : sheets) { ch += s.grid ? 0 : 1; pic += s.pictures; piv += s.pivots; }
     std::vector<std::wstring> p;
     auto add = [&](int n, const wchar_t* w) { if (n) p.push_back(std::to_wstring(n) + L" " + w + (n == 1 ? L"" : L"s")); };
-    add(ch, L"chart");
+    add(ch, L"chart sheet");
     add(pic, L"picture");
     add(piv, L"pivot table");
     std::wstring o;
@@ -1239,99 +1237,113 @@ void Workbook::Recalculate(bool all) {
         GetLocalTime(&st);
         now = DateToSerial(st.wYear, st.wMonth, st.wDay, date1904) + (st.wHour * 3600.0 + st.wMinute * 60 + st.wSecond) / 86400;
     }
-    std::vector<int> marked;
-    auto mark = [&](int id) { if (!nodes_[id].mark) { nodes_[id].mark = true; nodes_[id].in = 0; nodes_[id].stale = false; marked.push_back(id); } };
-    auto dependents = [&](int s, int r, int c, const std::function<void(int)>& f) {
-        auto look = [&](int w) {
-            const Ref& a = watch_[w].a;
-            if (a.sheet == s && r >= a.r1 && r <= a.r2 && c >= a.c1 && c <= a.c2) for (int id : watch_[w].who) f(id);
+    // Formulas with OFFSET or INDIRECT may read cells that are calculated after them. They are
+    // calculated again until nothing changes.
+    ULONGLONG since = GetTickCount64();
+    for (int round = 0; round < 60 && (round < 2 || GetTickCount64() - since < 5000); ++round) {
+        std::vector<int> marked;
+        auto mark = [&](int id) { if (!nodes_[id].mark) { nodes_[id].mark = true; nodes_[id].in = 0; nodes_[id].stale = false; marked.push_back(id); } };
+        auto dependents = [&](int s, int r, int c, const std::function<void(int)>& f) {
+            auto look = [&](int w) {
+                const Ref& a = watch_[w].a;
+                if (a.sheet == s && r >= a.r1 && r <= a.r2 && c >= a.c1 && c <= a.c2) for (int id : watch_[w].who) f(id);
+            };
+            auto it = tiles_.find(Key(s, r / kTileR, c / kTileC));
+            if (it != tiles_.end()) for (int w : it->second) look(w);
+            for (int w : big_) look(w);
         };
-        auto it = tiles_.find(Key(s, r / kTileR, c / kTileC));
-        if (it != tiles_.end()) for (int w : it->second) look(w);
-        for (int w : big_) look(w);
-    };
-    if (all) for (int i = 0; i < (int)nodes_.size(); ++i) mark(i);
-    for (int i = 0; i < (int)nodes_.size(); ++i) if (nodes_[i].code->isVolatile) mark(i);
-    for (long long k : touched_) {
-        auto it = nodeAt_.find(k);
-        if (it != nodeAt_.end()) mark(it->second);
-        dependents((int)(k >> 36), (int)((k >> 14) & 0x3FFFFF), (int)(k & 0x3FFF), mark);
+        if (all && !round) for (int i = 0; i < (int)nodes_.size(); ++i) mark(i);
+        if (!round) for (int i = 0; i < (int)nodes_.size(); ++i) if (nodes_[i].code->isVolatile) mark(i);
+        for (long long k : touched_) {
+            auto it = nodeAt_.find(k);
+            if (it != nodeAt_.end()) mark(it->second);
+            dependents((int)(k >> 36), (int)((k >> 14) & 0x3FFFFF), (int)(k & 0x3FFF), mark);
+        }
+        touched_.clear();
+        // everything that depends on them; count for each how many it waits for
+        for (size_t i = 0; i < marked.size(); ++i) dependents(nodes_[marked[i]].s, nodes_[marked[i]].r, nodes_[marked[i]].c, [&](int id) { mark(id); });
+        for (int m : marked) dependents(nodes_[m].s, nodes_[m].r, nodes_[m].c, [&](int id) { ++nodes_[id].in; });
+        // a cell that is out of date already, though nothing it reads has changed now
+        for (size_t i = 0; i < nodes_.size(); ++i)
+            if (nodes_[i].cellStale && !nodes_[i].mark) dependents(nodes_[i].s, nodes_[i].r, nodes_[i].c, [&](int id) { nodes_[id].stale = true; });
+        std::vector<int> ready;
+        for (int m : marked) if (!nodes_[m].in) ready.push_back(m);
+        auto cache = NewLookupCache();
+        size_t done = 0;
+        auto put = [&](FNode& n, const Value& v, bool stale) {
+            Cell* x = Find(n.s, n.r, n.c);
+            if (!x) return;
+            n.cellStale = stale;
+            int str = v.t == V_STR ? Text(v.s) : -1;
+            if (x->t == v.t && x->n == v.n && x->str == str && x->stale == stale) return;
+            Remember(n.s, n.r, n.c);
+            x = Find(n.s, n.r, n.c);
+            if (x->t != v.t || x->n != v.n || x->str != str) { x->changed = true; sheets[n.s].dirty = true; }
+            x->t = v.t;
+            x->n = v.n;
+            x->str = str;
+            x->sst = -1;
+            x->rich = false;
+            x->stale = stale;
+        };
+        auto work = [&]() {
+            for (; done < ready.size(); ++done) {
+                FNode& n = nodes_[ready[done]];
+                bool stale = n.stale;
+                if (n.code->cannot.empty() && n.code->root) {
+                    EvalContext cx{this, n.s, n.r, n.c, n.f->kind == F_ARRAY, cache.get()};
+                    put(n, Evaluate(*n.code, cx), stale);
+                } else {
+                    stale = true;
+                    Cell* x = Find(n.s, n.r, n.c);
+                    if (x && !x->stale) { Remember(n.s, n.r, n.c); Find(n.s, n.r, n.c)->stale = true; }
+                    n.cellStale = true;
+                }
+                dependents(n.s, n.r, n.c, [&](int id) {
+                    if (stale) nodes_[id].stale = true;
+                    if (--nodes_[id].in == 0) ready.push_back(id);
+                });
+            }
+        };
+        work();
+        if (done < marked.size()) {
+            // What is left waits for itself, or for cells that do. The cells of the circle are 0, as in
+            // Excel; the ones that only read them are calculated.
+            std::unordered_map<int, int> readers;
+            std::unordered_map<int, std::vector<int>> reads;
+            std::vector<int> left, ends;
+            for (int m : marked) if (nodes_[m].in > 0) left.push_back(m);
+            for (int m : left) dependents(nodes_[m].s, nodes_[m].r, nodes_[m].c, [&](int id) { ++readers[m]; reads[id].push_back(m); });
+            for (int m : left) if (!readers[m]) ends.push_back(m);
+            std::set<int> outside;
+            for (size_t i = 0; i < ends.size(); ++i) {
+                outside.insert(ends[i]);
+                for (int m : reads[ends[i]]) if (--readers[m] == 0) ends.push_back(m);
+            }
+            for (int m : left) {
+                if (outside.count(m)) continue;
+                put(nodes_[m], Value::Num(0), true);
+                nodes_[m].in = 0;
+            }
+            for (int m : left) if (!outside.count(m))
+                dependents(nodes_[m].s, nodes_[m].r, nodes_[m].c, [&](int id) {
+                    if (!outside.count(id)) return;
+                    nodes_[id].stale = true;
+                    if (--nodes_[id].in == 0) ready.push_back(id);
+                });
+            work();
+        }
+        for (int m : marked) nodes_[m].mark = false;
+        for (auto& n : nodes_) {
+            if (!n.code->dynamic || n.code->random || !n.code->root || !n.code->cannot.empty()) continue;
+            Value v = Evaluate(*n.code, EvalContext{this, n.s, n.r, n.c, n.f->kind == F_ARRAY, cache.get()});
+            const Cell* x = At(n.s, n.r, n.c);
+            Value o = ValueOf(n.s, n.r, n.c);
+            if (x && (o.t != v.t || o.n != v.n || o.s != v.s)) touched_.insert(Key(n.s, n.r, n.c));
+        }
+        if (touched_.empty()) break;
     }
     touched_.clear();
-    // everything that depends on them; count for each how many it waits for
-    for (size_t i = 0; i < marked.size(); ++i) dependents(nodes_[marked[i]].s, nodes_[marked[i]].r, nodes_[marked[i]].c, [&](int id) { mark(id); });
-    for (int m : marked) dependents(nodes_[m].s, nodes_[m].r, nodes_[m].c, [&](int id) { ++nodes_[id].in; });
-    // a cell that is out of date already, though nothing it reads has changed now
-    for (size_t i = 0; i < nodes_.size(); ++i)
-        if (nodes_[i].cellStale && !nodes_[i].mark) dependents(nodes_[i].s, nodes_[i].r, nodes_[i].c, [&](int id) { nodes_[id].stale = true; });
-    std::vector<int> ready;
-    for (int m : marked) if (!nodes_[m].in) ready.push_back(m);
-    auto cache = NewLookupCache();
-    size_t done = 0;
-    auto put = [&](FNode& n, const Value& v, bool stale) {
-        Cell* x = Find(n.s, n.r, n.c);
-        if (!x) return;
-        n.cellStale = stale;
-        int str = v.t == V_STR ? Text(v.s) : -1;
-        if (x->t == v.t && x->n == v.n && x->str == str && x->stale == stale) return;
-        Remember(n.s, n.r, n.c);
-        x = Find(n.s, n.r, n.c);
-        if (x->t != v.t || x->n != v.n || x->str != str) { x->changed = true; sheets[n.s].dirty = true; }
-        x->t = v.t;
-        x->n = v.n;
-        x->str = str;
-        x->sst = -1;
-        x->rich = false;
-        x->stale = stale;
-    };
-    auto work = [&]() {
-        for (; done < ready.size(); ++done) {
-            FNode& n = nodes_[ready[done]];
-            bool stale = n.stale;
-            if (n.code->cannot.empty() && n.code->root) {
-                EvalContext cx{this, n.s, n.r, n.c, n.f->kind == F_ARRAY, cache.get()};
-                put(n, Evaluate(*n.code, cx), stale);
-            } else {
-                stale = true;
-                Cell* x = Find(n.s, n.r, n.c);
-                if (x && !x->stale) { Remember(n.s, n.r, n.c); Find(n.s, n.r, n.c)->stale = true; }
-                n.cellStale = true;
-            }
-            dependents(n.s, n.r, n.c, [&](int id) {
-                if (stale) nodes_[id].stale = true;
-                if (--nodes_[id].in == 0) ready.push_back(id);
-            });
-        }
-    };
-    work();
-    if (done < marked.size()) {
-        // What is left waits for itself, or for cells that do. The cells of the circle are 0, as in
-        // Excel; the ones that only read them are calculated.
-        std::unordered_map<int, int> readers;
-        std::unordered_map<int, std::vector<int>> reads;
-        std::vector<int> left, ends;
-        for (int m : marked) if (nodes_[m].in > 0) left.push_back(m);
-        for (int m : left) dependents(nodes_[m].s, nodes_[m].r, nodes_[m].c, [&](int id) { ++readers[m]; reads[id].push_back(m); });
-        for (int m : left) if (!readers[m]) ends.push_back(m);
-        std::set<int> outside;
-        for (size_t i = 0; i < ends.size(); ++i) {
-            outside.insert(ends[i]);
-            for (int m : reads[ends[i]]) if (--readers[m] == 0) ends.push_back(m);
-        }
-        for (int m : left) {
-            if (outside.count(m)) continue;
-            put(nodes_[m], Value::Num(0), true);
-            nodes_[m].in = 0;
-        }
-        for (int m : left) if (!outside.count(m))
-            dependents(nodes_[m].s, nodes_[m].r, nodes_[m].c, [&](int id) {
-                if (!outside.count(id)) return;
-                nodes_[id].stale = true;
-                if (--nodes_[id].in == 0) ready.push_back(id);
-            });
-        work();
-    }
-    for (int m : marked) nodes_[m].mark = false;
 }
 
 // ---------------------------------------------------------------- what may be changed
@@ -2375,7 +2387,7 @@ std::string Workbook::SheetXml(const Sheet& s, std::map<int, int>& newSst, std::
     return o + "</" + p + "sheetData>" + s.tail;
 }
 
-bool Workbook::Save(const std::wstring& to, std::wstring& err) {
+bool Workbook::Save(const std::wstring& to, std::wstring& err, bool copy) {
     // Excel refuses a file whose name says another kind than its contents
     std::wstring ext = to.size() > 5 ? to.substr(to.size() - 5) : L"";
     bool wantMacros = SameText(ext, L".xlsm") || SameText(ext, L".xltm"), templ = SameText(ext, L".xltx") || SameText(ext, L".xltm");
@@ -2659,11 +2671,12 @@ bool Workbook::Save(const std::wstring& to, std::wstring& err) {
     for (auto& p : out) if (!haveZip_ || !zip_.Find(p.first)) z.Add(p.first, p.second);
     std::wstring tmp = to + L".awtmp";
     if (!z.Save(tmp)) { DeleteFileW(tmp.c_str()); err = L"The file could not be written. The disk may be full, or the folder is read only."; return false; }
-    if (!MoveFileExW(tmp.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+    if (!TakePlace(tmp, to)) {
         DeleteFileW(tmp.c_str());
         err = L"The file could not be replaced. It may be open in Excel, or read only.";
         return false;
     }
+    if (copy) return true;
     path = to;
     modified = false;
     for (auto& u : undo_) u.modified = true;
