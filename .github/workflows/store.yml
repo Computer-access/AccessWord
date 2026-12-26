@@ -45,7 +45,7 @@ jobs:
   test:
     needs: package
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35  # Windows 11 on GitHub takes almost a minute for each kind of file
     strategy:
       fail-fast: false
       matrix:
