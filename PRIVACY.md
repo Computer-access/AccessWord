@@ -10,6 +10,7 @@ does not connect to the internet. There is no account, no advertising and no cou
 - The name you type for your comments. It is also written into the documents in which you make comments, as in other
   office programs.
 - Copies of work that is not saved yet, until you save or close it.
+- Words that you add while checking the spelling go into your own dictionary of Windows, which other programs use too.
 - A short list of problems (`problems.txt`), for you to read. It is not sent to anyone.
 
 These are in the folder `AccessWord` of your application data (`%APPDATA%`). When Access Office was installed from the Microsoft Store,
@@ -37,6 +38,7 @@ Access Office ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಮ�
 - ನಿಮ್ಮ ಸೆಟ್ಟಿಂಗ್‌ಗಳು, ಇತ್ತೀಚೆಗೆ ತೆರೆದ ಫೈಲ್‌ಗಳ ಹೆಸರು, ಪ್ರತಿ ಫೈಲ್‌ನಲ್ಲಿ ನೀವು ಓದು ನಿಲ್ಲಿಸಿದ ಜಾಗ.
 - ಕಾಮೆಂಟ್‌ಗೆ ನೀವು ಕೊಡುವ ಹೆಸರು. ನೀವು ಕಾಮೆಂಟ್ ಬರೆದ ಡಾಕ್ಯುಮೆಂಟ್‌ನಲ್ಲಿಯೂ ಅದು ಇರುತ್ತದೆ.
 - ಇನ್ನೂ ಉಳಿಸದ ಕೆಲಸದ ನಕಲು, ನೀವು ಉಳಿಸುವವರೆಗೆ ಅಥವಾ ಮುಚ್ಚುವವರೆಗೆ.
+- ಕಾಗುಣಿತ ಪರಿಶೀಲಿಸುವಾಗ ನೀವು ಸೇರಿಸುವ ಪದಗಳು Windows ನ ನಿಮ್ಮ ನಿಘಂಟಿಗೆ ಹೋಗುತ್ತವೆ. ಇತರ ಆ್ಯಪ್‌ಗಳೂ ಅದನ್ನು ಬಳಸುತ್ತವೆ.
 - ತೊಂದರೆಗಳ ಚಿಕ್ಕ ಪಟ್ಟಿ (`problems.txt`), ನೀವು ಓದಲು. ಅದನ್ನು ಯಾರಿಗೂ ಕಳುಹಿಸುವುದಿಲ್ಲ.
 
 ಇವು `%APPDATA%` ನ `AccessWord` ಫೋಲ್ಡರ್‌ನಲ್ಲಿವೆ. Microsoft Store ನಿಂದ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿದ್ದರೆ Windows ಅವನ್ನು ಆ್ಯಪ್ ಜೊತೆಗೆ ಇಟ್ಟು, ಆ್ಯಪ್ ತೆಗೆದಾಗ

@@ -245,7 +245,7 @@ class INPUT(ctypes.Structure):
     _fields_ = [("type", w.DWORD), ("u", U)]
 
 
-KEYS = dict(ctrl=0x11, shift=0x10, alt=0x12, down=0x28, up=0x26, left=0x25, right=0x27, enter=0x0D, tab=0x09, esc=0x1B, home=0x24, end=0x23)
+KEYS = dict(ctrl=0x11, shift=0x10, alt=0x12, down=0x28, up=0x26, left=0x25, right=0x27, enter=0x0D, tab=0x09, esc=0x1B, home=0x24, end=0x23, f7=0x76)
 
 
 def send(vk, scan, flags):
@@ -283,6 +283,8 @@ def samples():
     os.makedirs(WORK, exist_ok=True)
     for s in ("word", "excel", "powerpoint", "pdf"):
         subprocess.run([sys.executable, os.path.join(ROOT, "tests", f"make_{s}_like.py"), WORK], check=True, stdout=subprocess.DEVNULL)
+    for old in glob.glob(os.path.join(ROOT, "tests", "old", "*")):
+        shutil.copy(old, WORK)
 
 
 # ---------------------------------------------------------------- the parts
@@ -380,7 +382,8 @@ def files(package):
     sys.path.insert(0, os.path.join(ROOT, "store"))
     import make_msix
     plain = {".rtf": r"{\rtf1\ansi A short text.\par}", ".txt": "A short text.", ".md": "# A short text", ".csv": "Name,Marks\nAsha,81\n", ".tsv": "Name\tMarks\nAsha\t81\n"}
-    like = {"word": "word_sample.docx", "sheet": "excel_sample.xlsx", "slides": "powerpoint_sample.pptx", "pdf": "pdf_journal.pdf"}
+    like = {"word": "word_sample.docx", "sheet": "excel_sample.xlsx", "slides": "powerpoint_sample.pptx", "pdf": "pdf_journal.pdf",
+            ".doc": "sample.doc", ".dot": "sample.doc", ".xls": "sample.xls", ".xlt": "sample.xls", ".ppt": "sample.ppt", ".pps": "sample.ppt", ".pot": "sample.ppt"}
     editor = {"word": "Access Word", "sheet": "Access Sheet", "slides": "Access Slides", "pdf": "Access PDF"}
     for group, _, endings in make_msix.file_types():
         for e in endings:
@@ -389,7 +392,7 @@ def files(package):
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(plain[e])
             else:
-                shutil.copy(os.path.join(WORK, like[group]), path)
+                shutil.copy(os.path.join(WORK, like.get(e) or like[group]), path)
             offered = package.handlers(e)
             if not check(package.title in [n for n, _ in offered], f"{e}: File Explorer offers {package.title} (all: {[n for n, _ in offered]})"):
                 continue
@@ -460,10 +463,22 @@ def nvda(package):
     write(path)
     key("enter", 3)
     said("saving", "Saved.")
+    key("alt+q", 1.5)
+    write("ಮುದ್ರಿಸು", 2)
+    said("Alt+Q: a command found by a Kannada word", "Print")
+    key("esc", 1)
+    key("ctrl+end")
+    write(" speling")
+    key("alt+f7", 3)
+    said("Alt+F7: the spelling", "speling")
+    key("esc", 1)
+    key("ctrl+s", 2)
+    said("saving again", "Saved.")
     u.PostMessageW(p.window("Access Word"), 0x10, None, None)
     p.wait(10)
     said("closing")
-    for name, keys, words in (("excel_sample.xlsx", "down", "A2"), ("powerpoint_sample.pptx", "down", ""), ("pdf_journal.pdf", "down", "")):
+    for name, keys, words in (("excel_sample.xlsx", "down", "A2"), ("powerpoint_sample.pptx", "down", ""), ("pdf_journal.pdf", "down", ""),
+                              ("sample.doc", "down", ""), ("sample.xls", "down", "A2"), ("sample.ppt", "down", "")):
         p = package.start(f'"{os.path.join(WORK, name)}"')
         time.sleep(4)
         said(f"{name} opens")
