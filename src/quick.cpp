@@ -1,3 +1,10 @@
+// The spelling of Windows is there from Windows 8 on; some compilers leave it out unless they are told so.
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#ifndef NTDDI_VERSION
+#define NTDDI_VERSION 0x0A000000
+#endif
 #include "quick.h"
 
 #include <spellcheck.h>
