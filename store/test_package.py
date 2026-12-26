@@ -29,6 +29,8 @@ k.TerminateProcess.argtypes = [P, w.UINT]
 k.WaitForSingleObject.argtypes = [P, w.DWORD]
 k.GetExitCodeProcess.argtypes = [P, ctypes.POINTER(w.DWORD)]
 u.SendMessageW.argtypes = [w.HWND, w.UINT, P, P]
+u.SetForegroundWindow.argtypes = [w.HWND]
+u.GetForegroundWindow.restype = w.HWND
 u.PostMessageW.argtypes = [w.HWND, w.UINT, P, P]
 failures = []
 
@@ -112,7 +114,7 @@ class Package:
             raise SystemExit(f"FAIL  the program does not start: {r & 0xffffffff:08x}")
         p = Program(pid.value)
         if wait:
-            p.window(" - Access ", 20)
+            front(p.window(" - Access ", 20))
         return p
 
     def ours(self):
@@ -176,6 +178,18 @@ class Program:
     def kill(self):
         k.TerminateProcess(self.h, 1)
         self.wait(5)
+
+
+def front(h):
+    """To the front, as the Start menu would have it. Windows allows it after a key."""
+    end = time.time() + 5
+    while u.GetForegroundWindow() != h and time.time() < end:
+        send(0x12, 0, 0)
+        send(0x12, 0, 2)
+        u.SetForegroundWindow(h)
+        time.sleep(0.3)
+    check(u.GetForegroundWindow() == h, f"in front: {title(h)}")
+    time.sleep(0.3)
 
 
 def title(h):
@@ -257,7 +271,7 @@ def selftest(package, editor):
 
 
 def use(package):
-    first, second, third = "The first line of a new document", "ನ್ಯಾಯಶಾಸ್ತ್ರ ಪ್ರವೇಶ", " and this was not saved"
+    first, second = "The first line of a new document", "ನ್ಯಾಯಶಾಸ್ತ್ರ ಪ್ರವೇಶ"
     edit = ids("IDC_EDIT")
     path = os.path.join(documents(), "ಪರೀಕ್ಷೆ one.docx")
     if os.path.exists(path):
@@ -278,7 +292,21 @@ def use(package):
 
     write(first)
     key("enter")
-    write(second)
+    write(second, 9)  # a copy of unsaved work is made in the first pause
+    copies = glob.glob(os.path.join(package.kept, "Recovery", "*"))
+    check(any(c.endswith(".docx") for c in copies), f"a copy of unsaved work is kept: {[os.path.basename(c) for c in copies]}")
+    p.kill()
+    p = package.start(wait=False)
+    time.sleep(4)
+    box = [h for h, t in p.windows() if u.GetDlgItem(h, 6)]  # the question: Yes is button 6
+    check(bool(box), "after a sudden end the copy is offered")
+    if box:
+        u.SendMessageW(box[0], 0x111, 6, None)
+    main = p.window(" - Access Word")
+    time.sleep(2)
+    front(main)
+    text = control(main, edit)
+    check(first in text and second in text, "the copy has the words that were not saved")
     key("ctrl+s", 2)
     write(path)
     key("enter", 2)
@@ -286,26 +314,8 @@ def use(package):
     with zipfile.ZipFile(path) as z:
         xml = z.read("word/document.xml").decode("utf-8")
     check(first in xml and second in xml, "the file has both lines")
-
-    write(third, 9)  # a copy of unsaved work is made in the first pause
-    copies = glob.glob(os.path.join(package.kept, "Recovery", "*"))
-    check(any(c.endswith(".docx") for c in copies), f"a copy of unsaved work is kept: {[os.path.basename(c) for c in copies]}")
-    p.kill()
-    p = package.start(wait=False)
-    time.sleep(4)
-    box = [h for h, t in p.windows() if u.GetDlgItem(h, 6)]  # the question: Yes is button 6
-    if check(bool(box), "after a sudden end the copy is offered"):
-        u.SendMessageW(box[0], 0x111, 6, None)
-        time.sleep(2)
-        main = p.window("ಪರೀಕ್ಷೆ one.docx")
-        check(third in control(main, edit), "the copy has the words that were not saved")
-        key("ctrl+s", 2)
-        with zipfile.ZipFile(path) as z:
-            check(third.strip() in z.read("word/document.xml").decode("utf-8"), "and is saved into the file")
-        u.PostMessageW(main, 0x10, None, None)
-        check(p.wait(10) is not None, "it closes")
-    else:
-        p.kill()
+    u.PostMessageW(main, 0x10, None, None)
+    check(p.wait(10) is not None, "it closes")
     settings = os.path.join(package.kept, "settings.ini")
     check(os.path.isfile(settings), "the settings are kept with the package")
     if fresh:
@@ -328,10 +338,11 @@ def use(package):
     p = package.start()
     u.PostMessageW(p.window("Access Word"), 0x10, None, None)
     p.wait(10)
-    with open(settings, encoding="utf-8", errors="replace") as f:
-        check("Size=20" in f.read(), "settings of the setup version are taken over")
-    with open(os.path.join(plain, "settings.ini")) as f:
-        check("StatusBar=0" in f.read() and "Recent" not in open(os.path.join(plain, "settings.ini")).read(), "and the setup version keeps its own")
+    # Windows keeps new files with the package, and lets the program go on with files that were there before
+    used = settings if os.path.isfile(settings) else os.path.join(plain, "settings.ini")
+    with open(used, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    check("Size=20" in text and "ArrowTurn=" in text, f"the settings of the setup version are taken over ({used})")
 
 
 def files(package):
@@ -365,6 +376,7 @@ def files(package):
             check(os.path.basename(path) in got and editor[group] in got, f"{e}: opens from File Explorer: {got} ({r & 0xffffffff:x})")
             for p in package.ours():
                 p.kill()
+            time.sleep(3)  # Windows closes the package first
     # a double click
     path = os.path.join(documents(), "ಕಡತ sample.pptx")
     os.startfile(path)

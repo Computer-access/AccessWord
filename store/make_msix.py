@@ -3,8 +3,7 @@
     python store/make_msix.py
 
 The Store signs the package itself, so no certificate is needed. The identity comes from Partner Center (the
-app's "Product identity" page) in environment variables; on GitHub they are repository or organization
-variables (Settings, Secrets and variables, Actions, Variables). They are not secret.
+app's "Product identity" page): from environment variables, or else from store/identity.txt.
     MSIX_IDENTITY_NAME           Package/Identity/Name
     MSIX_PUBLISHER               Package/Identity/Publisher (CN=...)
     MSIX_PUBLISHER_DISPLAY_NAME  Package/Properties/PublisherDisplayName
@@ -43,15 +42,25 @@ def version():
     return ".".join(parts + ["0"] * (4 - len(parts)))
 
 
+def setting(key):
+    if os.environ.get(key, "").strip():
+        return os.environ[key].strip()
+    with open(os.path.join(ROOT, "store", "identity.txt"), encoding="utf-8-sig") as f:
+        for line in f:
+            if line.startswith(key + "="):
+                return line.split("=", 1)[1].strip()
+    return ""
+
+
 def identity():
-    v = [os.environ.get(k, "").strip() for k in ("MSIX_IDENTITY_NAME", "MSIX_PUBLISHER", "MSIX_PUBLISHER_DISPLAY_NAME")]
+    v = [setting(k) for k in ("MSIX_IDENTITY_NAME", "MSIX_PUBLISHER", "MSIX_PUBLISHER_DISPLAY_NAME")]
     if any(v) and not all(v):
         raise SystemExit("Only some of MSIX_IDENTITY_NAME, MSIX_PUBLISHER and MSIX_PUBLISHER_DISPLAY_NAME are set: set all three.")
     return (tuple(v), False) if all(v) else (TEST_IDENTITY, True)
 
 
 def display_name():
-    return os.environ.get("MSIX_DISPLAY_NAME", "").strip() or "Access Office"
+    return setting("MSIX_DISPLAY_NAME") or "Access Office"
 
 
 def file_types():

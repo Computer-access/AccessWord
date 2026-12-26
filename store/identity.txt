@@ -1,0 +1,9 @@
+# The three values of the page "Product identity" in Partner Center (Product management > Product identity).
+# They are not secret. Write each one after its = sign, exactly as it stands there.
+# Variables of the same names on GitHub (Settings, Secrets and variables, Actions, Variables) go before this file.
+# As long as they are empty, a test package is made, which the Store refuses.
+MSIX_IDENTITY_NAME=
+MSIX_PUBLISHER=
+MSIX_PUBLISHER_DISPLAY_NAME=
+# Only when another name than Access Office was reserved:
+MSIX_DISPLAY_NAME=

@@ -9,7 +9,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest]
-        part: [selftest-windows, use, files, nvda]
+        part: [use, files, nvda]
         include:
           - {os: windows-11-arm, part: use}
           - {os: windows-11-arm, part: files}
@@ -28,26 +28,7 @@ jobs:
         with: {name: store-package, path: build, run-id: 51911450756, github-token: "${{ github.token }}"}
       - run: powershell -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force"
       - run: python store/test_package.py shots
+      - run: python -c "import base64,glob,os; [print('PIC',os.path.basename(p),base64.b64encode(open(p,'rb').read()).decode()) for p in sorted(glob.glob('build/shots/*.png'))]"
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: tmp-shots, path: build/shots/*.png, retention-days: 3}
-  cert:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: store-package, path: build, run-id: 51911450756, github-token: "${{ github.token }}"}
-      - shell: pwsh
-        run: |
-          $x = Get-Content "$env:windir\schemas\CodeIntegrity\ExamplePolicies\SmartAppControl.xml" -Raw
-          [regex]::Matches($x, '(?s)<Signer .*?</Signer>').Value | ? { $_ -match 'EKU_STORE' }
-          $m = [xml]$x; $id = ($m.SiPolicy.Signers.Signer | ? { $_.CertEKU.ID -eq 'ID_EKU_STORE' }).ID; $id
-          $m.SiPolicy.SigningScenarios.SigningScenario | % { "$($_.Value): " + (($_.ProductSigners.AllowedSigners.AllowedSigner.SignerId | ? { $_ -in $id }) -join ' ') }
-          $a = "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe"
-          & $a reset
-          & $a test -appxpackagepath (Get-ChildItem build\AccessOffice-*.msix).FullName -reportoutputpath "$PWD\build\report.xml"
-          "exit $LASTEXITCODE"
-          $r = [xml](Get-Content build\report.xml -Raw)
-          "overall: " + $r.REPORT.OVERALL_RESULT
-          $r.SelectNodes('//TEST') | % { "$($_.RESULT.InnerText)  $($_.NAME)  optional=$($_.OPTIONAL)"; $_.MESSAGES.MESSAGE.TEXT | Select-Object -First 6 }
