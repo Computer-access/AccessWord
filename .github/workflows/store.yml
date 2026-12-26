@@ -87,16 +87,3 @@ jobs:
           $report.SelectNodes('//TEST') | ForEach-Object { "$($_.RESULT.InnerText)  $($_.NAME)"; $_.MESSAGES.MESSAGE.TEXT }
           "Overall: $($report.REPORT.OVERALL_RESULT)"
           if ($report.REPORT.OVERALL_RESULT -ne 'PASS') { throw 'The package does not pass.' }
-
-  # temporary: new pictures for the Store page
-  shots:
-    needs: package
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: store-package, path: build}
-      - run: powershell -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force"
-      - run: python store/test_package.py shots
-      - run: python -c "import base64,glob,os; [print('PIC',os.path.basename(p),base64.b64encode(open(p,'rb').read()).decode()) for p in sorted(glob.glob('build/shots/*.png'))]"
