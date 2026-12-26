@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "chart.h"
+#include "ownedit.h"
 
 #ifndef GT_RAWTEXT
 #define GT_RAWTEXT 4
@@ -215,6 +216,7 @@ DWORD CALLBACK OutCb(DWORD_PTR cookie, LPBYTE buf, LONG cb, LONG* pcb) {
 }  // namespace
 
 void StreamInRtf(HWND rich, const std::string& rtf, bool selection) {
+    if (IsOwnEditor(rich)) { OwnStreamIn(rich, rtf, selection); return; }
     InSrc src{&rtf, 0};
     EDITSTREAM es{};
     es.dwCookie = (DWORD_PTR)&src;
@@ -223,6 +225,7 @@ void StreamInRtf(HWND rich, const std::string& rtf, bool selection) {
 }
 
 std::string StreamOutRtf(HWND rich) {
+    if (IsOwnEditor(rich)) return OwnStreamOut(rich);
     std::string out;
     EDITSTREAM es{};
     es.dwCookie = (DWORD_PTR)&out;

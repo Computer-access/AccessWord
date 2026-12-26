@@ -22,7 +22,9 @@
 
 #include "app.h"
 #include "chart.h"
+#include "check.h"
 #include "docx.h"
+#include "ownedit.h"
 #include "render.h"
 #include "resource.h"
 #include "sheetres.h"
@@ -75,6 +77,7 @@ static void EndAllPages(bool backToCaret);
 
 struct Settings {
     bool arrowTurn = true, announce = true, resume = true;
+    bool ownEditor = false;  // the user chose Access Word's own page editor
     std::wstring font = L"Nirmala UI";
     int size = 12;
     std::vector<std::wstring> recent;
@@ -104,6 +107,7 @@ static void LoadSettings() {
     g_set.arrowTurn = IniGet(L"General", L"ArrowTurn", L"1") == L"1";
     g_set.announce = IniGet(L"General", L"Announce", L"1") == L"1";
     g_set.resume = IniGet(L"General", L"Resume", L"1") == L"1";
+    g_set.ownEditor = IniGet(L"General", L"OwnEditor", L"0") == L"1";
     g_set.font = IniGet(L"General", L"Font", L"Nirmala UI");
     g_set.size = std::max(8, std::min(48, _wtoi(IniGet(L"General", L"Size", L"12").c_str())));
     g_statusVisible = IniGet(L"General", L"StatusBar", L"1") == L"1";
@@ -122,6 +126,7 @@ static void SaveSettings() {
     IniSet(L"General", L"ArrowTurn", g_set.arrowTurn ? L"1" : L"0");
     IniSet(L"General", L"Announce", g_set.announce ? L"1" : L"0");
     IniSet(L"General", L"Resume", g_set.resume ? L"1" : L"0");
+    IniSet(L"General", L"OwnEditor", g_set.ownEditor ? L"1" : L"0");
     IniSet(L"General", L"Font", g_set.font);
     IniSet(L"General", L"Size", std::to_wstring(g_set.size));
     IniSet(L"General", L"StatusBar", g_statusVisible ? L"1" : L"0");
@@ -261,9 +266,9 @@ static void Select(LONG a, LONG b) {
 }
 
 static std::wstring LineText(LONG line) {
-    LONG start = (LONG)SendMessageW(g_edit, EM_LINEINDEX, line, 0);
+    LONG start = (LONG)EditLineIndex(g_edit, line);
     if (start < 0) return L"";
-    LONG len = (LONG)SendMessageW(g_edit, EM_LINELENGTH, start, 0);
+    LONG len = (LONG)EditLineLength(g_edit, start);
     std::wstring t = RawText(g_edit);
     if (start > (LONG)t.size()) return L"";
     std::wstring s = t.substr(start, std::min<LONG>(len, (LONG)t.size() - start));
@@ -277,6 +282,9 @@ static bool EditorModified() { return SendMessageW(g_edit, EM_GETMODIFY, 0, 0) !
 
 static ITextDocument* Tom() {
     static ITextDocument* doc = nullptr;
+    static HWND of = nullptr;
+    if (IsOwnEditor(g_edit)) return nullptr;
+    if (of != g_edit) { doc = nullptr; of = g_edit; }
     if (!doc) {
         IRichEditOle* ole = nullptr;
         SendMessageW(g_edit, EM_GETOLEINTERFACE, 0, (LPARAM)&ole);
@@ -552,7 +560,7 @@ void ShowPage(int page, LONG caret, int announce) {
     SendMessageW(g_edit, EM_EMPTYUNDOBUFFER, 0, 0);
     if (caret == -2) {  // start of the last line
         LONG lines = (LONG)SendMessageW(g_edit, EM_GETLINECOUNT, 0, 0);
-        caret = (LONG)SendMessageW(g_edit, EM_LINEINDEX, std::max<LONG>(0, lines - 1), 0);
+        caret = (LONG)EditLineIndex(g_edit, std::max<LONG>(0, lines - 1));
     }
     SetCaret(caret);
     SendMessageW(g_edit, WM_SETREDRAW, TRUE, 0);
@@ -1206,6 +1214,7 @@ static INT_PTR CALLBACK PrefsProc(HWND h, UINT m, WPARAM w, LPARAM) {
         CheckDlgButton(h, IDC_PREF_ARROW, g_set.arrowTurn ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(h, IDC_PREF_ANNOUNCE, g_set.announce ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(h, IDC_PREF_RESUME, g_set.resume ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(h, IDC_PREF_OWN, g_set.ownEditor ? BST_CHECKED : BST_UNCHECKED);
         SetDlgItemTextW(h, IDC_PREF_FONT, g_set.font.c_str());
         SetDlgItemInt(h, IDC_PREF_SIZE, g_set.size, FALSE);
         InitAutoCancel(h);
@@ -1221,6 +1230,7 @@ static INT_PTR CALLBACK PrefsProc(HWND h, UINT m, WPARAM w, LPARAM) {
             g_set.arrowTurn = IsDlgButtonChecked(h, IDC_PREF_ARROW) == BST_CHECKED;
             g_set.announce = IsDlgButtonChecked(h, IDC_PREF_ANNOUNCE) == BST_CHECKED;
             g_set.resume = IsDlgButtonChecked(h, IDC_PREF_RESUME) == BST_CHECKED;
+            g_set.ownEditor = IsDlgButtonChecked(h, IDC_PREF_OWN) == BST_CHECKED;
             g_set.font = font;
             g_set.size = size;
             EndDialog(h, IDOK);
@@ -2590,6 +2600,7 @@ static void ChangeFontSize(int step) {
     g_cellQuiet = true;
     SendMessageW(g_edit, WM_SETREDRAW, FALSE, 0);
     if (tom) tom->BeginEditCollection();
+    OwnGroup(g_edit, true);
     auto sel = [&](LONG x, LONG y) {
         CHARRANGE r{x, y};
         SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&r);
@@ -2618,6 +2629,7 @@ static void ChangeFontSize(int step) {
         a = good;
     }
     if (tom) tom->EndEditCollection();
+    OwnGroup(g_edit, false);
     SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&cr);
     SendMessageW(g_edit, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(g_edit, nullptr, TRUE);
@@ -2645,10 +2657,32 @@ static void ApplyHeading(int level) {
     pf.dySpaceBefore = level ? 240 + level : 0;
     pf.dySpaceAfter = level ? 120 : 0;
     pf.wNumbering = 0;
+    OwnGroup(g_edit, true);
     SetParaFormat(pf);
     ITextDocument* tom = Tom();
     CHARRANGE cr;
     SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    if (!tom) {
+        // the whole paragraphs, through the selection
+        std::wstring t = RawText(g_edit);
+        LONG a = cr.cpMin, b = std::max(cr.cpMin, cr.cpMax - (cr.cpMax > cr.cpMin ? 1 : 0));
+        while (a > 0 && t[a - 1] != L'\r' && t[a - 1] != 7) --a;
+        while (b < (LONG)t.size() && t[b] != L'\r' && t[b] != 7) ++b;
+        if (b < (LONG)t.size()) ++b;
+        CHARRANGE all{a, b};
+        CHARFORMAT2W cf{};
+        cf.cbSize = sizeof(cf);
+        cf.dwMask = CFM_BOLD | CFM_SIZE;
+        cf.dwEffects = level ? CFE_BOLD : 0;
+        cf.yHeight = HeadingHalfPts(level, g_opt.halfPts) * 10;
+        g_cellQuiet = true;
+        SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&all);
+        SendMessageW(g_edit, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
+        SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&cr);
+        if (a == b) SendMessageW(g_edit, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);  // an empty last paragraph
+        g_cellQuiet = false;
+    }
+    OwnGroup(g_edit, false);
     if (tom) {
         ITextRange* r = nullptr;
         if (SUCCEEDED(tom->Range(cr.cpMin, cr.cpMax, &r)) && r) {
@@ -3014,7 +3048,7 @@ static void GoToLinePrompt() {
     if (!Prompt(L"Go to Line", L"Line on this page (1 to " + std::to_wstring(lines) + L"):", s)) return;
     LONG n = _wtol(s.c_str());
     if (n < 1 || n > lines) { Msg(L"Type a line number from 1 to " + std::to_wstring(lines) + L".", MB_ICONWARNING); return; }
-    SetCaret((LONG)SendMessageW(g_edit, EM_LINEINDEX, n - 1, 0));
+    SetCaret((LONG)EditLineIndex(g_edit, n - 1));
     Speak(LineText(n - 1));
 }
 
@@ -3268,6 +3302,8 @@ void NextWindow(HWND from) {
     else Speak(L"No other window is open. Ctrl+Shift+O opens an Excel workbook, and the File menu a PowerPoint presentation.");
 }
 
+static void SwitchEditor();
+
 void HandleCommand(int id) {
     if (g_all.on && !KeepsAllPages(id)) EndAllPages(true);
     if (id >= IDM_FILE_RECENT && id < IDM_FILE_RECENT + 9) {
@@ -3502,6 +3538,7 @@ void HandleCommand(int id) {
             g_opt.halfPts = g_set.size * 2;
             g_doc.displayFont = g_set.font;
             SaveSettings();
+            if (g_set.ownEditor != IsOwnEditor(g_edit)) SwitchEditor();
             ShowPage(g_page, Caret(), 0);
             Speak(L"Preferences saved.");
         }
@@ -3758,6 +3795,7 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_tomHidden = true;
         return 0;
     }
+    if (m == WM_SETFOCUS && !g_autoTest && IsOwnEditor(h)) g_tomHidden = FindWindowW(L"wxWindowClassNR", L"NVDA") != nullptr;  // NVDA reads letters there itself
     if (m == WM_TIMER && w == kBackspaceTimer) { FlushBackspace(); return 0; }
     if (g_bs.on && (m == WM_KEYDOWN || m == WM_SYSKEYDOWN || (m == WM_CHAR && w != VK_BACK) || m == WM_LBUTTONDOWN ||
                     m == WM_KILLFOCUS || m == EM_REPLACESEL || m == EM_UNDO || m == WM_UNDO || m == WM_CUT || m == WM_PASTE))
@@ -3842,7 +3880,7 @@ static int Scaled(int px) {
 }
 
 static void ApplyTitleBarColour() {
-    HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+    HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!dwm) return;
     typedef HRESULT(WINAPI * SetAttr)(HWND, DWORD, LPCVOID, DWORD);
     SetAttr set = (SetAttr)(void*)GetProcAddress(dwm, "DwmSetWindowAttribute");
@@ -3933,24 +3971,80 @@ static bool ProtectedEditAllowed(const ENPROTECTED* ep) {
     return true;
 }
 
+// ---------------------------------------------------------------- which page editor
+// Windows' Rich Edit is the usual one. It is a part of Windows that Access Word builds on more than on any
+// other, down to details that Microsoft does not promise to keep. So it is tried with a small page first
+// (EditorWorks). When it is missing, gives something else back, or stopped the program the last time, the
+// pages are in Access Word's own editor (ownedit.cpp): the document stays safe and can be edited.
+std::wstring g_editorWhy;           // why the own editor is in use; empty when the user chose it or it is not in use
+std::wstring g_editorChoice;        // --editor own / windows, for the self-test
+
+static HMODULE SystemLibrary(const wchar_t* name) {
+    HMODULE m = LoadLibraryExW(name, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    return m ? m : LoadLibraryW(name);
+}
+
+static void MakeEditors(bool again) {
+    if (again) {
+        DestroyWindow(g_edit);
+        DestroyWindow(g_hidden);
+    }
+    g_edit = g_hidden = nullptr;
+    g_editorWhy.clear();
+    bool own = g_editorChoice == L"own" || (g_editorChoice.empty() && g_set.ownEditor);
+    if (!own) {
+        if (!again && !g_autoTest && IniGet(L"Editor", L"Trying", L"0") == L"1") {
+            g_editorWhy = L"it stopped the program the last time";
+            IniSet(L"Editor", L"Trying", L"0");  // the next start tries it again
+            own = true;
+        }
+    }
+    if (!own) {
+        if (!g_autoTest) IniSet(L"Editor", L"Trying", L"1");
+        SystemLibrary(L"Msftedit.dll");
+        g_edit = CreateWindowExW(0, MSFTEDIT_CLASS, L"",
+                                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_SAVESEL | WS_TABSTOP,
+                                 0, 0, 0, 0, g_main, (HMENU)(UINT_PTR)IDC_EDIT, g_inst, nullptr);
+        g_hidden = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | ES_MULTILINE, 0, 0, 600, 400, g_main,
+                                   (HMENU)(UINT_PTR)IDC_HIDDEN, g_inst, nullptr);
+        if (g_edit) PrepareRich(g_edit);
+        if (g_hidden) PrepareRich(g_hidden);
+        if (!EditorWorks(g_edit, g_hidden, g_editorWhy)) {
+            if (g_edit) DestroyWindow(g_edit);
+            if (g_hidden) DestroyWindow(g_hidden);
+            g_edit = g_hidden = nullptr;
+            own = true;
+        }
+        if (!g_autoTest) IniSet(L"Editor", L"Trying", L"0");
+    }
+    if (own) {
+        g_edit = CreateOwnEditor(g_main, IDC_EDIT, true, g_inst);
+        g_hidden = CreateOwnEditor(g_main, IDC_HIDDEN, false, g_inst);
+    }
+    SendMessageW(g_edit, EM_SETUNDOLIMIT, 200, 0);
+    SendMessageW(g_edit, EM_SETEVENTMASK, 0, g_eventMask);
+    SendMessageW(g_edit, EM_SETTARGETDEVICE, 0, 0);
+    g_editProc = (WNDPROC)SetWindowLongPtrW(g_edit, GWLP_WNDPROC, (LONG_PTR)EditSubclass);
+    g_tomHidden = false;
+}
+
+static void SwitchEditor() {
+    LONG caret = Caret();
+    CommitPage();
+    MakeEditors(true);
+    LayoutWindow();
+    if (g_zoom != 100) SendMessageW(g_edit, EM_SETZOOM, g_zoom, 100);
+    ShowPage(g_page, caret, 0);
+    SetFocus(g_edit);
+}
+
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE: {
         g_main = hwnd;
-        LoadLibraryW(L"Msftedit.dll");
-        g_edit = CreateWindowExW(0, MSFTEDIT_CLASS, L"",
-                                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_SAVESEL | WS_TABSTOP,
-                                 0, 0, 0, 0, hwnd, (HMENU)(UINT_PTR)IDC_EDIT, g_inst, nullptr);
-        g_hidden = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | ES_MULTILINE, 0, 0, 600, 400, hwnd,
-                                   (HMENU)(UINT_PTR)IDC_HIDDEN, g_inst, nullptr);
+        MakeEditors(false);
         g_status = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0, 0, 0, hwnd,
                                    (HMENU)(UINT_PTR)IDC_STATUS, g_inst, nullptr);
-        PrepareRich(g_edit);
-        PrepareRich(g_hidden);
-        SendMessageW(g_edit, EM_SETUNDOLIMIT, 200, 0);
-        SendMessageW(g_edit, EM_SETEVENTMASK, 0, g_eventMask);
-        SendMessageW(g_edit, EM_SETTARGETDEVICE, 0, 0);
-        g_editProc = (WNDPROC)SetWindowLongPtrW(g_edit, GWLP_WNDPROC, (LONG_PTR)EditSubclass);
         CheckMenuItem(GetMenu(hwnd), IDM_VIEW_STATUS, g_statusVisible ? MF_CHECKED : MF_UNCHECKED);
         RefreshRecentMenu();
         g_deskBrush = CreateSolidBrush(kDesk);
@@ -4041,6 +4135,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     for (int i = 1; i < argc; ++i) {
         std::wstring a = argv[i];
         if (a == L"--selftest" && i + 2 < argc) { testLog = argv[i + 1]; testDir = argv[i + 2]; i += 2; g_autoTest = true; }
+        else if (a == L"--editor" && i + 1 < argc) g_editorChoice = argv[++i];
         else openFile = a;
     }
     LocalFree(argv);

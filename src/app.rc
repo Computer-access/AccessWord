@@ -386,7 +386,7 @@ BEGIN
     PUSHBUTTON      "Cancel", IDCANCEL, 163, 54, 50, 14
 END
 
-IDD_PREFS DIALOGEX 0, 0, 260, 120
+IDD_PREFS DIALOGEX 0, 0, 260, 136
 STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Preferences"
 FONT 9, "Segoe UI"
@@ -394,12 +394,13 @@ BEGIN
     AUTOCHECKBOX    "&Down arrow on the last line opens the next page", IDC_PREF_ARROW, 7, 7, 246, 10
     AUTOCHECKBOX    "&Announce the page number", IDC_PREF_ANNOUNCE, 7, 21, 246, 10
     AUTOCHECKBOX    "&Open documents at the last read page", IDC_PREF_RESUME, 7, 35, 246, 10
-    LTEXT           "Editor &font:", -1, 7, 54, 60, 10
-    EDITTEXT        IDC_PREF_FONT, 70, 52, 120, 13, ES_AUTOHSCROLL
-    LTEXT           "Font &size:", -1, 7, 72, 60, 10
-    EDITTEXT        IDC_PREF_SIZE, 70, 70, 40, 13, ES_AUTOHSCROLL | ES_NUMBER
-    DEFPUSHBUTTON   "OK", IDOK, 144, 98, 50, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 203, 98, 50, 14
+    AUTOCHECKBOX    "&Use Access Word's own page editor instead of the one in Windows", IDC_PREF_OWN, 7, 49, 246, 10
+    LTEXT           "Editor &font:", -1, 7, 70, 60, 10
+    EDITTEXT        IDC_PREF_FONT, 70, 68, 120, 13, ES_AUTOHSCROLL
+    LTEXT           "Font &size:", -1, 7, 88, 60, 10
+    EDITTEXT        IDC_PREF_SIZE, 70, 86, 40, 13, ES_AUTOHSCROLL | ES_NUMBER
+    DEFPUSHBUTTON   "OK", IDOK, 144, 114, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 203, 114, 50, 14
 END
 
 IDD_TEXT DIALOGEX 0, 0, 300, 200

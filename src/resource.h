@@ -59,6 +59,7 @@
 #define IDC_PREF_RESUME  273
 #define IDC_PREF_FONT    274
 #define IDC_PREF_SIZE    275
+#define IDC_PREF_OWN     279
 #define IDC_TEXT_BODY    281
 #define IDD_SORT         290
 #define IDC_SORT_WHAT    291
