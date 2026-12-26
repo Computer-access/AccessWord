@@ -2,18 +2,50 @@ name: tmp-store
 on: pull_request
 permissions: {contents: read}
 jobs:
-  policy:
+  build:
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@v4
+      - id: msys2
+        uses: msys2/setup-msys2@v2
+        with: {msystem: MINGW64, update: false, install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils}
+      - shell: cmd
+        run: |
+          set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
+          call build.cmd
+      - run: python store/make_msix.py
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-package, path: build/AccessOffice-*.msix, retention-days: 1}
+  shots:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-package, path: build}
+      - run: powershell -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force"
+      - run: python store/test_package.py shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: tmp-shots, path: build/shots/*.png, retention-days: 3}
+  cert:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-package, path: build}
       - shell: pwsh
         run: |
-          $f = "$env:windir\schemas\CodeIntegrity\ExamplePolicies"
-          dir $f | Select-Object Name
-          $x = Get-Content "$f\SmartAppControl.xml" -Raw
-          $x | Select-String -AllMatches '<(EKU|Signer|CertRoot|CertEKU|Option)\b[^>]*>|<Option>[^<]*' | % { $_.Matches.Value } | Select-String -Pattern 'store|311\.76\.3|Option' 
-          "-----"; [regex]::Matches($x, '(?s)<EKU [^>]*>').Value
-          "-----"; [regex]::Matches($x, '(?s)<Signer .*?</Signer>').Value | Select-String 'STORE'
-          "-----"; [regex]::Matches($x, '(?s)<!--.*?-->').Value | Select-Object -First 40
-          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
-          Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue
-          (Get-Item "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe").FullName
+          $x = Get-Content "$env:windir\schemas\CodeIntegrity\ExamplePolicies\SmartAppControl.xml" -Raw
+          [regex]::Matches($x, '(?s)<Signer .*?</Signer>').Value | ? { $_ -match 'EKU_STORE' }
+          $m = [xml]$x; $id = ($m.SiPolicy.Signers.Signer | ? { $_.CertEKU.ID -eq 'ID_EKU_STORE' }).ID; $id
+          $m.SiPolicy.SigningScenarios.SigningScenario | % { "$($_.Value): " + (($_.ProductSigners.AllowedSigners.AllowedSigner.SignerId | ? { $_ -in $id }) -join ' ') }
+          $a = "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe"
+          & $a reset
+          & $a test -appxpackagepath (Get-ChildItem build\AccessOffice-*.msix).FullName -reportoutputpath "$PWD\build\report.xml"
+          "exit $LASTEXITCODE"
+          $r = [xml](Get-Content build\report.xml -Raw)
+          "overall: " + $r.REPORT.OVERALL_RESULT
+          $r.SelectNodes('//TEST') | % { "$($_.RESULT.InnerText)  $($_.NAME)  optional=$($_.OPTIONAL)"; $_.MESSAGES.MESSAGE.TEXT | Select-Object -First 6 }

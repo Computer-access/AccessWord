@@ -1,6 +1,6 @@
 """Installs the Store package on this computer and uses it, the way Windows starts it for a user.
 
-    python store/test_package.py selftest-windows | selftest-own | use | files | nvda
+    python store/test_package.py selftest-windows | selftest-own | use | files | nvda | shots
 
 For a computer that is thrown away afterwards (GitHub's): it needs administrator rights, trusts a certificate made for
 the moment, and removes the program with its settings at the end. The package in build/ is signed with that
@@ -432,6 +432,28 @@ def nvda(package):
     subprocess.run([exe, "-q"])
 
 
+def shots(package):
+    """The pictures for the Store page, of the files in store/samples. The screen has to be 1920 x 1080."""
+    folder = os.path.join(ROOT, "build", "shots")
+    os.makedirs(folder, exist_ok=True)
+    for number, (name, keys) in enumerate((("Library report.docx", ["down"]), ("Marks.xlsx", ["down", "right", "right", "right", "right"]),
+                                           ("Water cycle.pptx", ["down"]), ("Library guide.pdf", ["down"])), 1):
+        path = os.path.join(documents(), name)
+        shutil.copy(os.path.join(ROOT, "store", "samples", name), path)
+        p = package.start(f'"{path}"')
+        h = p.window(name)
+        u.MoveWindow(h, 100, 60, 1600, 900, True)
+        time.sleep(1)
+        for x in keys:
+            key(x)
+        time.sleep(1)
+        out = os.path.join(folder, f"{number}.png")
+        powershell("Add-Type -AssemblyName System.Drawing; $m = New-Object Drawing.Bitmap 1584, 891; "
+                   "[Drawing.Graphics]::FromImage($m).CopyFromScreen(108, 61, 0, 0, $m.Size); $m.Save('" + out + "')")
+        check(os.path.isfile(out), f"{name}: {title(h)}")
+        p.kill()
+
+
 def main():
     part = sys.argv[1]
     ctypes.windll.ole32.OleInitialize(None)
@@ -439,7 +461,7 @@ def main():
     if part.startswith("selftest-"):
         selftest(package, part.split("-")[1])
     else:
-        {"use": use, "files": files, "nvda": nvda}[part](package)
+        {"use": use, "files": files, "nvda": nvda, "shots": shots}[part](package)
     powershell(f"Get-AppxPackage -Name '{package.name}' | Remove-AppxPackage")
     if failures:
         raise SystemExit(f"{len(failures)} checks failed.")
