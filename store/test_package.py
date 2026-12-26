@@ -184,11 +184,11 @@ def front(h):
     """To the front, as the Start menu would have it. Windows allows it after a key."""
     end = time.time() + 5
     while u.GetForegroundWindow() != h and time.time() < end:
-        send(0x12, 0, 0)
-        send(0x12, 0, 2)
+        send(0x87, 0, 0)  # F24, which means nothing to any program
+        send(0x87, 0, 2)
         u.SetForegroundWindow(h)
         time.sleep(0.3)
-    check(u.GetForegroundWindow() == h, f"in front: {title(h)}")
+    check(u.GetForegroundWindow() == h, f"in front: {title(h)}" + ("" if u.GetForegroundWindow() == h else f", but this is: {title(u.GetForegroundWindow())}"))
     time.sleep(0.3)
 
 
@@ -243,6 +243,15 @@ def write(text, pause=0.5):
     time.sleep(pause)
 
 
+def pump(seconds):
+    """Waits, and answers Windows meanwhile."""
+    m, end = w.MSG(), time.time() + seconds
+    while time.time() < end:
+        while u.PeekMessageW(ctypes.byref(m), None, 0, 0, 1):
+            u.DispatchMessageW(ctypes.byref(m))
+        time.sleep(0.02)
+
+
 def documents():
     b = ctypes.create_unicode_buffer(300)
     ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, b)
@@ -292,7 +301,7 @@ def use(package):
 
     write(first)
     key("enter")
-    write(second, 9)  # a copy of unsaved work is made in the first pause
+    write(second, 75)  # a copy of unsaved work is made after a minute
     copies = glob.glob(os.path.join(package.kept, "Recovery", "*"))
     check(any(c.endswith(".docx") for c in copies), f"a copy of unsaved work is kept: {[os.path.basename(c) for c in copies]}")
     p.kill()
@@ -371,9 +380,11 @@ def files(package):
             r = ours[0].call(8, data, types=(P,))
             end, got = time.time() + 15, ""
             while time.time() < end and not (os.path.basename(path) in got and editor[group] in got):
-                time.sleep(0.5)
+                pump(0.5)
                 got = " | ".join(t for p in package.ours() for _, t in p.windows())
             check(os.path.basename(path) in got and editor[group] in got, f"{e}: opens from File Explorer: {got} ({r & 0xffffffff:x})")
+            if not got:
+                print("      ", powershell("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.Name + ': ' + $_.MainWindowTitle }) -join ' / '; (Get-Process AccessWord -ErrorAction SilentlyContinue).Count"))
             for p in package.ours():
                 p.kill()
             time.sleep(3)  # Windows closes the package first
