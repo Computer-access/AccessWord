@@ -263,6 +263,21 @@ static void TestWord(const std::wstring& dir) {
     Check(pages > 2 && count == 900, L"a word of 3000 letters and a cell of 900 words: " + std::to_wstring(pages) + L" pages, " + std::to_wstring(count) + L" words");
 }
 
+namespace pp {
+struct DeckTest {
+    static void Timing(Deck& d, int s, const std::string& xml) {
+        Node* n = d.Edit(d.slides_[s].part);
+        n->Drop("p:timing");
+        n->Place(xd::Fragment(xml), {"p:cSld", "p:clrMapOvr", "mc:AlternateContent", "p:transition", "p:timing", "p:extLst"});
+    }
+    static bool Has(const Deck& d, int s, const char* name) {
+        bool any = false;
+        xd::Look(*d.SlideDom(s), [&](const Node& k) { any |= k.Is(name); return true; });
+        return any;
+    }
+};
+}  // namespace pp
+
 static void TestDeck(const std::wstring& dir) {
     NewDeck();
     std::wstring err, p = dir + L"\\extra.pptx";
@@ -354,6 +369,16 @@ static void TestDeck(const std::wstring& dir) {
     g_deck.Replace(b, 0, 12, L"");
     g_deck.End(pp::Where());
     Check(g_deck.Steps(s).size() == 3, L"a deleted point takes its press with it");
+    // a slide with a video keeps it when its text gets an effect
+    int title = g_deck.Objects(s)[0].id;
+    g_deck.Begin(L"test", pp::Where());
+    g_deck.SetAppear(s, text, 0);
+    pp::DeckTest::Timing(g_deck, s, "<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" restart=\"never\" nodeType=\"tmRoot\"><p:childTnLst><p:video><p:cMediaNode vol=\"80000\"><p:cTn id=\"2\" fill=\"hold\" display=\"0\">"
+                        "<p:stCondLst><p:cond delay=\"indefinite\"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid=\"" + std::to_string(title) + "\"/></p:tgtEl></p:cMediaNode></p:video></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>");
+    std::wstring how = g_deck.SetAppear(s, text, 1);
+    g_deck.End(pp::Where());
+    Check(g_deck.SetAppear(s, 0, 1).find(L"video") != std::wstring::npos, L"the video itself is left alone");
+    Check(how.empty() && g_deck.Steps(s).size() == 2 && pp::DeckTest::Has(g_deck, s, "p:video"), L"a video keeps its timing when the text gets an effect");
     // on paper
     for (int k : {HO_SLIDES, HO_NOTES, HO_TWO, HO_SIX, HO_OUTLINE}) {
         PrintJob j = DeckJob(g_deck, k, true, g_opt);

@@ -75,6 +75,7 @@ struct Remark { std::string part; int at = 0; std::wstring who, when, text; bool
 struct Unseen { std::set<int> objs; std::map<int, std::set<int>> paras; };   // numbers (id) of objects, and paragraphs of them
 
 class Deck {
+    friend struct DeckTest;           // extratest.cpp
 public:
     std::wstring path;
     bool macros = false, isSigned = false, writeLocked = false;
