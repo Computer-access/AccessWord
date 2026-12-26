@@ -62,6 +62,7 @@ def run(line):
     elif c == "nodll": os.rename(r"build\nvdaControllerClient64.dll", r"build\off.dll"); print("!nodll")
     elif c == "dll": os.rename(r"build\off.dll", r"build\nvdaControllerClient64.dll"); print("!dll")
     elif c == "cmd": print("!cmd", rest, subprocess.run(rest, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout[-1500:], flush=True)
+    elif c == "note": note = subprocess.Popen(["notepad.exe", os.path.abspath(rest)]); time.sleep(4); print("!note ->", said(), flush=True)
     elif c == "query":  # as Windows does before a restart
         h = u.GetForegroundWindow(); print("!query", u.SendMessageW(h, 0x11, 0, 1)); u.PostMessageW(h, 0x16, 1, 1); time.sleep(2); print("ended:", app.poll())
     elif c == "say": print("#", rest)

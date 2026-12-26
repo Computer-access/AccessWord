@@ -1,76 +1,24 @@
-# Temporary checks of the branch; taken out before the pull request.
+# Temporary check; this branch is taken out again.
 name: tmp-pdf
 on:
   push:
-    branches: [claude/pdf]
+    branches: [claude/pdf-tmp]
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - id: msys2
-        uses: msys2/setup-msys2@v2
-        with: {msystem: MINGW64, update: false, install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils}
-      - name: Build
-        shell: cmd
-        run: |
-          set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
-          call build.cmd
-          dir build\AccessWord.exe
-      - uses: actions/upload-artifact@v4
-        with: {name: tmp-exe, path: build/AccessWord.exe, retention-days: 1}
-  selftest:
-    needs: build
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix: {editor: [windows, own]}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: tmp-exe, path: build}
-      - name: Self-test
-        shell: pwsh
-        timeout-minutes: 12
-        run: |
-          $dir = "$PWD\build\test"
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          foreach ($s in 'word','excel','powerpoint','pdf') { python "tests\make_${s}_like.py" $dir }
-          $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--editor', '${{ matrix.editor }}', '--selftest', "$dir\selftest.txt", $dir -PassThru
-          $null = $p.Handle
-          $done = $p.WaitForExit(600000)
-          Get-Content "$dir\selftest.txt" -Encoding utf8
-          if (-not $done) { $p.Kill() }
-          "exit code $($p.ExitCode)"
-          python -m pip install -q pypdfium2 pillow
-          python citmp\look.py
-          exit $p.ExitCode
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: "tmp-pdfs-${{ matrix.editor }}", path: "build/test/*.pdf", retention-days: 1}
   nvda:
-    needs: selftest
-    if: always()
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix: {steps: [save, read]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: tmp-exe, path: build}
+        with: {name: tmp-exe, path: build, run-id: 51897999610, github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v4
-        with: {name: tmp-pdfs-windows, path: build/test}
+        with: {name: tmp-pdfs-windows, path: build/test, run-id: 51897999610, github-token: "${{ github.token }}"}
       - name: NVDA
         shell: pwsh
-        timeout-minutes: 15
+        timeout-minutes: 8
         run: |
           copy lib\nvdaControllerClient64.dll build\
           choco install nvda -y --no-progress | Select-Object -Last 3
-          foreach ($s in 'word','excel','powerpoint','pdf') { python "tests\make_${s}_like.py" build\test }
-          python citmp\nvda_check.py citmp\steps_${{ matrix.steps }}.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: "tmp-shots-${{ matrix.steps }}", path: "shots/*.png", retention-days: 1}
+          python citmp\nvda_check.py citmp\steps_read.txt
