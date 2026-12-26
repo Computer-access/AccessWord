@@ -3726,7 +3726,7 @@ static void HeaderFooter() {
     for (wchar_t c : v[k].text) { if (c == L'\n') t += L"\r\n"; else t += c; }
     was = t;
     if (!AskLong(v[k].header ? L"Header" : L"Footer", L"&Text. {page} is the number of the page, {pages} how many there are:", t) || t == was) return;
-    if (Rework(v[k].header ? L"The old header is back." : L"The old footer is back.", [&](wm::Parts& q) { wm::SetEdge(q, v[k], t); })) SpeakAfterDialog(v[k].header ? L"The header is changed." : L"The footer is changed.");
+    if (Rework(v[k].header ? L"The old header is back." : L"The old footer is back.", [&](wm::Parts& q) { wm::SetEdge(q, v[k], t); })) SpeakAfterDialog(std::wstring(v[k].header ? L"The header is changed." : L"The footer is changed.") + (OriginFor(g_doc.path) ? L"" : L" This kind of file cannot keep it. Save the document as a Word file, .docx."));
 }
 
 // Letters: the document once for each row of an Excel list, with the texts of the row in it.
