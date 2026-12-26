@@ -1,6 +1,7 @@
 // .docx reading and writing. Paragraphs and tables keep their original XML until they are
 // edited; edited ones are written again from the model.
 #include "docx.h"
+#include "files.h"
 
 #include <windows.h>
 #include <algorithm>
@@ -1440,7 +1441,7 @@ void EnsureNamespace(std::string& root, const char* prefix, const char* uri) {
 bool WriteFileAtomic(const std::wstring& path, const zipx::Writer& w) {
     std::wstring tmp = path + L".awtmp";
     if (!w.Save(tmp)) { DeleteFileW(tmp.c_str()); return false; }
-    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (!TakePlace(tmp, path)) {
         DeleteFileW(tmp.c_str());
         return false;
     }

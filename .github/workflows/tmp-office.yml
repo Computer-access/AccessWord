@@ -6,19 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - id: msys2
-        uses: msys2/setup-msys2@v2
-        with: {msystem: MINGW64, update: false, install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils}
-      - shell: cmd
-        run: |
-          set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
-          g++ -municode -static -O1 -o probe.exe citmp\probe.cpp -lusp10
-          ver
-          probe.exe citmp\words.txt
   build:
     runs-on: windows-latest
     steps:
@@ -60,3 +47,25 @@ jobs:
           if (-not $done) { $p.Kill() }
           "exit code $($p.ExitCode)"
           exit $p.ExitCode
+  nvda:
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix: {steps: [guard]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-exe, path: build}
+      - name: NVDA
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          copy lib\nvdaControllerClient64.dll build\
+          choco install nvda -y --no-progress | Select-Object -Last 3
+          New-Item -ItemType Directory -Force build\test | Out-Null
+          python tests\make_word_like.py build\test
+          python tests\make_excel_like.py build\test
+          python tests\make_powerpoint_like.py build\test
+          $env:PYTHONIOENCODING = 'utf-8'
+          python citmp\nvda_check.py citmp\steps_${{ matrix.steps }}.txt

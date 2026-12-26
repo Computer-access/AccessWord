@@ -1,6 +1,9 @@
 // The PowerPoint window: a list of slides, a list of the objects of the slide, and a box for the text of an
 // object. All three are ordinary Windows controls. See HANDOFF.md, "PowerPoint presentations".
 
+#include "guard.h"
+#include "recover.h"
+#include "files.h"
 #include "slideui.h"
 
 #include <commctrl.h>
@@ -796,16 +799,7 @@ static void InsertShape() {
     if (k < 0) return;
     if (Change(L"shape", [&] { g_o = g_deck.AddText(g_s, FreeBox(3600000, 1440000), t[k].k); g_r = g_c = -1; return std::wstring(); })) Inserted(v[k], true);
 }
-static bool ReadBytes(const std::wstring& path, std::string& out) {
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER z;
-    bool ok = GetFileSizeEx(h, &z) && z.QuadPart < 200 * 1024 * 1024;
-    if (ok) out.resize((size_t)z.QuadPart);
-    for (size_t at = 0; ok && at < out.size();) { DWORD n = 0; ok = ReadFile(h, &out[at], (DWORD)std::min<size_t>(out.size() - at, 1 << 24), &n, nullptr) && n; at += n; }
-    CloseHandle(h);
-    return ok;
-}
+static bool ReadBytes(const std::wstring& path, std::string& out) { return ReadWhole(path, out) && out.size() < 200u * 1024 * 1024; }
 static void PutPicture(const std::string& data, bool ask) {
     std::string ext;
     int w = 0, h = 0;
@@ -839,7 +833,7 @@ static void InsertPicture() {
         o.lpstrTitle = L"Insert Picture";
         o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER | OFN_NOCHANGEDIR;
         g_afterDialog = true;
-        if (!GetOpenFileNameW(&o)) return;
+        if (!FileDialog(&o, false)) return;
         p = buf;
     }
     std::string data;
@@ -1655,7 +1649,7 @@ static bool AskDeckPath(std::wstring& out, bool save) {
         o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
     g_afterDialog = true;
-    if (!(save ? GetSaveFileNameW(&o) : GetOpenFileNameW(&o))) return false;
+    if (!FileDialog(&o, save)) return false;
     out = buf;
     if (save && Extension(out) != std::wstring(L".") + ext) out += std::wstring(L".") + ext;
     return true;
@@ -1672,6 +1666,7 @@ bool SaveDeckTo(const std::wstring& path) {
     if (!ok) { Ask(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
     EndTyping();
     g_fileTime = FileTimeOf(path);
+    GuardSaved(KEPT_SLIDES);
     AddRecent(path);
     RefreshRecentMenu();
     Title();
@@ -1697,6 +1692,7 @@ static bool MayLeave() {
 }
 static bool MakeWindow();
 static void Started(const std::wstring& say) {
+    GuardSaved(KEPT_SLIDES);
     g_s = 0;
     g_o = 0;
     g_r = g_c = -1;
@@ -2330,7 +2326,8 @@ static LRESULT CALLBACK DeckProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_fromMenu = false;
         return 0;
     case WM_CLOSE: if (g_show) { EndShow(); return 0; } if (MayLeave()) CloseDeckWindow(); g_afterDialog = false; return 0;
-    case WM_QUERYENDSESSION: return g_deck.Modified() ? FALSE : TRUE;
+    case WM_QUERYENDSESSION: GuardKeepAll(); return TRUE;
+    case WM_ENDSESSION: if (w) EndSession(); return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
@@ -2366,6 +2363,13 @@ void ShowDeck() {
     ShowWindow(g_slideWin, IsIconic(g_slideWin) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(g_slideWin);
 }
+// The open presentation is a copy of unsaved work that belongs to this file.
+void DeckWasKept(const std::wstring& path) {
+    g_deck.path = path;
+    g_deck.NeedsSaving();
+    g_fileTime = FileTimeOf(path);
+    Title();
+}
 void CloseDeckWindow() {
     if (g_show) { HWND s = g_show; g_show = nullptr; DestroyWindow(s); }
     HWND h = g_slideWin;
@@ -2378,6 +2382,7 @@ void CloseDeckWindow() {
     g_deck = Deck();
     g_shown.clear();
     g_model.clear();
+    GuardSaved(KEPT_SLIDES);
     WindowClosed();
 }
 bool SlideKeys(MSG* msg) {

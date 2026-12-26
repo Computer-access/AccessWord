@@ -46,6 +46,8 @@ int Msg(const std::wstring& text, UINT flags, HWND owner = nullptr);
 bool Prompt(const std::wstring& title, const std::wstring& label, std::wstring& value, HWND owner = nullptr);
 void ShowText(const std::wstring& title, const std::wstring& body, HWND owner = nullptr);
 bool TestInput(std::wstring& v);  // the next answer of the self-test
+struct tagOFNW;
+bool FileDialog(struct tagOFNW* o, bool save);  // Open or Save As; the name can be typed when Windows has no window
 void AddRecent(const std::wstring& path);
 void RefreshRecentMenu();
 bool IsHighContrast();

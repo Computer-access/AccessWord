@@ -14,6 +14,7 @@ bool OpenDeck(const std::wstring& path, bool quiet);  // false: could not be ope
 void NewDeck();
 void AskDeck();                   // Open PowerPoint Presentation...
 bool DeckOpen();
+void DeckWasKept(const std::wstring& path);  // the open one is a copy of unsaved work
 void ShowDeck();                  // brings its window to the front
 bool SlideKeys(MSG* msg);         // the message loop: shortcuts of this window
 

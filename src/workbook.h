@@ -101,7 +101,7 @@ public:
 
     void New();
     bool Load(const std::wstring& path, std::wstring& err);
-    bool Save(const std::wstring& path, std::wstring& err);
+    bool Save(const std::wstring& path, std::wstring& err, bool copy = false);  // copy: the open file stays the one it was
 
     // reading
     const Cell* At(int s, int r, int c) const;

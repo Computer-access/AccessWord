@@ -23,7 +23,10 @@
 #include "chart.h"
 #include "check.h"
 #include "docx.h"
+#include "files.h"
+#include "guard.h"
 #include "ownedit.h"
+#include "recover.h"
 #include "render.h"
 #include "resource.h"
 #include "scripts.h"
@@ -86,13 +89,22 @@ struct Settings {
 static const IID kIID_ITextDocument = {0x8CC497C0, 0xA1DF, 0x11CE, {0x80, 0x98, 0x00, 0xAA, 0x00, 0x47, 0xBE, 0x5D}};
 
 // ---------------------------------------------------------------- settings
-static std::wstring SettingsPath() {
-    wchar_t buf[MAX_PATH];
-    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_APPDATA | CSIDL_FLAG_CREATE, nullptr, 0, buf))) return L"AccessWord.ini";
-    std::wstring dir = std::wstring(buf) + L"\\AccessWord";
+// %APPDATA%\AccessWord, or a folder in the temporary files when Windows does not tell it.
+std::wstring AppFolder() {
+    static std::wstring dir;
+    if (!dir.empty()) return dir;
+    wchar_t buf[MAX_PATH + 1];
+    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_APPDATA | CSIDL_FLAG_CREATE, nullptr, 0, buf))) {
+        DWORD n = GetEnvironmentVariableW(L"APPDATA", buf, MAX_PATH);
+        if (!n || n >= MAX_PATH) GetTempPathW(MAX_PATH, buf);
+    }
+    dir = buf;
+    while (!dir.empty() && dir.back() == L'\\') dir.pop_back();
+    dir += L"\\AccessWord";
     CreateDirectoryW(dir.c_str(), nullptr);
-    return dir + L"\\settings.ini";
+    return dir;
 }
+static std::wstring SettingsPath() { return AppFolder() + L"\\settings.ini"; }
 
 static std::wstring IniGet(const wchar_t* sec, const wchar_t* key, const wchar_t* def) {
     wchar_t buf[2048];
@@ -161,8 +173,8 @@ static void LoadNvda() {
     std::wstring dir(exe);
     dir = dir.substr(0, dir.find_last_of(L"\\/") + 1);
     const wchar_t* name = sizeof(void*) == 8 ? L"nvdaControllerClient64.dll" : L"nvdaControllerClient32.dll";
-    HMODULE m = LoadLibraryW((dir + name).c_str());
-    if (!m) m = LoadLibraryW((dir + L"lib\\" + name).c_str());
+    HMODULE m = LoadLibraryExW((dir + name).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (!m) m = LoadLibraryExW((dir + L"lib\\" + name).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!m) return;
     g_nvdaSpeak = (NvdaSpeak)(void*)GetProcAddress(m, "nvdaController_speakText");
     g_nvdaCancel = (NvdaVoid)(void*)GetProcAddress(m, "nvdaController_cancelSpeech");
@@ -180,7 +192,41 @@ static CRITICAL_SECTION g_speechLock;
 static HANDLE g_speechEvent;
 static std::vector<SpeechItem> g_speechQueue;
 
+// Windows' own way to give a message to any screen reader (Windows 10 1709 and later). Used when NVDA is not
+// running, so that Narrator and JAWS say the messages too, and when NVDA's own way does not work.
+static struct {
+    HRESULT(WINAPI* host)(HWND, IUnknown**) = nullptr;
+    HRESULT(WINAPI* raise)(IUnknown*, int, int, BSTR, BSTR) = nullptr;
+    BOOL(WINAPI* listening)() = nullptr;
+} g_uia;
+static bool g_nvdaAnswers = false;
+
+static void LoadUia() {
+    HMODULE m = LoadLibraryExW(L"UIAutomationCore.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!m) return;
+    g_uia.host = (HRESULT(WINAPI*)(HWND, IUnknown**))(void*)GetProcAddress(m, "UiaHostProviderFromHwnd");
+    g_uia.raise = (HRESULT(WINAPI*)(IUnknown*, int, int, BSTR, BSTR))(void*)GetProcAddress(m, "UiaRaiseNotificationEvent");
+    g_uia.listening = (BOOL(WINAPI*)())(void*)GetProcAddress(m, "UiaClientsAreListening");
+}
+
+static void Notify(const std::wstring& text, bool interrupt) {
+    if (!g_uia.host || !g_uia.raise || (g_uia.listening && !g_uia.listening())) return;
+    HWND w = GetForegroundWindow();
+    DWORD owner = 0;
+    GetWindowThreadProcessId(w, &owner);
+    if (owner != GetCurrentProcessId()) return;
+    IUnknown* p = nullptr;
+    if (FAILED(g_uia.host(w, &p)) || !p) return;
+    BSTR t = SysAllocString(text.c_str()), id = SysAllocString(L"AccessOffice");
+    g_uia.raise(p, 4, interrupt ? 1 : 2, t, id);  // NotificationKind_Other; ImportantMostRecent or All
+    SysFreeString(t);
+    SysFreeString(id);
+    p->Release();
+}
+
 static DWORD WINAPI SpeechThread(LPVOID) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    LoadUia();
     ULONGLONG lastCheck = 0;
     bool running = false;
     for (;;) {
@@ -192,9 +238,10 @@ static DWORD WINAPI SpeechThread(LPVOID) {
         size_t from = 0;  // an interrupting message makes the ones before it pointless
         for (size_t i = 0; i < q.size(); ++i) if (q[i].cancel) from = i;
         ULONGLONG now = GetTickCount64();
-        if (!running || now - lastCheck > 3000) { running = g_nvdaTest() == 0; lastCheck = now; }
-        if (!running) continue;
+        if (!running || now - lastCheck > 3000) { running = g_nvdaTest && g_nvdaSpeak && g_nvdaTest() == 0; lastCheck = now; }
+        g_nvdaAnswers = running;
         for (size_t i = from; i < q.size(); ++i) {
+            if (!running) { Notify(q[i].text, q[i].cancel); continue; }
             if (q[i].cancel && g_nvdaCancel) g_nvdaCancel();
             g_nvdaSpeak(q[i].text.c_str());
         }
@@ -202,11 +249,26 @@ static DWORD WINAPI SpeechThread(LPVOID) {
 }
 
 static void StartSpeechThread() {
-    if (g_autoTest || !g_nvdaSpeak || !g_nvdaTest) return;
+    if (g_autoTest) return;
     InitializeCriticalSection(&g_speechLock);
     g_speechEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     HANDLE t = CreateThread(nullptr, 0, SpeechThread, nullptr, 0, nullptr);
     if (t) CloseHandle(t); else { CloseHandle(g_speechEvent); g_speechEvent = nullptr; }
+}
+
+// From any thread; the status bar and the self-test do not know about it.
+void SpeakNow(const std::wstring& s) {
+    if (g_autoTest || !g_speechEvent) return;
+    EnterCriticalSection(&g_speechLock);
+    g_speechQueue.push_back({true, s});
+    LeaveCriticalSection(&g_speechLock);
+    SetEvent(g_speechEvent);
+}
+
+std::wstring SpeechState() {
+    if (g_nvdaAnswers) return L"Messages: spoken by NVDA.";
+    if (g_uia.raise) return std::wstring(g_nvdaSpeak ? L"Messages: NVDA is not running" : L"Messages: NVDA's file nvdaControllerClient64.dll is missing") + L", so they go to the screen reader through Windows.";
+    return L"Messages: only on the status bar, because NVDA is not running and this Windows cannot pass them on.";
 }
 
 // A message after a dialog waits a moment: when the dialog closes, the screen reader stops
@@ -592,6 +654,7 @@ void ResetDocument() {
     g_page = 0;
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
     ShowPage(0, 0, 0);
+    GuardSaved(KEPT_WORD);
 }
 
 // ---------------------------------------------------------------- files
@@ -604,36 +667,13 @@ static std::wstring Ext(const std::wstring& p) {
     return e;
 }
 
-static bool ReadAll(const std::wstring& path, std::string& out) {
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER sz;
-    GetFileSizeEx(h, &sz);
-    out.resize((size_t)sz.QuadPart);
-    DWORD got = 0;
-    size_t done = 0;
-    while (done < out.size() && ReadFile(h, &out[done], (DWORD)std::min<size_t>(out.size() - done, 1 << 24), &got, nullptr) && got)
-        done += got;
-    CloseHandle(h);
-    out.resize(done);
-    return true;
-}
+static bool ReadAll(const std::wstring& path, std::string& out) { return ReadWhole(path, out); }
 
 static bool WriteAll(const std::wstring& path, const std::string& data) {
     std::wstring tmp = path + L".awtmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD w = 0;
-    size_t done = 0;
-    bool ok = true;
-    while (ok && done < data.size()) {
-        DWORD want = (DWORD)std::min<size_t>(data.size() - done, 1 << 24);
-        ok = WriteFile(h, data.data() + done, want, &w, nullptr) && w == want;
-        done += w;
-    }
-    CloseHandle(h);
-    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) { DeleteFileW(tmp.c_str()); return false; }
-    return true;
+    if (WriteWhole(tmp, {&data}) && TakePlace(tmp, path)) return true;
+    DeleteFileW(tmp.c_str());
+    return false;
 }
 
 static std::wstring DecodeText(const std::string& b) {
@@ -669,7 +709,9 @@ static std::vector<Para> ParasFromText(const std::wstring& text) {
     return out;
 }
 
+static bool g_opensKept = false;  // a copy of unsaved work is being opened, not a file of the user
 void AddRecent(const std::wstring& path) {
+    if (g_opensKept) return;
     auto& r = g_set.recent;
     r.erase(std::remove_if(r.begin(), r.end(), [&](const std::wstring& x) { return _wcsicmp(x.c_str(), path.c_str()) == 0; }), r.end());
     r.insert(r.begin(), path);
@@ -737,6 +779,7 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     nd.path = path;
     nd.modified = false;
     g_doc = std::move(nd);
+    GuardSaved(KEPT_WORD);
     DropDocUndo();
     g_format = fmt;
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
@@ -758,6 +801,24 @@ bool OpenPath(const std::wstring& path, bool quiet) {
         size_t p = path.find_last_of(L"\\/");
         Speak(L"Opened " + path.substr(p == std::wstring::npos ? 0 : p + 1) + L". " + PageOf(page) + L".");
     }
+    return true;
+}
+
+// A copy of work that was not saved, from a run that ended: it becomes the open document again, under its
+// own name, with changes to save.
+bool OpenKept(const Kept& k) {
+    g_opensKept = true;
+    bool ok = OpenPath(k.file, true);
+    g_opensKept = false;
+    if (!ok) return false;
+    if (k.kind == KEPT_SHEET) { WorkbookWasKept(k.path); return true; }
+    if (k.kind == KEPT_SLIDES) { DeckWasKept(k.path); return true; }
+    g_doc.path = k.path;
+    g_doc.modified = true;
+    std::wstring e = Ext(k.path);
+    g_format = e == L".rtf" ? FMT_RTF : e == L".txt" || e == L".md" || e == L".csv" ? FMT_TXT : FMT_DOCX;
+    ShowPage(std::min(k.page, g_doc.PageCount() - 1), 0, 0);
+    if (!g_autoTest) ShowWordWindow();
     return true;
 }
 
@@ -805,6 +866,7 @@ bool SaveTo(const std::wstring& path) {
     if (!ok) { Msg(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_doc.path = path;
     g_doc.modified = false;
+    GuardSaved(KEPT_WORD);
     for (auto& u : g_docUndo) u.modified = true;  // not what is in the file now
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
     AddRecent(path);
@@ -812,6 +874,28 @@ bool SaveTo(const std::wstring& path) {
     RememberPosition();
     UpdateTitle();
     UpdateStatus();
+    return true;
+}
+
+// The Open and Save As windows of Windows. When one cannot be shown at all, the name can be typed instead.
+bool FileDialog(OPENFILENAMEW* o, bool save) {
+    if (save ? GetSaveFileNameW(o) : GetOpenFileNameW(o)) return true;
+    DWORD e = CommDlgExtendedError();
+    if (!e) return false;  // cancelled
+    if (e == FNERR_INVALIDFILENAME) o->lpstrFile[0] = 0;
+    std::wstring v = o->lpstrFile;
+    for (;;) {
+        if (!Prompt(save ? L"Save As" : L"Open", L"Windows could not show its file window. Type the whole name, for example D:\\Books\\Chapter 1.docx:", v, o->hwndOwner)) return false;
+        while (!v.empty() && (v.back() == L' ' || v.back() == L'"')) v.pop_back();
+        while (!v.empty() && (v[0] == L' ' || v[0] == L'"')) v.erase(0, 1);
+        if (v.empty() || v.size() + 1 >= o->nMaxFile) return false;
+        bool there = GetFileAttributesW(v.c_str()) != INVALID_FILE_ATTRIBUTES;
+        if (!save && !there) { Msg(L"There is no file with this name.", MB_ICONWARNING, o->hwndOwner); continue; }
+        if (save && there && Msg(L"There is a file with this name. Replace it?", MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2, o->hwndOwner) != IDYES) continue;
+        break;
+    }
+    wcscpy(o->lpstrFile, v.c_str());
+    o->nFilterIndex = o->nFilterIndex ? o->nFilterIndex : 1;
     return true;
 }
 
@@ -839,8 +923,7 @@ static bool AskPath(std::wstring& out, bool save) {
                           L"Rich Text (*.rtf)\0*.rtf\0Plain Text (*.txt)\0*.txt\0All Files (*.*)\0*.*\0";
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
-    BOOL ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
-    if (!ok) return false;
+    if (!FileDialog(&ofn, save)) return false;
     out = buf;
     if (save) {
         static const wchar_t* exts[] = {L".docx", L".docx", L".rtf", L".txt"};
@@ -3268,7 +3351,7 @@ static const wchar_t* kKeys =
 static bool KeepsAllPages(int id) {
     return (id >= IDM_FMT_FONT && id <= IDM_FMT_MINUS1) || (id >= IDM_VIEW_STATUS && id <= IDM_VIEW_ZOOMRESET) ||
            (id >= IDM_FILE_NEW && id <= IDM_FILE_SAVEAS) || (id >= IDM_EDIT_UNDO && id <= IDM_EDIT_SELALL) ||
-           id == IDM_TOOLS_SORT || id == IDM_TOOLS_WORDCOUNT || id == IDM_HELP_KEYS || id == IDM_HELP_ABOUT;
+           id == IDM_TOOLS_SORT || id == IDM_TOOLS_WORDCOUNT || id == IDM_HELP_KEYS || id == IDM_HELP_ABOUT || id == IDM_HELP_CHECK;
 }
 
 void ShowAbout(HWND owner) {
@@ -3544,6 +3627,7 @@ void HandleCommand(int id) {
         }
         break;
     case IDM_HELP_KEYS: ShowText(L"Keyboard Shortcuts", kKeys); break;
+    case IDM_HELP_CHECK: ShowText(L"Access Office on This Computer", GuardReport()); break;
     case IDM_HELP_ABOUT: ShowAbout(g_main); break;
     }
     UpdateStatus();
@@ -3952,6 +4036,15 @@ static bool ProtectedEditAllowed(const ENPROTECTED* ep) {
     return true;
 }
 
+static const UINT_PTR kGuardTimer = 0xB7;
+// Windows is closing, or an installer asks to. No questions now: the copies are made (WM_QUERYENDSESSION),
+// and the next start offers them.
+void EndSession() {
+    RememberPosition();
+    SaveSettings();
+    ExitProcess(0);
+}
+
 // ---------------------------------------------------------------- which page editor
 // Windows' Rich Edit is the usual one. It is a part of Windows that Access Word builds on more than on any
 // other, down to details that Microsoft does not promise to keep. So it is tried with a small page first
@@ -4087,6 +4180,12 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
+    case WM_TIMER:
+        if (wp == kGuardTimer) { GuardTimer(); return 0; }
+        break;
+    case WM_WORDKEPT: GuardWordKept(wp, lp); return 0;
+    case WM_QUERYENDSESSION: GuardKeepAll(); return TRUE;  // nothing is lost, so an update need not wait
+    case WM_ENDSESSION: if (wp) EndSession(); return 0;
     case WM_CLOSE:
         if (ConfirmDiscard()) {
             RememberPosition();
@@ -4113,9 +4212,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     std::wstring testLog, testDir, openFile;
+    bool restarted = false;
     for (int i = 1; i < argc; ++i) {
         std::wstring a = argv[i];
         if (a == L"--selftest" && i + 2 < argc) { testLog = argv[i + 1]; testDir = argv[i + 2]; i += 2; g_autoTest = true; }
+        else if (a == L"--restarted") restarted = true;  // by Windows, see GuardStart
         else if (a == L"--editor" && i + 1 < argc) g_editorChoice = argv[++i];
         else openFile = a;
     }
@@ -4140,6 +4241,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     HWND hwnd = CreateWindowExW(0, L"AccessWordMain", L"Access Word", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
                                 1000, 760, nullptr, nullptr, inst, nullptr);
     if (!hwnd) return 1;
+    FilesStart(SpeakNow);
+    GuardStart(restarted);
+    if (restarted && KeptFound().empty()) { GuardEnd(); return 0; }  // nothing to bring back
     if (g_autoTest) {
         int rc = RunSelfTest(testLog, testDir);
         DestroyWindow(hwnd);
@@ -4152,9 +4256,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         UpdateWindow(hwnd);
         if (!openFile.empty() && !other) OpenPath(openFile, false);
     }
+    SetTimer(g_main, kGuardTimer, 5000, nullptr);
+    GuardOffer();
+    if (!g_editorWhy.empty() && IniGet(L"Editor", L"Told", L"") != g_editorWhy) {
+        IniSet(L"Editor", L"Told", g_editorWhy);
+        Msg(L"The page editor of Windows does not work here as Access Word needs it (" + g_editorWhy +
+            L"). Access Word uses its own page editor now. Everything can be written and saved as before; fonts, sizes and bold are kept and spoken, but not shown on the screen.", MB_ICONINFORMATION);
+    }
     HACCEL accel = LoadAcceleratorsW(inst, MAKEINTRESOURCEW(IDR_ACCEL));
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN || msg.message == WM_CHAR || msg.message == WM_COMMAND) GuardKey();
         if (BackspaceWaiting() && (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)) FlushBackspace();
         bool book = WorkbookOpen() && (msg.hwnd == g_book || IsChild(g_book, msg.hwnd));
         bool deck = DeckOpen() && (msg.hwnd == g_slideWin || IsChild(g_slideWin, msg.hwnd) || msg.hwnd == SlideShowWindow());
@@ -4163,6 +4275,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
             DispatchMessageW(&msg);
         }
     }
+    GuardEnd();
     OleUninitialize();
     return (int)msg.wParam;
 }

@@ -1,5 +1,6 @@
 // A presentation as a package of parts, its slides and their objects. See HANDOFF.md, "PowerPoint presentations".
 #include "slides.h"
+#include "files.h"
 
 #include <windows.h>
 
@@ -259,12 +260,9 @@ bool Deck::Load(const std::wstring& p, std::wstring& err) {
     *this = Deck();
     static long count;
     serial_ = ++count;
-    HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) { err = L"The file could not be read."; return false; }
-    unsigned char sig[4] = {0};
-    DWORD got = 0;
-    ReadFile(h, sig, 4, &got, nullptr);
-    CloseHandle(h);
+    unsigned got = 0;
+    unsigned char sig[8] = {0};
+    if (!ReadStart(p, sig, 8, got)) { err = L"The file could not be read."; return false; }
     if (got == 4 && sig[0] == 0xD0 && sig[1] == 0xCF && sig[2] == 0x11 && sig[3] == 0xE0) {
         err = L"It is locked with a password, or it is an old PowerPoint file (.ppt). In PowerPoint, remove the password or save it as a PowerPoint Presentation (.pptx), and open that here.";
         return false;
@@ -317,7 +315,7 @@ void Deck::FindSlides() {
     }
 }
 
-bool Deck::Save(const std::wstring& to, std::wstring& err) {
+bool Deck::Save(const std::wstring& to, std::wstring& err, bool copy) {
     std::wstring ext = to.size() > 5 ? to.substr(to.size() - 5) : L"";
     for (auto& c : ext) c = (wchar_t)towlower(c);
     bool wantMacros = ext == L".pptm" || ext == L".potm" || ext == L".ppsm";
@@ -372,11 +370,12 @@ bool Deck::Save(const std::wstring& to, std::wstring& err) {
     if (!ok) { err = L"A part of the old file could not be read."; return false; }
     std::wstring tmp = to + L".awtmp";
     if (!z.Save(tmp)) { DeleteFileW(tmp.c_str()); err = L"The file could not be written. The disk may be full, or the folder is read only."; return false; }
-    if (!MoveFileExW(tmp.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+    if (!TakePlace(tmp, to)) {
         DeleteFileW(tmp.c_str());
         err = L"The file could not be replaced. It may be open in PowerPoint, or read only.";
         return false;
     }
+    if (copy) return true;
     path = to;
     saved_ = state_;
     EndTyping();

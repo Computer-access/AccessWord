@@ -1,6 +1,8 @@
 // The Excel workbook window: cells with a cursor, a line above them where a cell is edited, and the
 // commands. See HANDOFF.md, "Excel workbooks".
 
+#include "guard.h"
+#include "recover.h"
 #include "sheetui.h"
 
 #include <commctrl.h>
@@ -1484,7 +1486,7 @@ static bool AskBookPath(std::wstring& out, bool save) {
         o.lpstrFilter = L"Excel Workbooks (*.xlsx;*.xlsm)\0*.xlsx;*.xlsm;*.xltx;*.xltm\0All Files (*.*)\0*.*\0";
         o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
-    if (!(save ? GetSaveFileNameW(&o) : GetOpenFileNameW(&o))) return false;
+    if (!FileDialog(&o, save)) return false;
     out = buf;
     if (save && Extension(out) != std::wstring(L".") + ext) out += std::wstring(L".") + ext;
     return true;
@@ -1501,6 +1503,7 @@ bool SaveWorkbookTo(const std::wstring& path) {
     SetCursor(old);
     if (!ok) { Ask(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_fileTime = FileTimeOf(path);
+    GuardSaved(KEPT_SHEET);
     AddRecent(path);
     RefreshRecentMenu();
     Refresh();
@@ -1529,6 +1532,7 @@ static bool MayLeave() {
 
 static bool MakeWindow();
 static void Started(const std::wstring& say) {
+    GuardSaved(KEPT_SHEET);
     ++g_bookId;
     g_clip.book = -1;
     g_sheet = g_wb.firstSheet;
@@ -1567,6 +1571,14 @@ bool OpenWorkbook(const std::wstring& path, bool quiet) {
     if (int k = g_wb.StaleCount()) say += (say.empty() ? L"" : L" ") + Count(k, L"formula", L"formulas") + L" cannot be calculated here.";
     Started(quiet ? L"" : say);
     return true;
+}
+
+// The open workbook is a copy of unsaved work that belongs to this file.
+void WorkbookWasKept(const std::wstring& path) {
+    g_wb.path = path;
+    g_wb.modified = true;
+    g_fileTime = FileTimeOf(path);
+    Refresh();
 }
 
 void AskWorkbook() {
@@ -1986,7 +1998,8 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (MayLeave()) CloseWorkbookWindow();
         return 0;
     }
-    case WM_QUERYENDSESSION: return g_wb.modified ? FALSE : TRUE;
+    case WM_QUERYENDSESSION: GuardKeepAll(); return TRUE;
+    case WM_ENDSESSION: if (w) EndSession(); return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
@@ -2047,6 +2060,7 @@ void CloseWorkbookWindow() {
     DestroyWindow(h);
     g_wb = Workbook();
     g_clip.book = -1;
+    GuardSaved(KEPT_SHEET);
     WindowClosed();
 }
 

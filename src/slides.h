@@ -77,8 +77,9 @@ public:
 
     void New();
     bool Load(const std::wstring& path, std::wstring& err);
-    bool Save(const std::wstring& path, std::wstring& err);
+    bool Save(const std::wstring& path, std::wstring& err, bool copy = false);  // copy: the open file stays the one it was
     bool Modified() const { return state_ != saved_; }
+    void NeedsSaving() { saved_ = -1; }                 // what is open is not in the file of this name
 
     // slides
     int Count() const { return (int)slides_.size(); }

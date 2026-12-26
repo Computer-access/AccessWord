@@ -1,4 +1,5 @@
 #include "workbook.h"
+#include "files.h"
 
 #include <windows.h>
 
@@ -291,12 +292,9 @@ void Workbook::New() {
 
 bool Workbook::Load(const std::wstring& p, std::wstring& err) {
     *this = Workbook();
-    HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) { err = L"The file could not be read."; return false; }
+    unsigned got = 0;
     unsigned char sig[8] = {0};
-    DWORD got = 0;
-    ReadFile(h, sig, 8, &got, nullptr);
-    CloseHandle(h);
+    if (!ReadStart(p, sig, 8, got)) { err = L"The file could not be read."; return false; }
     if (got >= 4 && sig[0] == 0xD0 && sig[1] == 0xCF && sig[2] == 0x11 && sig[3] == 0xE0) {
         err = L"It is locked with a password, or it is an old Excel file (.xls). In Excel, remove the password or save it as an "
               L"Excel Workbook (.xlsx), and open that here.";
@@ -2375,7 +2373,7 @@ std::string Workbook::SheetXml(const Sheet& s, std::map<int, int>& newSst, std::
     return o + "</" + p + "sheetData>" + s.tail;
 }
 
-bool Workbook::Save(const std::wstring& to, std::wstring& err) {
+bool Workbook::Save(const std::wstring& to, std::wstring& err, bool copy) {
     // Excel refuses a file whose name says another kind than its contents
     std::wstring ext = to.size() > 5 ? to.substr(to.size() - 5) : L"";
     bool wantMacros = SameText(ext, L".xlsm") || SameText(ext, L".xltm"), templ = SameText(ext, L".xltx") || SameText(ext, L".xltm");
@@ -2659,11 +2657,12 @@ bool Workbook::Save(const std::wstring& to, std::wstring& err) {
     for (auto& p : out) if (!haveZip_ || !zip_.Find(p.first)) z.Add(p.first, p.second);
     std::wstring tmp = to + L".awtmp";
     if (!z.Save(tmp)) { DeleteFileW(tmp.c_str()); err = L"The file could not be written. The disk may be full, or the folder is read only."; return false; }
-    if (!MoveFileExW(tmp.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+    if (!TakePlace(tmp, to)) {
         DeleteFileW(tmp.c_str());
         err = L"The file could not be replaced. It may be open in Excel, or read only.";
         return false;
     }
+    if (copy) return true;
     path = to;
     modified = false;
     for (auto& u : undo_) u.modified = true;

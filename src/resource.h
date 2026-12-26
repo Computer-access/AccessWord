@@ -184,5 +184,6 @@
 #define IDM_TOOLS_SORT      40704
 #define IDM_HELP_KEYS       40801
 #define IDM_HELP_ABOUT      40802
+#define IDM_HELP_CHECK      40803
 
 #endif
