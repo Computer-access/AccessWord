@@ -1,10 +1,10 @@
+#include "ownedit.h"
 #include "render.h"
 
 #include <richedit.h>
 #include <algorithm>
 
 #include "chart.h"
-#include "ownedit.h"
 
 #ifndef GT_RAWTEXT
 #define GT_RAWTEXT 4

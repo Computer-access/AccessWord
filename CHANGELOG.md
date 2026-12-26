@@ -3,6 +3,26 @@
 ## Unreleased
 - The program is called Access Office now, with three editors: Access Word for documents, Access Sheet for Excel
   workbooks and Access Slides for PowerPoint presentations. The program file, its folder and its settings keep their old name, so an update keeps everything.
+- Less of the program depends on parts of Windows that can change with an update:
+  - The page of Access Word has an editor of its own, next to the one of Windows. At the start the one of Windows is tried out, and if it
+    is missing or works in another way, the program's own takes its place by itself. Tools, Preferences can choose it always.
+  - The letters of Indian scripts, the alphabetical order and the reading and writing of files are the program's own work now. A
+    later Windows gives the same order as today.
+  - Help, Check Access Office on This Computer tells which parts work and which stand-in is in use.
+- Work is not lost and the program does not hang:
+  - A copy of unsaved work is kept every minute, also when Windows restarts for an update. The next start offers it.
+  - After a restart by Windows the program comes back by itself when there is something to bring back.
+  - A file is written next to the old one first and then takes its place, so a failure in the middle leaves the old file whole.
+  - Slow files and printers no longer stop the window. If it ever does not answer, a voice says so, and it is written down in problems.txt.
+  - Messages reach other screen readers too, and NVDA when its own file is missing.
+- Printing (Ctrl+P) in all three editors, on pages the program lays out itself: documents with footnotes, tables, pictures and
+  charts; a sheet or the chosen cells with the headings on every page; slides, notes, 2 or 6 slides on a page, or only the text.
+- Access Word: comments (Shift+F2 writes or changes one, F8 reads it, Alt+Shift+M goes to the next) and new pictures with a
+  description (Ctrl+Shift+P).
+- Access Sheet: comments (Shift+F2, Alt+Shift+M for the list), charts from the chosen cells (Ctrl+Shift+C) that follow the cells,
+  the list of charts read as text (Alt+Shift+C), .csv files opened and saved, and the functions OFFSET and INDIRECT.
+- Access Slides: points and objects that appear one after another in the slide show (Ctrl+Shift+A), the data of charts
+  (Ctrl+Shift+F8), and comments (Shift+F2, Alt+Shift+M for the list).
 - Excel workbooks (.xlsx, .xlsm): Access Sheet opens, changes and saves them in a window of their own. File menu: New
   Excel Workbook, Open Excel Workbook (Ctrl+Shift+O); Ctrl+F6 goes to the next window.
   - The arrows read a cell first and then its name: "₹ 625.00  D2, formula". Merged cells, comments, links and lists of
@@ -14,7 +34,7 @@
   - Sort Rows (F9) by a column, in the order of the script's alphabet. Filter Rows (Ctrl+Shift+L) shows only the rows whose
     column is, contains, or is more or less than a value; Show All Rows brings the others back. Hidden rows are not
     copied, cleared or deleted.
-  - What it does not show (charts, pictures, pivot tables, macros) stays in the file. A formula it cannot
+  - What it does not show (pictures, pivot tables, macros) stays in the file. A formula it cannot
     calculate keeps its value, is told as "value not up to date", and Excel calculates it when it opens the file.
 - PowerPoint presentations (.pptx, .pptm): Access Slides makes, opens, changes, saves and shows them in a window of their
   own. File menu: New PowerPoint Presentation, Open PowerPoint Presentation.
@@ -27,7 +47,7 @@
   - F8 tells all about a slide, an object or the text; Ctrl+Shift+R reads the slide. F7 checks the slides: missing titles and
     descriptions, text that does not fit its place, letters that are too small or hard to see.
   - Slide show (F5, Shift+F5 from this slide): each slide is read, Down and Up read it line by line, N reads the notes.
-  - What it does not change (animations, SmartArt, comments, videos, macros) stays in the file. A digital signature does not
+  - What it does not change (other animations, SmartArt, videos, macros) stays in the file. A digital signature does not
     survive a change, and it says so.
 - Select All (Ctrl+A) asks which text to select: this page only, or all pages. With all pages selected, copy, cut,
   delete, paste, typing, bold and the other formats, font, headings, alignment, lists and sort act on every page.

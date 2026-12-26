@@ -16,6 +16,7 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - Opens and saves .docx; also opens .rtf and .txt.
 - Page by page: Ctrl+Page Down / Ctrl+Page Up, or the arrows at the end of a page. A page turn says only
   "Page 2"; the title has "Page 2 of 10".
+- Prints (Ctrl+P). Comments (Shift+F2) and pictures with a description (Ctrl+Shift+P).
 - Footnotes, endnotes and charts: insert (Ctrl+Shift+F / E / C), read (F8), edit (Shift+F8), list (Ctrl+F8).
 - Tables read by the app itself: Ctrl+Alt+arrows move from cell to cell and read only that cell.
 - Whole letters in Indian scripts: Left and Right move over ಕಾ, ರ್ಯ, क्ष as one letter, and Backspace says
@@ -34,7 +35,8 @@ Ctrl+Shift+O opens a workbook in a window of its own; F1 there lists its keys.
 - Shift+F3 chooses a formula: find it by its name or by what it does, in English or Kannada, and fill it in box by box.
 - Sort rows (F9) in the order of the script's alphabet, and show only some rows (Ctrl+Shift+L).
 - Sheets, rows and columns, copy and fill, number formats, find and replace, undo.
-- Charts, pictures, pivot tables, macros and everything else it does not show stay in the file.
+- Comments (Shift+F2), charts from cells (Ctrl+Shift+C) and read as text (Alt+Shift+C), printing (Ctrl+P), .csv files.
+- Pictures, pivot tables, macros and everything else it does not show stay in the file.
 
 ## Access Slides
 File > New or Open PowerPoint Presentation, in a window of its own; F1 there lists its keys.
@@ -44,8 +46,16 @@ File > New or Open PowerPoint Presentation, in a window of its own; F1 there lis
   Slides From Text makes many slides at once.
 - Pictures with a description, tables, charts, shapes, text boxes, links, speaker notes, layouts, colors, transitions.
 - Check Slides (F7) tells what a sighted person would notice: text that does not fit, small letters, weak colors.
-- Slide show (F5) that reads each slide, line by line if you like, with your notes.
-- Animations, SmartArt, comments, videos, macros and everything else it does not change stay in the file.
+- Slide show (F5) that reads each slide, line by line if you like, with your notes. Points can appear one after another (Ctrl+Shift+A).
+- Comments (Shift+F2), the data of charts (Ctrl+Shift+F8), printing of slides, notes, handouts or the text alone (Ctrl+P).
+- Other animations, SmartArt, videos, macros and everything else it does not change stay in the file.
+
+## Steady through Windows updates
+- The parts most likely to change with Windows have a stand-in inside the program: the page editor, the letters of Indian
+  scripts, the alphabetical order. It tries the page editor of Windows at the start and takes its own when something is wrong.
+- Unsaved work is copied every minute and when Windows restarts, and is offered at the next start.
+- Help > Check Access Office on This Computer tells what works.
+- The same self-test runs on several versions of Windows, also once a week.
 
 ## Install
 Download `AccessWord-Setup-<version>.exe` from the [releases](../../releases) and run it.
@@ -72,7 +82,7 @@ Approvers: owners of the organization.
 
 ## Privacy
 Access Office sends nothing over the network. It keeps its settings and the last read page of each document in
-`%APPDATA%\AccessWord\settings.ini` on your computer.
+`%APPDATA%\AccessWord\settings.ini` on your computer, and copies of unsaved work in `%APPDATA%\AccessWord\Recovery` until you save.
 
 ## Licence
 GNU General Public License 3.0, see [LICENSE](LICENSE).
