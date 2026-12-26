@@ -1,10 +1,10 @@
 # Changelog
 
 ## Unreleased
-- The program is called Access Office now, with two editors: Access Word for documents and Access Sheet for Excel
-  workbooks. The program file, its folder and its settings keep their old name, so an update keeps everything.
+- The program is called Access Office now, with three editors: Access Word for documents, Access Sheet for Excel
+  workbooks and Access Slides for PowerPoint presentations. The program file, its folder and its settings keep their old name, so an update keeps everything.
 - Excel workbooks (.xlsx, .xlsm): Access Sheet opens, changes and saves them in a window of their own. File menu: New
-  Excel Workbook, Open Excel Workbook (Ctrl+Shift+O); Ctrl+F6 goes between the Word document and the workbook.
+  Excel Workbook, Open Excel Workbook (Ctrl+Shift+O); Ctrl+F6 goes to the next window.
   - The arrows read a cell first and then its name: "₹ 625.00  D2, formula". Merged cells, comments, links and lists of
     values are told. Ctrl+Shift+W says where you are, with the headings of the column and row; F8 tells all about a cell.
   - Typing, undo and redo, formulas with more than 220 functions, copy, cut and paste, fill down and right, find and
@@ -16,6 +16,19 @@
     copied, cleared or deleted.
   - What it does not show (charts, pictures, pivot tables, macros) stays in the file. A formula it cannot
     calculate keeps its value, is told as "value not up to date", and Excel calculates it when it opens the file.
+- PowerPoint presentations (.pptx, .pptm): Access Slides makes, opens, changes, saves and shows them in a window of their
+  own. File menu: New PowerPoint Presentation, Open PowerPoint Presentation.
+  - The window has the list of slides, the list of objects on the slide in reading order, and the text of the object.
+    Enter goes in, Escape goes back, F6 to the next part. Ctrl+Page Down and Ctrl+Page Up change the slide from anywhere.
+  - Ctrl+M makes a slide and puts you in its title; Ctrl+Enter goes to the next box, and after the last one to a new slide.
+    Tab and Shift+Tab change the level of a point and say it. Slides From Text makes many slides from a typed text.
+  - Text boxes, pictures with a description, tables, charts, shapes, links, speaker notes (F4), layouts, colors, background,
+    transitions, bullets, numbers, font, size, color, alignment, place and size, find and replace, undo and redo.
+  - F8 tells all about a slide, an object or the text; Ctrl+Shift+R reads the slide. F7 checks the slides: missing titles and
+    descriptions, text that does not fit its place, letters that are too small or hard to see.
+  - Slide show (F5, Shift+F5 from this slide): each slide is read, Down and Up read it line by line, N reads the notes.
+  - What it does not change (animations, SmartArt, comments, videos, macros) stays in the file. A digital signature does not
+    survive a change, and it says so.
 - Select All (Ctrl+A) asks which text to select: this page only, or all pages. With all pages selected, copy, cut,
   delete, paste, typing, bold and the other formats, font, headings, alignment, lists and sort act on every page.
   Ctrl+Z brings the document back, one step for each command.

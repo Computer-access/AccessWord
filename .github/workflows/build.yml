@@ -56,6 +56,7 @@ jobs:
           New-Item -ItemType Directory -Force $dir | Out-Null
           python tests\make_word_like.py $dir
           python tests\make_excel_like.py $dir
+          python tests\make_powerpoint_like.py $dir
           $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--selftest', "$dir\selftest.txt", $dir -PassThru
           $null = $p.Handle
           $done = $p.WaitForExit(600000)

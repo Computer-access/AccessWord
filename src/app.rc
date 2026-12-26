@@ -1,6 +1,7 @@
 #include <windows.h>
 #include "resource.h"
 #include "sheet.rc"
+#include "slides.rc"
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
 IDI_APP ICON "app.ico"
@@ -40,7 +41,9 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "New &Excel Workbook",          IDM_BOOK_NEW
         MENUITEM "Open Exce&l Workbook...\tCtrl+Shift+O", IDM_BOOK_OPEN
-        MENUITEM "Go to the &Workbook Window\tCtrl+F6", IDM_BOOK_SWITCH
+        MENUITEM "New Po&werPoint Presentation",  IDM_DECK_NEW
+        MENUITEM "Open Powe&rPoint Presentation...", IDM_DECK_OPEN
+        MENUITEM "Nex&t Window\tCtrl+F6",        IDM_BOOK_SWITCH
         MENUITEM SEPARATOR
         MENUITEM "Page Set&up...",               IDM_FILE_PAGESETUP
         MENUITEM SEPARATOR

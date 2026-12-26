@@ -11,7 +11,7 @@ BEGIN
         MENUITEM "Save &As...\tCtrl+Shift+S",        IDX_SAVEAS
         MENUITEM SEPARATOR
         MENUITEM "Workbook &Information...",         IDX_INFO
-        MENUITEM "&Word Document Window\tCtrl+F6",   IDX_WORD
+        MENUITEM "Next &Window\tCtrl+F6",            IDX_WORD
         MENUITEM SEPARATOR
         MENUITEM "&Close Workbook\tCtrl+F4",         IDX_CLOSE
     END

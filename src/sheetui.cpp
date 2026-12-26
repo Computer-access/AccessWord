@@ -1450,7 +1450,7 @@ static const wchar_t* kSheetKeys =
     L"\r\nFiles and finding\r\n"
     L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+F4 close the workbook\r\n"
     L"Ctrl+F find, F3 / Ctrl+F3 next / previous, Ctrl+H replace\r\n"
-    L"Ctrl+F6: to the Word document window and back\r\n";
+    L"Ctrl+F6: the other windows\r\n";
 
 // ---------------------------------------------------------------- files
 static std::wstring Extension(const std::wstring& p) {
@@ -1584,7 +1584,7 @@ void SheetCommand(int id) {
     case IDX_OPEN: AskWorkbook(); return;
     case IDX_SAVE: SaveBook(false); break;
     case IDX_SAVEAS: SaveBook(true); break;
-    case IDX_WORD: ShowWordWindow(); break;
+    case IDX_WORD: NextWindow(g_book); break;
     case IDX_CLOSE: PostMessageW(g_book, WM_CLOSE, 0, 0); break;
     case IDX_INFO: Information(); break;
     case IDX_UNDO: UndoRedo(true); break;
@@ -2047,7 +2047,7 @@ void CloseWorkbookWindow() {
     DestroyWindow(h);
     g_wb = Workbook();
     g_clip.book = -1;
-    WorkbookClosed();
+    WindowClosed();
 }
 
 bool SheetKeys(MSG* msg) {

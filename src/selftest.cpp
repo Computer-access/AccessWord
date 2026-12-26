@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "sheetui.h"
+#include "slideui.h"
 #include "app.h"
 #include "chart.h"
 #include "docx.h"
@@ -1372,6 +1373,7 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestSort();
     TestAnnouncements();
     TestWorkbooks(workDir, Check);
+    TestSlides(workDir, Check);
     TestNewDocument(workDir);
     TestBigDocument(workDir);
     TestWordSample(workDir);

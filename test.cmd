@@ -20,6 +20,9 @@ python "%~dp0tests\make_word_like.py" "%WORK%" >> "%OUT%" 2>&1
 echo Making a sample workbook written like Excel writes it...
 python "%~dp0tests\make_excel_like.py" "%WORK%" >> "%OUT%" 2>&1
 
+echo Making a sample presentation written like PowerPoint writes it...
+python "%~dp0tests\make_powerpoint_like.py" "%WORK%" >> "%OUT%" 2>&1
+
 echo Running the self-test...
 start /wait "" "%~dp0build\AccessWord.exe" --selftest "%WORK%\selftest.txt" "%WORK%"
 set "RC=%errorlevel%"

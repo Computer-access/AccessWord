@@ -1,6 +1,6 @@
 # Access Office 2.5.0 – handoff
 
-Access Office is the name of the program; its editors are Access Word (documents) and Access Sheet (workbooks). The
+Access Office is the name of the program; its editors are Access Word (documents), Access Sheet (workbooks) and Access Slides (presentations). The
 repository, `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and the version
 information's ProductName (used for signing) keep the first name, AccessWord, so that updates and settings go on working.
 
@@ -27,6 +27,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `render.*` one page → RTF for the Rich Edit; read back via a hidden Rich Edit. Headings are encoded as
   paragraph space-before 241–249; markers `[1]`, `[E1]`, `[Chart 1: …]` are protected text mapped by `RenderMap`.
 - `workbook.*`, `formula.*`, `numfmt.*`, `sheetui.*`, `gridacc.*`, `fnlist.*`, `sheetdlg.*` Excel workbooks (Access Sheet), see the end of this file.
+- `slides.*`, `slidetext.cpp`, `slidetpl.cpp`, `slidedraw.*`, `slideui.*`, `slidepic.cpp`, `xdom.*` PowerPoint presentations (Access Slides), see the end of this file.
 - `main.cpp` UI: window, menus, dialogs, commands, page merge (`MergePage`: unchanged prefix/suffix blocks kept),
   find/replace across pages, navigation, NVDA speech. `selftest.cpp` self-test (dialog answers via `g_testInputs`).
 - Settings: `%APPDATA%\AccessWord\settings.ini` (not read/written in self-test except defaults).
@@ -164,3 +165,28 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `sheettest.cpp` self-test with `tests/make_excel_like.py`. The saved files were also checked with the Open XML SDK and
   LibreOffice, not with Excel itself.
 - Not done: new charts, editing comments, printing, .xls, .xlsb, .csv as cells.
+
+## PowerPoint presentations (unreleased)
+- A window of its own (`AccessWordSlides`, `slideui.cpp`). `OpenPath` sends .pptx/.pptm/.ppsx/.potx to `OpenDeck`. One presentation
+  at a time. `NextWindow` (Ctrl+F6) and `WindowClosed` in `main.cpp` know the three windows; the program ends with the last one.
+- `slides.*` keeps the file as its parts (`Deck`). A part nobody changed is copied from the old zip as it was. A changed part is an XML
+  tree (`xdom.*`) that keeps everything it does not know. `Edit(part)` copies the tree once per undo step, and a step keeps the old
+  trees, so undo gives back exactly what was there. The self-test types in one title and compares all other parts byte for byte.
+- Parts that nothing uses any more are left out when saving, but only when this program took them out of use.
+- `slidetext.cpp`: a text body as paragraphs and runs. In the program a paragraph ends with \n, a line break inside it is \v, an
+  equation or another unknown thing is U+FFFC and cannot be typed over by accident. Looks come from the shape, layout, master and theme.
+- Effects (animation) are kept. Deleting an object or paragraph takes its effects out, moving a paragraph takes them with it.
+- `slidetpl.cpp` the new presentation (8 layouts, 16:9). `slidedraw.*` draws a slide with GDI and GDI+: preview, slide show, and the
+  measuring behind "the text does not fit". It is close to PowerPoint, not the same (no shadows, effects, 3D, chart details).
+- The three parts of the window are a LISTBOX, a LISTBOX and a plain EDIT, each with a STATIC before it for its name, so NVDA reads them
+  itself. `Sync` touches only the lines that changed. The app adds only what NVDA cannot know: level, bullet, what a command did.
+- A list box that gets the focus sends two focus events, the window's and its line's; when 20 ms lie between them NVDA reads the line
+  twice. `ListProc` keeps WM_SETFOCUS from the list box until the next key or change of line (`g_asleep`, `Awake`). `Own` marks the
+  words of the chosen line in a message, and `Say` leaves them out when the list reads that line itself (`g_listReads`).
+- Backspace inside a letter works as in the Word window (`BackspaceSign`). The slide show has the role "graphic", or NVDA would read
+  the drawn letters as well. All of this was checked with the real NVDA (its log, 2026-12-26, synthesizer "silence").
+- The box shows \r\n; `TakeTyping` (EN_CHANGE) finds what is different and changes only that in the presentation.
+- Charts made here get a small workbook (`ChartBook`), so PowerPoint can edit their data.
+- `slidetest.cpp` self-test with `tests/make_powerpoint_like.py`. Saved files were also checked with the Open XML SDK, python-pptx and
+  LibreOffice, not with PowerPoint itself.
+- Not done: making or playing animations, writing comments, changing SmartArt and the data of charts, the slide master, grouping, printing, .ppt.

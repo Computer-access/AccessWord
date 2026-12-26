@@ -3,6 +3,7 @@
 Office programs for screen reader users, in one small program (`AccessWord.exe`, its name in earlier versions):
 - **Access Word**: Word documents (.docx), made for very large books of 1000 to 2000 pages.
 - **Access Sheet**: Excel workbooks (.xlsx, .xlsm), with more than 200 formulas to choose from a list.
+- **Access Slides**: PowerPoint presentations (.pptx, .pptm), made, read, checked and shown with the keyboard.
 
 ## Access Word
 One page at a time is in the editor, so even the biggest book opens at once and every key answers
@@ -34,6 +35,17 @@ Ctrl+Shift+O opens a workbook in a window of its own; F1 there lists its keys.
 - Sort rows (F9) in the order of the script's alphabet, and show only some rows (Ctrl+Shift+L).
 - Sheets, rows and columns, copy and fill, number formats, find and replace, undo.
 - Charts, pictures, pivot tables, macros and everything else it does not show stay in the file.
+
+## Access Slides
+File > New or Open PowerPoint Presentation, in a window of its own; F1 there lists its keys.
+- Three parts: the slides, the objects of the slide in reading order, and the text of the object. F6, Enter and Escape
+  go between them. Each is an ordinary list or text box, so the screen reader reads it by itself.
+- Type a presentation without leaving the keys: Ctrl+M a new slide, Ctrl+Enter the next box or slide, Tab a lower level.
+  Slides From Text makes many slides at once.
+- Pictures with a description, tables, charts, shapes, text boxes, links, speaker notes, layouts, colors, transitions.
+- Check Slides (F7) tells what a sighted person would notice: text that does not fit, small letters, weak colors.
+- Slide show (F5) that reads each slide, line by line if you like, with your notes.
+- Animations, SmartArt, comments, videos, macros and everything else it does not change stay in the file.
 
 ## Install
 Download `AccessWord-Setup-<version>.exe` from the [releases](../../releases) and run it.

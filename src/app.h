@@ -34,6 +34,12 @@ void FlushBackspace();
 void SetCaret(LONG c);
 int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir);
 
+// whole letters of Indian scripts, for every text box
+std::vector<char> LetterStops(const std::wstring& t, LONG a, LONG b);  // where a letter begins
+bool PlainLetter(wchar_t c);
+std::wstring SignWord(wchar_t c);
+UINT BackspaceWait();
+
 // used by the workbook window (sheetui.cpp)
 void SendSpeech(const std::wstring& s, bool interrupt);
 int Msg(const std::wstring& text, UINT flags, HWND owner = nullptr);
@@ -45,4 +51,6 @@ void RefreshRecentMenu();
 bool IsHighContrast();
 void ShowAbout(HWND owner);
 void ShowWordWindow();
-void WorkbookClosed();
+void WindowClosed();          // a workbook or presentation was closed: the program ends with its last window
+void NextWindow(HWND from);  // Ctrl+F6
+bool ChartDialog(const std::wstring& title, Chart& chart, HWND owner = nullptr);
