@@ -112,6 +112,7 @@ struct Huff {
 
 bool Inflate(const uint8_t* src, size_t srcLen, std::string& out, size_t expected) {
     Bits b{src, src + srcLen};
+    expected = std::min(expected, srcLen * 1032 + 64);  // more cannot come out; a damaged file can say anything
     out.assign(expected ? expected : srcLen * 4 + 1024, '\0');
     size_t pos = 0;
     auto ensure = [&](size_t n) {
@@ -182,7 +183,7 @@ bool Inflate(const uint8_t* src, size_t srcLen, std::string& out, size_t expecte
         }
         for (;;) {
             int s = lit->Decode(b);
-            if (s < 0) return false;
+            if (s < 0 || b.over > 8) return false;  // a damaged part would go on for ever
             if (s < 256) { ensure(1); out[pos++] = (char)s; continue; }
             if (s == 256) break;
             s -= 257;

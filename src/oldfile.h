@@ -85,6 +85,7 @@ std::string Esc(const std::string& utf8);                             // for tex
 std::string N(long long v);
 std::string Real(double v);
 std::string Hex6(uint32_t rgb);                                       // red first
+std::string CoreOf(const Store& f);                                   // docProps/core.xml: title and writer; "" when there are none
 std::string Zip(const std::vector<std::pair<std::string, std::string>>& parts);  // oldopen.cpp
 
 // Pictures and shapes of Office files (OfficeArt).
