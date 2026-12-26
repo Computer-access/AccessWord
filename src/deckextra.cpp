@@ -274,18 +274,36 @@ std::wstring Deck::SetAppear(int s, int obj, int how) {  // 0: at once, 1: the w
         if (tx) for (auto& k : tx->kids) if (k->Is("a:p")) { bool any = false; for (auto& r : k->kids) any |= r->Is("a:r") || r->Is("a:fld") || (!r->name.empty() && !r->Is("a:pPr") && !r->Is("a:endParaRPr") && !r->Is("a:br")); if (any) paras.push_back(n); ++n; }
         if (paras.empty()) return L"This object has no text whose points could appear one after another.";
     }
+    bool media = false;
+    if (const Node* t = SlideDom(s)->Kid("p:timing")) xd::Look(*t, [&](const Node& k) {
+        if (!k.Is("p:video") && !k.Is("p:audio")) return true;
+        xd::Look(k, [&](const Node& q) { media |= q.Is("p:spTgt") && q.Int("spid") == id; return true; });
+        return false;
+    });
+    if (media) return L"This is a video or a sound. When it appears can only be changed in PowerPoint.";
     DropEffects(s, id, -1, 0);
     if (!how) return L"";
     Node* d = Edit(slides_[s].part);
     int next = 1;
     if (Node* t = d->Kid("p:timing")) xd::Look(*t, [&](const Node& k) { if (k.Is("p:cTn")) next = std::max(next, k.Int("id") + 1); return true; });
     if (!MainSequence(d->Kid("p:timing"))) {
-        d->Drop("p:timing");
         P t = xd::Fragment("<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" restart=\"never\" nodeType=\"tmRoot\"><p:childTnLst><p:seq concurrent=\"1\" nextAc=\"seek\">"
                            "<p:cTn id=\"2\" dur=\"indefinite\" nodeType=\"mainSeq\"><p:childTnLst></p:childTnLst></p:cTn><p:prevCondLst><p:cond evt=\"onPrev\" delay=\"0\"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>"
                            "<p:nextCondLst><p:cond evt=\"onNext\" delay=\"0\"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>");
-        d->Place(t, {"p:cSld", "p:clrMapOvr", "mc:AlternateContent", "p:transition", "p:timing", "p:extLst"});
-        next = 3;
+        // a slide with only a video or a sound has its timing already; the sequence joins it there
+        Node* root = nullptr;
+        if (Node* old = d->Kid("p:timing")) xd::Walk(*old, [&](Node& k) { if (!root && k.Is("p:cTn") && k.Attr("nodeType") == "tmRoot") root = &k; return !root; });
+        if (root) {
+            P seq;
+            xd::Walk(*t, [&](Node& k) { if (!seq && k.Is("p:childTnLst")) seq = k.kids[0]; return !seq; });
+            for (auto& c : seq->kids) if (c->Is("p:cTn")) c->Set("id", std::to_string(next++));
+            Node* in = root->Need("p:childTnLst", {"p:stCondLst", "p:endCondLst", "p:endSync", "p:iterate", "p:childTnLst", "p:subTnLst"});
+            in->kids.insert(in->kids.begin(), seq);
+        } else {
+            d->Drop("p:timing");
+            next = 3;
+            d->Place(t, {"p:cSld", "p:clrMapOvr", "mc:AlternateContent", "p:transition", "p:timing", "p:extLst"});
+        }
     }
     Node* list = const_cast<Node*>(MainSequence(d->Kid("p:timing")))->Need("p:childTnLst", {"p:stCondLst", "p:endCondLst", "p:endSync", "p:iterate", "p:childTnLst", "p:subTnLst"});
     std::string sid = std::to_string(id);
