@@ -1,41 +1,43 @@
 name: tmp-store
 on: pull_request
-permissions: {contents: read}
+permissions: {contents: read, actions: read}
 jobs:
-  build:
-    runs-on: windows-latest
+  try:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        part: [selftest-windows, use, files, nvda]
+        include:
+          - {os: windows-11-arm, part: use}
+          - {os: windows-11-arm, part: files}
     steps:
       - uses: actions/checkout@v4
-      - id: msys2
-        uses: msys2/setup-msys2@v2
-        with: {msystem: MINGW64, update: false, install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils}
-      - shell: cmd
-        run: |
-          set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
-          call build.cmd
-      - run: python store/make_msix.py
-      - uses: actions/upload-artifact@v4
-        with: {name: tmp-package, path: build/AccessOffice-*.msix, retention-days: 1}
+      - uses: actions/download-artifact@v4
+        with: {name: store-package, path: build, run-id: 51911450756, github-token: "${{ github.token }}"}
+      - if: matrix.part == 'nvda'
+        run: choco install nvda -y --no-progress | Select-Object -Last 3
+      - run: python store/test_package.py ${{ matrix.part }}
   shots:
-    needs: build
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: tmp-package, path: build}
+        with: {name: store-package, path: build, run-id: 51911450756, github-token: "${{ github.token }}"}
       - run: powershell -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force"
       - run: python store/test_package.py shots
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: tmp-shots, path: build/shots/*.png, retention-days: 3}
   cert:
-    needs: build
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: tmp-package, path: build}
+        with: {name: store-package, path: build, run-id: 51911450756, github-token: "${{ github.token }}"}
       - shell: pwsh
         run: |
           $x = Get-Content "$env:windir\schemas\CodeIntegrity\ExamplePolicies\SmartAppControl.xml" -Raw

@@ -47,8 +47,9 @@ def ids(name):
 
 # ---------------------------------------------------------------- Windows
 def powershell(script):
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}  # that of PowerShell 7 hides the parts of this one
     r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     if r.returncode:
         raise SystemExit(f"FAIL  {script}\n{r.stdout}\n{r.stderr}")
     return r.stdout.strip()
