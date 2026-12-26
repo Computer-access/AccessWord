@@ -149,6 +149,10 @@ static void TestTools(const std::wstring& dir) {
     CommitPage();
     Is(Words(g_doc), L"Hello world. The cat sat, helo COVID 19 a@b.com the\n", L"spelling: change, change all, leave");
     Has(say, L"3 words changed", L"what spelling says at the end");
+    SetCaret(20);
+    g_testInputs = {L"skip"};
+    Has(WordHeard(IDG_SPELLING), L"The spelling is checked.", L"spelling from the middle goes round to the beginning");
+    Check(g_testInputs.empty(), L"and finds the word that is left");
     // the whole text, and going to a place in it
     ResetDocument();
     for (int i = 0; i < 40; ++i) { Block b; Run r; r.text = L"Paragraph number " + std::to_wstring(i + 1) + L" of the text"; b.p.runs = {r}; if (i == 0) g_doc.blocks.clear(); g_doc.blocks.push_back(b); }
@@ -237,7 +241,7 @@ static void TestTools(const std::wstring& dir) {
     Type({{L"Wrng list"}});
     Go(L"A1");
     g_testInputs = {L"skip"};
-    Has(SheetHeard(IDG_SPELLING), L"checked up to the end", L"spelling in a sheet");
+    Has(SheetHeard(IDG_SPELLING), L"spelling is checked", L"spelling in a sheet");
     g_testInputs.clear();
     g_wb.modified = false;
     CloseWorkbookWindow();

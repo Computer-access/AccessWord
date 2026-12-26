@@ -1445,7 +1445,7 @@ void SlidesSpelling() {
     auto v = AllTexts();
     size_t from = 0;
     while (from + 1 < v.size() && (v[from].slide < g_s || (v[from].slide == g_s && g_o != kNotes && v[from].obj != kNotes && v[from].obj < g_o) || (v[from].slide == g_s && g_o == kNotes && v[from].obj != kNotes))) ++from;
-    v.erase(v.begin(), v.begin() + from);
+    std::rotate(v.begin(), v.begin() + from, v.end());        // the ones before the cursor come at the end
     SpellDoc d;
     d.parts = [&] { return (int)v.size(); };
     d.look = [&](int i) { return g_deck.Text(v[i]); };

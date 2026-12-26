@@ -114,7 +114,7 @@ std::vector<int> QuickMatch(const std::vector<QuickItem>& items, const std::wstr
 }
 
 namespace {
-struct Finder { std::wstring title, label; const std::vector<QuickItem>* items; std::vector<int> now; int chosen = -1; WNDPROC edit = nullptr; };
+struct Finder { std::wstring title, label; const std::vector<QuickItem>* items; std::vector<int> now; int chosen = -1; bool readFirst = true; WNDPROC edit = nullptr; };
 void Fill(HWND h, Finder& f) {
     f.now = QuickMatch(*f.items, ItemText(h, IDC_FN_TEXT));
     HWND l = GetDlgItem(h, IDC_FN_LIST);
@@ -156,7 +156,7 @@ INT_PTR CALLBACK FinderProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SetDlgItemTextW(h, IDC_FN_LABEL, f->label.c_str());
         f->edit = (WNDPROC)SetWindowLongPtrW(GetDlgItem(h, IDC_FN_TEXT), GWLP_WNDPROC, (LONG_PTR)EditProc);
         Fill(h, *f);
-        SetTimer(h, 1, 1200, nullptr);
+        if (f->readFirst) SetTimer(h, 1, 1200, nullptr);
         if (g_autoTest) { std::wstring v; if (TestInput(v)) { SetDlgItemTextW(h, IDC_FN_TEXT, v.c_str()); Fill(h, *f); PostMessageW(h, WM_COMMAND, IDOK, 0); } else PostMessageW(h, WM_COMMAND, IDCANCEL, 0); }
         return TRUE;
     case WM_TIMER: KillTimer(h, 1); Tell(h, *f); return TRUE;
@@ -175,8 +175,9 @@ INT_PTR CALLBACK FinderProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return FALSE;
 }
 }  // namespace
-int QuickPick(HWND owner, const std::wstring& title, const std::wstring& label, const std::vector<QuickItem>& items) {
+int QuickPick(HWND owner, const std::wstring& title, const std::wstring& label, const std::vector<QuickItem>& items, bool readFirst) {
     Finder f{title, label, &items};
+    f.readFirst = readFirst;
     return DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_FINDER), owner, FinderProc, (LPARAM)&f) == IDOK ? f.chosen : -1;
 }
 static void FindCommand(HWND w) {
@@ -184,7 +185,7 @@ static void FindCommand(HWND w) {
     static int clock;
     auto v = CommandsOf(w);
     std::stable_sort(v.begin(), v.end(), [](const QuickItem& a, const QuickItem& b) { auto x = used.find(a.id), y = used.find(b.id); return (x == used.end() ? 0 : x->second) > (y == used.end() ? 0 : y->second); });
-    int k = QuickPick(w, L"Find a Command", L"&Type what you want to do, in English or \x0C95\x0CA8\x0CCD\x0CA8\x0CA1:", v);  // ಕನ್ನಡ
+    int k = QuickPick(w, L"Find a Command", L"&Type what you want to do, in English or \x0C95\x0CA8\x0CCD\x0CA8\x0CA1:", v, false);  // ಕನ್ನಡ
     if (k < 0) return;
     used[v[k].id] = ++clock;
     if (g_autoTest) SendMessageW(w, WM_COMMAND, v[k].id, 0); else PostMessageW(w, WM_COMMAND, v[k].id, 0);
@@ -371,6 +372,7 @@ std::wstring CheckSpelling(HWND owner, SpellDoc& d) {
         SpellPart t = d.get(i);
         size_t p = t.from, a, b;
         while (!stop && NextWord(t.text, p, a, b)) {
+            if (a >= t.to) break;
             std::wstring w = t.text.substr(a, b - a);
             ++looked;
             if (!s.Wrong(w)) continue;
@@ -398,18 +400,21 @@ std::wstring CheckSpelling(HWND owner, SpellDoc& d) {
             }
             if (!d.change(i, a, b, with)) { stop = true; break; }
             ++changed;
+            size_t to = t.to == (size_t)-1 ? t.to : t.to + with.size() - (b - a);
             t = d.get(i);
+            t.to = to;
             p = a + with.size();
         }
     }
     SetCursor(old);
     std::wstring say = changed ? std::to_wstring(changed) + (changed == 1 ? L" word" : L" words") + L" changed. " : L"";
-    if (!stop) say = (looked ? L"The spelling is checked up to the end. " : L"There are no words to check from here to the end. ") + say;
+    if (!stop) say = (looked ? L"The spelling is checked. " : L"There are no words to check. ") + say;
     if (!s.missing.empty()) {
         std::wstring n;
         for (auto& m : s.missing) n += (n.empty() ? L"" : L", ") + m;
         say += L"Not checked: " + n + L". Windows has no dictionary for it on this computer.";
     }
+    while (!say.empty() && say.back() == L' ') say.pop_back();
     return say.empty() ? L"Nothing was changed." : say;
 }
 

@@ -295,7 +295,7 @@ FONT 10, "Nirmala UI"
 BEGIN
     LTEXT           "", IDC_RF_LABEL, 7, 7, 286, 11, SS_NOPREFIX
     EDITTEXT        IDC_RF_VALUE, 7, 20, 286, 14, ES_AUTOHSCROLL
-    LTEXT           "Enter or Down: next field. Up: field before. Page Down and Page Up: next and previous row. Escape: back to the sheet.", -1, 7, 40, 286, 20
+    LTEXT           "Typing replaces the value, F2 changes it. Enter or Down: next field. Page Down, Page Up: next, previous row. Escape: back to the sheet.", -1, 7, 40, 286, 20
     DEFPUSHBUTTON   "Next &Field", IDOK, 7, 75, 54, 14
     PUSHBUTTON      "&Next Row", IDC_RF_NEXT, 65, 75, 54, 14
     PUSHBUTTON      "&Previous Row", IDC_RF_PREV, 123, 75, 54, 14

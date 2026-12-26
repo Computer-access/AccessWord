@@ -15,7 +15,7 @@ bool QuickKeys(MSG* m);                              // the message loop
 bool QuickCommand(QuickWindow where, HWND w, int id);  // true: it was one of these
 
 struct QuickItem { std::wstring text, more; int id = 0; };  // more: other words that find it
-int QuickPick(HWND owner, const std::wstring& title, const std::wstring& label, const std::vector<QuickItem>& items);  // -1: cancelled
+int QuickPick(HWND owner, const std::wstring& title, const std::wstring& label, const std::vector<QuickItem>& items, bool readFirst = true);  // -1: cancelled
 std::vector<QuickItem> CommandsOf(HWND w);           // all commands of the menus of a window
 std::vector<int> QuickMatch(const std::vector<QuickItem>& items, const std::wstring& typed);  // best first
 
@@ -24,7 +24,7 @@ struct ReadPlace { size_t at = 0; int a = 0, b = 0; };
 int ReadWholeText(HWND owner, const std::wstring& title, const std::wstring& text, const std::vector<ReadPlace>& places, size_t start);  // the number of the place, or -1
 
 // Spelling, with the dictionaries of Windows.
-struct SpellPart { std::wstring text; size_t from = 0; };   // from: words before it are passed over
+struct SpellPart { std::wstring text; size_t from = 0, to = (size_t)-1; };   // words before from and at or after to are passed over
 struct SpellDoc {
     std::function<int()> parts;
     std::function<std::wstring(int)> look;                   // may be empty: the text without moving there; parts without mistakes are passed over

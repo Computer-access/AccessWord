@@ -12,6 +12,7 @@ alt+q
 esc
 ctrl+home
 'Ths is teh word 
+ctrl+home
 alt+f7
 !wait 2
 down

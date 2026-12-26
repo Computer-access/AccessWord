@@ -309,7 +309,7 @@ struct Work {
     }
 };
 static void ReadCursor(const std::wstring& before = L"") {
-    std::wstring t = before.empty() ? L"" : before + L". ";
+    std::wstring t = before.empty() ? L"" : before + (before.back() == L'.' ? L" " : L". ");
     t += NewHeads();
     Read(t + HereWords());
 }
@@ -1795,9 +1795,10 @@ void SheetSpelling() {
     if (!g_book) return;
     std::vector<std::pair<int, int>> v;
     for (auto& r : g_wb.sheets[g_sheet].rows) {
-        if (r.first < g_r || r.second.hidden) continue;
-        for (auto& c : r.second.cells) if (c.second.t == V_STR && !c.second.f && (r.first > g_r || c.first >= g_c)) v.push_back({r.first, c.first});
+        if (r.second.hidden) continue;
+        for (auto& c : r.second.cells) if (c.second.t == V_STR && !c.second.f) v.push_back({r.first, c.first});
     }
+    std::rotate(v.begin(), std::lower_bound(v.begin(), v.end(), std::make_pair(g_r, g_c)), v.end());  // from the cursor on, then the ones before it
     LeaveCells();
     SpellDoc d;
     d.parts = [&] { return (int)v.size(); };
@@ -1814,7 +1815,7 @@ void SheetSpelling() {
 }
 
 // ---- one row as a form
-struct RowForm { Area a; bool head; int r, c; std::wstring say; WNDPROC edit = nullptr; };
+struct RowForm { Area a; bool head; int r, c; bool fresh = true; WNDPROC edit = nullptr; };  // fresh: typing replaces the value
 static std::wstring FieldName(const RowForm& f, int c) {
     std::wstring t = f.head ? CellText(g_sheet, f.a.r1, c) : L"";
     return t.empty() ? L"Column " + ColName(c) : t;
@@ -1827,7 +1828,8 @@ static void FormShow(HWND h, RowForm& f, bool rowToo, const std::wstring& before
     std::wstring e;
     for (wchar_t c : v) e += c == L'\n' ? std::wstring(L"\r\n") : std::wstring(1, c);
     SetDlgItemTextW(h, IDC_RF_VALUE, e.c_str());
-    SendDlgItemMessageW(h, IDC_RF_VALUE, EM_SETSEL, 0, -1);
+    SendDlgItemMessageW(h, IDC_RF_VALUE, EM_SETSEL, 0, 0);  // not selected: a screen reader would say so each time
+    f.fresh = true;
     std::wstring s = before + (rowToo ? (f.r > f.a.r2 ? L"New row. " : L"Row " + std::to_wstring(f.r + 1) + L". ") : L"") + name + L": " + (v.empty() ? L"blank" : x && x->f ? CellText(g_sheet, f.r, f.c) + L", formula" : v);
     SendSpeech(s, true);
 }
@@ -1883,7 +1885,12 @@ static LRESULT CALLBACK FormEdit(HWND e, UINT m, WPARAM w, LPARAM l) {
         case VK_UP: FormMove(h, f, 0, -1); return 0;
         case VK_NEXT: FormMove(h, f, 1, 0); return 0;
         case VK_PRIOR: FormMove(h, f, -1, 0); return 0;
+        case VK_DELETE: if (f.fresh && GetWindowTextLengthW(e)) { SetWindowTextW(e, L""); SendSpeech(L"blank", true); f.fresh = false; return 0; } break;
+        case VK_LEFT: case VK_RIGHT: case VK_HOME: case VK_END: case VK_BACK: f.fresh = false; break;
+        case VK_F2: f.fresh = false; SendMessageW(e, EM_SETSEL, 32767, 32767); SendSpeech(L"Change", true); return 0;
     }
+    if (f.fresh && ((m == WM_CHAR && w >= 32 && w != 127) || m == WM_PASTE)) { SetWindowTextW(e, L""); f.fresh = false; }
+    if (m == WM_LBUTTONDOWN) f.fresh = false;
     return CallWindowProcW(f.edit, e, m, w, l);
 }
 static INT_PTR CALLBACK FormProc(HWND h, UINT m, WPARAM w, LPARAM l) {

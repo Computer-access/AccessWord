@@ -4074,10 +4074,12 @@ void WordSpelling() {
     LONG c = Caret();
     while (c > 0 && c <= (LONG)t.size() && !iswspace(t[c - 1])) --c;
     SpellDoc d;
-    d.parts = [&] { return g_doc.PageCount() - first; };
-    d.look = [&](int i) { return PageSearchText(first + i); };
-    auto to = [&](int i) { if (g_page != first + i) ShowPage(first + i, 0, 0); };
-    d.get = [&](int i) { to(i); return SpellPart{EditorSearchText(), i ? 0 : (size_t)c}; };
+    // from the cursor to the end, then from the beginning to the cursor
+    d.parts = [&] { return g_doc.PageCount() + (c > 0); };
+    auto page = [&](int i) { int n = g_doc.PageCount(); return first + i < n ? first + i : std::min(first + i - n, n - 1); };
+    d.look = [&](int i) { return PageSearchText(page(i)); };
+    auto to = [&](int i) { if (g_page != page(i)) ShowPage(page(i), 0, 0); };
+    d.get = [&](int i) { to(i); return SpellPart{EditorSearchText(), i ? 0 : (size_t)c, i && page(i) == first ? (size_t)c : (size_t)-1}; };
     d.show = [&](int i, size_t a, size_t b) { to(i); Select((LONG)a, (LONG)b); };
     d.change = [&](int i, size_t a, size_t b, const std::wstring& with) {
         to(i);

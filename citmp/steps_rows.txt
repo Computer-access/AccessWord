@@ -19,6 +19,9 @@ down
 down
 '44
 down
+f2
+'9
+down
 pgdn
 up
 esc
