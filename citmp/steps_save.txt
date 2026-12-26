@@ -2,12 +2,14 @@
 !start build\test\word_sample.docx
 alt+f
 f
+!wait 1
 !path build\test\w1.pdf
 enter
 !wait 3
 !shot word
 alt+f
 d
+!wait 1
 !path build\test\w1.pdf
 enter
 !wait 2

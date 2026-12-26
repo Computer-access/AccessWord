@@ -101,3 +101,23 @@ ins+down
 !wait 6
 ctrl
 !kill
+!say read on, compared with Notepad
+!cmd python -c "open(r'build\test\plain.txt','w').write('\n'.join('Line number %d of a plain file.' % i for i in range(60)))"
+!cmd start notepad build\test\plain.txt
+!wait 4
+ins+down
+!wait 5
+ctrl
+!cmd taskkill /f /im notepad.exe
+!start build\test\own.pdf
+ins+down
+!wait 5
+ctrl
+ctrl+shift+w
+t
+ctrl+alt+right
+ctrl+alt+down
+ctrl+alt+down
+k
+enter
+back
