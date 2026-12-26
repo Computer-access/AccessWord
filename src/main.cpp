@@ -3966,9 +3966,94 @@ static LONG ParagraphStart() {
 
 static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l);
 
+// To hear how a letter looks, NVDA selects it, asks for the format of the selection and selects again what was
+// selected before. It does so after each word that is typed. A letter that the user types in between would
+// take the place of the selected one, and the cursor would go back: "typed here" became "typer hee". So a
+// screen reader that selects one letter gets the answer about that letter, and the real selection stays.
+// Only when it does not ask for the format, it did want to select the letter.
+static struct { bool on, asked; ULONGLONG when; CHARRANGE r; } g_look;
+static const UINT_PTR kLookTimer = 0xB7;
+
+static bool FormatOf(LONG at, CHARFORMAT2W* f) {
+    ITextDocument* doc = Tom();
+    ITextRange* r = nullptr;
+    ITextFont* t = nullptr;
+    if (!doc || f->cbSize != sizeof(CHARFORMAT2W) || FAILED(doc->Range(at, at + 1, &r)) || !r) return false;
+    bool ok = SUCCEEDED(r->GetFont(&t)) && t;
+    if (ok) {
+        memset((char*)f + sizeof(f->cbSize), 0, sizeof(*f) - sizeof(f->cbSize));
+        LONG v = 0;
+        auto flag = [&](HRESULT hr, DWORD bit) { if (SUCCEEDED(hr) && v != tomUndefined) { f->dwMask |= bit; if (v) f->dwEffects |= bit; } };
+        flag(t->GetBold(&v), CFM_BOLD);
+        flag(t->GetItalic(&v), CFM_ITALIC);
+        flag(t->GetStrikeThrough(&v), CFM_STRIKEOUT);
+        flag(t->GetProtected(&v), CFM_PROTECTED);
+        flag(t->GetHidden(&v), CFM_HIDDEN);
+        flag(t->GetUnderline(&v), CFM_UNDERLINE);
+        if (f->dwEffects & CFE_UNDERLINE) { f->dwMask |= CFM_UNDERLINETYPE; f->bUnderlineType = (BYTE)v; }
+        f->dwMask |= CFM_SUBSCRIPT;  // the same bits as CFM_SUPERSCRIPT
+        if (SUCCEEDED(t->GetSubscript(&v)) && v == tomTrue) f->dwEffects |= CFE_SUBSCRIPT;
+        if (SUCCEEDED(t->GetSuperscript(&v)) && v == tomTrue) f->dwEffects |= CFE_SUPERSCRIPT;
+        float size = 0;
+        if (SUCCEEDED(t->GetSize(&size)) && size > 0) { f->dwMask |= CFM_SIZE; f->yHeight = (LONG)(size * 20 + 0.5f); }
+        if (SUCCEEDED(t->GetWeight(&v)) && v > 0) { f->dwMask |= CFM_WEIGHT; f->wWeight = (WORD)v; }
+        if (SUCCEEDED(t->GetForeColor(&v))) { f->dwMask |= CFM_COLOR; if (v < 0) f->dwEffects |= CFE_AUTOCOLOR; else f->crTextColor = (COLORREF)v; }
+        if (SUCCEEDED(t->GetBackColor(&v))) { f->dwMask |= CFM_BACKCOLOR; if (v < 0) f->dwEffects |= CFE_AUTOBACKCOLOR; else f->crBackColor = (COLORREF)v; }
+        BSTR n = nullptr;
+        if (SUCCEEDED(t->GetName(&n)) && n) { f->dwMask |= CFM_FACE; wcsncpy(f->szFaceName, n, LF_FACESIZE - 1); SysFreeString(n); }
+        f->dwMask |= CFM_CHARSET;
+        f->bCharSet = DEFAULT_CHARSET;
+        t->Release();
+    }
+    r->Release();
+    return ok;
+}
+
+static void LookEnd(HWND h, bool select) {
+    KillTimer(h, kLookTimer);
+    bool now = g_look.on && !g_look.asked && select;
+    g_look.on = false;
+    if (now) CallWindowProcW(g_editProc, h, EM_EXSETSEL, 0, (LPARAM)&g_look.r);
+}
+
+// true: answered here
+static bool LookMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& r) {
+    if (m == WM_TIMER && w == kLookTimer) { LookEnd(h, true); r = 0; return true; }
+    // the user goes on: a letter selected a while ago was meant to be selected
+    if (g_look.on && !g_look.asked && (m == WM_KEYDOWN || m == WM_SYSKEYDOWN || m == WM_COMMAND) && GetTickCount64() - g_look.when > 100) LookEnd(h, true);
+    if (m != EM_EXSETSEL && m != EM_EXGETSEL && m != EM_GETCHARFORMAT && m != EM_SCROLLCARET) return false;
+    if (!(InSendMessageEx(nullptr) & ISMEX_SEND) || IsOwnEditor(h)) return false;  // the program itself
+    if (m == EM_EXSETSEL) {
+        CHARRANGE c = *(const CHARRANGE*)l, real;
+        if (g_look.on && g_look.asked) { LookEnd(h, false); r = c.cpMax; return true; }  // back to what was selected before
+        LookEnd(h, false);
+        CallWindowProcW(g_editProc, h, EM_EXGETSEL, 0, (LPARAM)&real);
+        if (c.cpMin < 0 || c.cpMax != c.cpMin + 1 || (real.cpMin == c.cpMin && real.cpMax == c.cpMax) || !Tom()) return false;
+        g_look.on = true;
+        g_look.asked = false;
+        g_look.when = GetTickCount64();
+        g_look.r = c;
+        SetTimer(h, kLookTimer, 300, nullptr);
+        r = c.cpMax;
+        return true;
+    }
+    if (!g_look.on) return false;
+    if (m == EM_EXGETSEL) { if (g_look.asked) return false; *(CHARRANGE*)l = g_look.r; r = 0; return true; }
+    if (m == EM_SCROLLCARET) { r = 0; return true; }
+    if (!(w & SCF_SELECTION)) return false;
+    g_look.asked = true;
+    SetTimer(h, kLookTimer, 3000, nullptr);
+    auto* f = (CHARFORMAT2W*)l;
+    if (!FormatOf(g_look.r.cpMin, f)) return false;
+    r = f->dwMask;
+    return true;
+}
+
 // The screen reader reads the line the arrows go to, but this editor does not tell it that the
 // line is a heading. The app adds the level when the caret comes into another paragraph.
 static LRESULT CALLBACK EditSubclass(HWND h, UINT m, WPARAM w, LPARAM l) {
+    LRESULT looked;
+    if (LookMessage(h, m, w, l, looked)) return looked;
     if (g_all.on && AllPagesMessage(m, w)) return 0;
     if (m == WM_PASTE || (m == WM_KEYDOWN && (w == 'V' || w == VK_INSERT) && GetKeyState(VK_MENU) >= 0 &&
                           (GetKeyState(VK_CONTROL) < 0) == (w == 'V') && (GetKeyState(VK_SHIFT) < 0) == (w == VK_INSERT))) {
