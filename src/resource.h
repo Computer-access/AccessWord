@@ -200,5 +200,6 @@
 #define IDM_HELP_KEYS       40801
 #define IDM_HELP_ABOUT      40802
 #define IDM_HELP_CHECK      40803
+#define IDM_HELP_GUIDE      40804
 
 #endif

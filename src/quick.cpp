@@ -55,7 +55,7 @@ static const struct { const wchar_t *in, *also; } kAlso[] = {
     {L"keyboard shortcuts", L"ಕೀಲಿ ಸಹಾಯ keys help"}, {L"where am i", L"ಎಲ್ಲಿದ್ದೇನೆ position place"}, {L"read", L"ಓದು speak"}, {L"header", L"ತಲೆಬರಹ top"}, {L"footer", L"ಅಡಿಬರಹ bottom page number"},
     {L"number format", L"ರೂಪ currency percent rupees decimal"}, {L"width", L"ಅಗಲ size"}, {L"transition", L"ಬದಲಾವಣೆ effect"}, {L"notes", L"ಟಿಪ್ಪಣಿ speaker"}, {L"duplicate", L"ನಕಲು copy"},
     {L"group", L"ಗುಂಪು subtotal summary pivot"}, {L"check", L"ಪರಿಶೀಲಿಸು problems errors accessibility"}, {L"changes", L"ಬದಲಾವಣೆ track review accept reject"}, {L"letters", L"ಪತ್ರ mail merge"},
-    {L"preferences", L"ಸೆಟ್ಟಿಂಗ್ settings options"}, {L"window", L"ಕಿಟಕಿ switch"},
+    {L"user guide", L"ಸೂಚನೆ ಕೈಪಿಡಿ ಸಹಾಯ manual help"}, {L"preferences", L"ಸೆಟ್ಟಿಂಗ್ settings options"}, {L"window", L"ಕಿಟಕಿ switch"},
 };
 static void Walk(HMENU m, const std::wstring& path, std::vector<QuickItem>& out, int depth) {
     if (depth > 4) return;

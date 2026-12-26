@@ -260,3 +260,13 @@ What the program takes from Windows, and what happens when it is missing or chan
   first in each window's command switch. The words that find a command are in `kAlso`; add the English word of a new menu item and its Kannada there.
 - `wordmore.*` works on the XML of the whole file: `Rework` in main.cpp saves to memory, changes the parts, loads them again and keeps the document for undo.
 - Spelling uses ISpellChecker; `g_spellTest` replaces it in the self-test.
+
+## Microsoft Store package (3.0.0)
+- `store/make_msix.py` packs `build\AccessWord.exe`, the NVDA DLL and the guide with `store/AppxManifest.xml.in`. The identity comes from
+  `store/identity.txt` or variables on GitHub; without it a test package is made. `.github/workflows/store.yml` builds, installs and uses it.
+- `store/filetypes.txt`: what File Explorer offers the program for. Add an ending there when the program can open a new kind of file, and
+  change `store/STORE_LISTING.md`, which says what opens and what does not.
+- Changes in the program for it: Help > User Guide (`ShowGuide`), because nobody can open the folder of a package, and `FromStore`, which
+  makes Open with Another Program in PDF ask which one: the program itself may be the one Windows uses for PDF files.
+- In a package Windows puts new files of `%APPDATA%` into the package's own folder. The self-test, saving, recovery copies, settings and NVDA's
+  speech were checked inside the package (`store/test_package.py`), and the Windows App Certification Kit passes.

@@ -104,8 +104,12 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 Committers and reviewers: members of the [Computer-access](https://github.com/Computer-access) organization.
 Approvers: owners of the organization.
 
+## Microsoft Store
+`python store/make_msix.py` makes the package for the Microsoft Store from `build\AccessWord.exe`; GitHub does it too (`.github/workflows/store.yml`),
+installs it on Windows and uses it. The steps in Partner Center are in [docs/STORE.md](docs/STORE.md) (Kannada).
+
 ## Privacy
-Accessible Office sends nothing over the network. It keeps its settings and the last read page of each document in
+The full text is in [PRIVACY.md](PRIVACY.md). Accessible Office sends nothing over the network. It keeps its settings and the last read page of each document in
 `%APPDATA%\AccessWord\settings.ini` on your computer, and copies of unsaved work in `%APPDATA%\AccessWord\Recovery` until you save.
 
 ## Licence

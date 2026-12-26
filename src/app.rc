@@ -210,6 +210,7 @@ BEGIN
     BEGIN
         MENUITEM "&Find a Command...\tAlt+Q",    IDG_COMMANDS
         MENUITEM "&Keyboard Shortcuts\tF1",      IDM_HELP_KEYS
+        MENUITEM "&User Guide (Kannada)",         IDM_HELP_GUIDE
         MENUITEM "&Check Accessible Office on This Computer...", IDM_HELP_CHECK
         MENUITEM "&About Accessible Office",          IDM_HELP_ABOUT
     END
