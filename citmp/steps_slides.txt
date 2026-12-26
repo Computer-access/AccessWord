@@ -2,7 +2,6 @@
 shift+f2
 'Is this slide ready?
 tab
-tab
 enter
 !wait 1
 'Ravi
@@ -29,6 +28,7 @@ esc
 ctrl+pgdn
 ctrl+pgdn
 f6
+down
 ctrl+shift+f8
 esc
 ctrl+p

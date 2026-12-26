@@ -54,6 +54,7 @@ jobs:
             copy ..\citmp\validate.cs Program.cs
             dotnet run -- (Get-ChildItem ..\build\test\* -Include *.docx,*.xlsx,*.pptx | ForEach-Object FullName)
           }
+          if ('${{ matrix.os }}${{ matrix.editor }}' -eq 'windows-latestwindows') { python -m pip install -q pymupdf; python citmp\pages.py build\test }
           exit $code
       - uses: actions/upload-artifact@v4
         if: always()

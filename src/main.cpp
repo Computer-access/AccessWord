@@ -1784,7 +1784,7 @@ static void ReadMarker() {
                 pos += len;
             }
         }
-        Speak(L"No footnote, chart or picture at the cursor.");
+        Speak(L"No footnote, chart, picture or comment at the cursor.");
         return;
     }
     if (rp->run->kind == RK_NOTE) Speak(NoteSpeech(rp->run->ref));
@@ -1839,7 +1839,7 @@ static void EditMarker() {
     CommitPage();
     PageLayout L = Layout(g_page);
     const RunPos* rp = MarkerAtCaret(L);
-    if (!rp) { Speak(L"No footnote, chart or picture at the cursor."); return; }
+    if (!rp) { Speak(L"No footnote, chart, picture or comment at the cursor."); return; }
     if (rp->run->kind == RK_NOTE) EditNote(rp->run->ref);
     else EditObject(rp->run->ref);
 }

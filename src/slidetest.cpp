@@ -114,7 +114,7 @@ static void TestSample(const std::wstring& dir) {
     std::wstring file = dir + L"\\powerpoint_sample.pptx";
     if (GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES) { Check(false, L"powerpoint_sample.pptx is missing: run tests\\make_powerpoint_like.py"); return; }
     Check(OpenPath(file, false) && DeckOpen(), L"presentation opens");
-    Has(g_lastSpoken, L"5 slides. 1 comment, read with F8 on the slide. 4 animation effects are not shown here, but stay in the file.", L"what is said on opening");
+    Has(g_lastSpoken, L"5 slides. 1 comment. Alt+Shift+M lists them. 4 animation effects. In the slide show", L"what is said on opening");
     Is(std::to_wstring(SendMessageW(g_slideList, LB_GETCOUNT, 0, 0)), L"5", L"slides in the list");
     Is(Item(g_slideList, 4), L"5. Parts of an argument, hidden", L"hidden slide in the list");
     Is(Item(g_objList, 0), L"Title: ನ್ಯಾಯಶಾಸ್ತ್ರ & Logic", L"first object");

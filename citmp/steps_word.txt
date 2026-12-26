@@ -3,7 +3,6 @@ ctrl+right
 shift+f2
 'Please check this word
 tab
-tab
 enter
 !wait 1
 'Ravi
@@ -11,12 +10,18 @@ enter
 !wait 1
 left
 right
+right
+left
+left
 f8
 esc
+ctrl+shift+w
 shift+f2
 esc
 ctrl+home
 alt+shift+m
+f8
+esc
 f7
 esc
 ctrl+shift+p

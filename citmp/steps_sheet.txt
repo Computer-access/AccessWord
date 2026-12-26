@@ -2,7 +2,6 @@
 shift+f2
 'Look at this total
 tab
-tab
 enter
 !wait 1
 'Ravi
@@ -19,7 +18,11 @@ esc
 ctrl+p
 esc
 right
-'=SUM(OFFSET(A1,0,0,2,1))
+ctrl+home
+f8
+esc
+right
+'=SUM(OFFSET(B2,0,0,2,1))
 enter
 up
 !kill

@@ -1451,8 +1451,8 @@ static void Information() {
     o += Many(g_deck.Count(), L"slide", L"slides") + (hidden ? L", " + std::to_wstring(hidden) + L" of them hidden" : L"") + L"; " + Cm(w) + L" by " + Cm(h) + L" cm\r\n";
     o += Many(words, L"word", L"words") + L", " + Many(pics, L"picture", L"pictures") + L", " + Many(charts, L"chart", L"charts") + L"\r\n";
     o += L"Speaker notes on " + Many(notes, L"slide", L"slides") + L"\r\n";
-    if (cm) o += Many(cm, L"comment", L"comments") + L". They are read with F8 in the list of slides, and stay in the file\r\n";
-    if (fx) o += Many(fx, L"animation effect", L"animation effects") + L". They stay in the file and play in PowerPoint, not in the slide show here\r\n";
+    if (cm) o += Many(cm, L"comment", L"comments") + L". Alt+Shift+M lists them\r\n";
+    if (fx) o += Many(fx, L"animation effect", L"animation effects") + L". They stay in the file. In the slide show here things appear one after another, without movement\r\n";
     if (g_deck.macros) o += L"The presentation has macros. They are kept and do not run here.\r\n";
     if (g_deck.isSigned) o += L"The presentation has a digital signature. Saving a change removes it.\r\n";
     if (g_deck.writeLocked) o += L"The file has a password against changes. Changes are saved under another name.\r\n";
@@ -1777,8 +1777,8 @@ bool OpenDeck(const std::wstring& path, bool quiet) {
     std::wstring say = Many(g_deck.Count(), L"slide", L"slides") + L".", kept, x;
     int fx = 0, cm = 0;
     for (int s = 0; s < g_deck.Count(); ++s) { fx += g_deck.Animations(s); cm += g_deck.Comments(s, x); }
-    if (cm) say += L" " + Many(cm, L"comment", L"comments") + L", read with F8 on the slide.";
-    if (fx) say += L" " + Many(fx, L"animation effect", L"animation effects") + (fx == 1 ? L" is not shown here, but stays in the file." : L" are not shown here, but stay in the file.");
+    if (cm) say += L" " + Many(cm, L"comment", L"comments") + L". Alt+Shift+M lists them.";
+    if (fx) say += L" " + Many(fx, L"animation effect", L"animation effects") + L". In the slide show here things appear one after another, without movement.";
     if (g_deck.isSigned) say += L" The presentation has a digital signature. Saving a change removes it.";
     if (g_deck.writeLocked) say += L" The file has a password against changes. Changes are saved under another name.";
     Started(quiet ? L"" : say);

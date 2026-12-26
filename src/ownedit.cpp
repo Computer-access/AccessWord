@@ -126,6 +126,19 @@ struct Editor {
         a = FromBox((LONG)x);
         b = FromBox((LONG)y);
     }
+    // A selection over more than one row of a table takes whole rows, as in the Rich Edit.
+    void WholeRows(LONG& a, LONG& b) const {
+        LONG n = Size();
+        a = std::max<LONG>(0, std::min(a, n));
+        b = std::max(a, std::min(b, n));
+        if (t.s.find(kRowEnd, a) >= (size_t)b) return;
+        for (LONG i = a; i-- > 0 && t.s[i] != kRowEnd;) if (t.s[i] == kRow) { a = i; break; }
+        for (LONG i = b; i-- > 0 && t.s[i] != kRowEnd;) if (t.s[i] == kRow) {
+            size_t e = t.s.find(kRowEnd, b);
+            if (e != std::wstring::npos) b = std::min<LONG>((LONG)e + 2, n);
+            break;
+        }
+    }
     void SetSel(LONG a, LONG b) {
         if (b < 0 || b > Size()) b = Size();
         if (a < 0) a = b;
@@ -928,7 +941,7 @@ LRESULT Editor::Message(UINT m, WPARAM w, LPARAM l) {
         auto* c = (CHARRANGE*)l;
         if (c->cpMin == 0 && c->cpMax == -1) SetSel(0, Size());
         else if (c->cpMin == c->cpMax && c->cpMin >= 0) { LONG x = Place(std::min(c->cpMin, Size()), false); SetSel(x, x); }
-        else SetSel(c->cpMin, c->cpMax);
+        else { LONG x = c->cpMin, y = c->cpMax < 0 ? Size() : c->cpMax; WholeRows(x, y); SetSel(x, y); }
         TellSel();
         LONG a, b;
         Sel(a, b);
