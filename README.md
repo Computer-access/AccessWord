@@ -1,10 +1,10 @@
-# Access Office
+# Accessible Office
 
-Office programs for screen reader users, in one small program (`AccessWord.exe`, its name in earlier versions):
-- **Access Word**: Word documents (.docx, .doc), made for very large books of 1000 to 2000 pages.
-- **Access Sheet**: Excel workbooks (.xlsx, .xls, .csv), with more than 200 formulas to choose from a list.
-- **Access Slides**: PowerPoint presentations (.pptx, .ppt), made, read, checked and shown with the keyboard.
-- **Access PDF**: PDF files read as text, page after page. The three editors save as PDF too.
+Office programs for screen reader users, in one small program (`AccessWord.exe`: the program was called AccessWord before):
+- **Doc**: Word documents (.docx, .doc), made for very large books of 1000 to 2000 pages.
+- **Sheet**: Excel workbooks (.xlsx, .xls, .csv), with more than 200 formulas to choose from a list.
+- **Slide**: PowerPoint presentations (.pptx, .ppt), made, read, checked and shown with the keyboard.
+- **PDF**: files read as text, page after page. The three editors save as PDF too.
 
 ## Quick in every window
 - Alt+Q finds a command by what it does, in English or Kannada. Ctrl+O opens every kind of file, Ctrl+Shift+O the recent ones.
@@ -13,7 +13,7 @@ Office programs for screen reader users, in one small program (`AccessWord.exe`,
 - Old files (.doc, .xls, .ppt) are read as they are and saved in the new kind. What cannot come along (macros, animations, the inside of
   embedded objects) is said in a message; the old file stays unchanged.
 
-## Access Word
+## Doc
 One page at a time is in the editor, so even the biggest book opens at once and every key answers
 immediately. Footnotes, endnotes and charts stay real Word objects, and the parts you do not change are
 saved exactly as they were.
@@ -40,7 +40,7 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - No shortcut uses Ctrl+Alt (NVDA's keys), except the table arrows.
 - F1 lists every shortcut. The full guide (in Kannada) is [Instruction.txt](Instruction.txt).
 
-## Access Sheet
+## Sheet
 A workbook opens in a window of its own; F1 there lists its keys.
 - Says the heading of a column or row when you come to it. A row as a form (Ctrl+Shift+F) to read or fill a list quickly.
 - Totals for each group, repeated rows, one column into several, and a check for errors.
@@ -51,7 +51,7 @@ A workbook opens in a window of its own; F1 there lists its keys.
 - Comments (Shift+F2), charts from cells (Ctrl+Shift+C) and read as text (Alt+Shift+C), printing (Ctrl+P), .csv files.
 - Pictures, pivot tables, macros and everything else it does not show stay in the file.
 
-## Access Slides
+## Slide
 File > New or Open PowerPoint Presentation, in a window of its own; F1 there lists its keys.
 - Three parts: the slides, the objects of the slide in reading order, and the text of the object. F6, Enter and Escape
   go between them. Each is an ordinary list or text box, so the screen reader reads it by itself.
@@ -67,22 +67,22 @@ File > New or Open PowerPoint Presentation, in a window of its own; F1 there lis
 - The parts most likely to change with Windows have a stand-in inside the program: the page editor, the letters of Indian
   scripts, the alphabetical order. It tries the page editor of Windows at the start and takes its own when something is wrong.
 - Unsaved work is copied every minute and when Windows restarts, and is offered at the next start.
-- Help > Check Access Office on This Computer tells what works.
+- Help > Check Accessible Office on This Computer tells what works.
 - The same self-test runs on several versions of Windows, also once a week.
 
-## Access PDF
+## PDF
 File > Open PDF File, or open a .pdf from any Open window; F1 there lists its keys.
 - The whole file is one text, so the screen reader reads on from page to page. Lines are joined to paragraphs, columns are
   read one after the other, and headers and footers are left out until you ask for them.
 - H, 1 to 6, K, T, G and F go to the next heading, link, table, picture and form field; Shift goes back. Ctrl+Page Down the next page.
 - Bookmarks, headings, links and tables in one list (F7); find; the cells of a table with Ctrl+Alt+arrows.
-- Files with a password open too. The text can be saved as a Word document or text file, or edited in Access Word.
-- File > Save As PDF in Access Word, Access Sheet and Access Slides makes a PDF with its fonts, headings, lists, tables,
+- Files with a password open too. The text can be saved as a Word document or text file, or edited in Doc.
+- File > Save As PDF in Doc, Sheet and Slide makes a PDF with its fonts, headings, lists, tables,
   picture descriptions, notes, links and bookmarks, so that screen readers read it well. Indian scripts included.
 - Pages that are only a picture (scans) need a program with OCR. Forms can be read, not filled in.
 
 ## Install
-Download `AccessWord-Setup-<version>.exe` from the [releases](../../releases) and run it.
+Download `AccessibleOffice-Setup-<version>.exe` from the [releases](../../releases) and run it.
 Windows 10 or 11, 64-bit.
 
 ## Build from the source
@@ -109,7 +109,7 @@ Approvers: owners of the organization.
 installs it on Windows and uses it. The steps in Partner Center are in [docs/STORE.md](docs/STORE.md) (Kannada).
 
 ## Privacy
-The full text is in [PRIVACY.md](PRIVACY.md). Access Office sends nothing over the network. It keeps its settings and the last read page of each document in
+The full text is in [PRIVACY.md](PRIVACY.md). Accessible Office sends nothing over the network. It keeps its settings and the last read page of each document in
 `%APPDATA%\AccessWord\settings.ini` on your computer, and copies of unsaved work in `%APPDATA%\AccessWord\Recovery` until you save.
 
 ## Licence

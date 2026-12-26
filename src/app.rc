@@ -20,7 +20,7 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "Computer Access group"
-            VALUE "FileDescription", "Access Office"
+            VALUE "FileDescription", "Accessible Office"
             VALUE "FileVersion", APP_VERSION_STR
             VALUE "ProductName", "AccessWord"
             VALUE "ProductVersion", APP_VERSION_STR
@@ -211,8 +211,8 @@ BEGIN
         MENUITEM "&Find a Command...\tAlt+Q",    IDG_COMMANDS
         MENUITEM "&Keyboard Shortcuts\tF1",      IDM_HELP_KEYS
         MENUITEM "&User Guide (Kannada)",         IDM_HELP_GUIDE
-        MENUITEM "&Check Access Office on This Computer...", IDM_HELP_CHECK
-        MENUITEM "&About Access Office",          IDM_HELP_ABOUT
+        MENUITEM "&Check Accessible Office on This Computer...", IDM_HELP_CHECK
+        MENUITEM "&About Accessible Office",          IDM_HELP_ABOUT
     END
 END
 
@@ -423,7 +423,7 @@ BEGIN
     AUTOCHECKBOX    "&Down arrow on the last line opens the next page", IDC_PREF_ARROW, 7, 7, 246, 10
     AUTOCHECKBOX    "&Announce the page number", IDC_PREF_ANNOUNCE, 7, 21, 246, 10
     AUTOCHECKBOX    "&Open documents at the last read page", IDC_PREF_RESUME, 7, 35, 246, 10
-    AUTOCHECKBOX    "&Use Access Word's own page editor instead of the one in Windows", IDC_PREF_OWN, 7, 49, 246, 10
+    AUTOCHECKBOX    "&Use Doc's own page editor instead of the one in Windows", IDC_PREF_OWN, 7, 49, 246, 10
     LTEXT           "Editor &font:", -1, 7, 70, 60, 10
     EDITTEXT        IDC_PREF_FONT, 70, 68, 120, 13, ES_AUTOHSCROLL
     LTEXT           "Font &size:", -1, 7, 88, 60, 10

@@ -227,7 +227,7 @@ static void Scroll(int r, int c) {  // brings the cell into view
 static void Title() {
     std::wstring name = L"New workbook";
     if (!g_wb.path.empty()) name = g_wb.path.substr(g_wb.path.find_last_of(L"\\/") + 1);
-    std::wstring t = name + (g_wb.modified ? L" *" : L"") + L" - " + g_wb.sheets[g_sheet].name + L" - Access Sheet";
+    std::wstring t = name + (g_wb.modified ? L" *" : L"") + L" - " + g_wb.sheets[g_sheet].name + L" - Sheet";
     static std::wstring shown;
     static HWND of;
     if (t == shown && of == g_book) return;
@@ -1358,8 +1358,8 @@ static void Details() {
     if (x && x->f) {
         o += L"Formula: =" + ShownFormula(x->f->text) + L"\r\n";
         std::wstring no = g_wb.CannotAt(g_sheet, r, c);
-        if (!no.empty()) o += L"Access Sheet cannot calculate " + no + L". The value is the one saved in the file; Excel calculates it when it opens the file.\r\n";
-        else if (x->stale) o += L"The value is not up to date: the formula uses a cell that Access Sheet cannot calculate, or it depends on itself.\r\n";
+        if (!no.empty()) o += L"Accessible Office cannot calculate " + no + L". The value is the one saved in the file; Excel calculates it when it opens the file.\r\n";
+        else if (x->stale) o += L"The value is not up to date: the formula uses a cell that Accessible Office cannot calculate, or it depends on itself.\r\n";
     } else if (x && x->t == V_NUM && g_wb.EditText(g_sheet, r, c) != t) o += L"Value: " + g_wb.EditText(g_sheet, r, c) + L"\r\n";
     std::wstring ch = Heading(r, c, true), rh = Heading(r, c, false);
     if (!ch.empty()) o += L"Column heading: " + ch + L"\r\n";
@@ -2031,7 +2031,7 @@ static void DuplicateRows() {
     int first = a.r1 + (head ? 1 : 0);
     for (int r = first; r <= a.r2; ++r) if (g_wb.RowHidden(g_sheet, r)) { Refuse(L"Some rows are hidden. Show all rows first."); return; }
     for (auto& m : g_wb.sheets[g_sheet].merges) if (m.Meets(a)) { Refuse(L"There are merged cells here, " + RangeName(m.r1, m.c1, m.r2, m.c2) + L". Split them first."); return; }
-    for (auto& k : g_wb.sheets[g_sheet].comments) if (k.first.first >= first && a.Has(k.first.first, k.first.second)) { Refuse(Addr(k.first.first, k.first.second) + L" has a comment, and Access Sheet cannot move comments with their rows."); return; }
+    for (auto& k : g_wb.sheets[g_sheet].comments) if (k.first.first >= first && a.Has(k.first.first, k.first.second)) { Refuse(Addr(k.first.first, k.first.second) + L" has a comment, and Accessible Office cannot move comments with their rows."); return; }
     std::set<std::wstring> seen;
     std::vector<int> keep;
     std::vector<int> gone;
@@ -2635,7 +2635,7 @@ static bool MakeWindow() {
             if (GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SGROUPING, b, 80) > 1) g_numLocale.indianGroups = std::wstring(b).compare(0, 3, L"3;2") == 0;
         }
     }
-    CreateWindowExW(0, L"AccessWordBook", L"Access Sheet", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1040, 760, nullptr, nullptr, g_inst, nullptr);
+    CreateWindowExW(0, L"AccessWordBook", L"Sheet", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1040, 760, nullptr, nullptr, g_inst, nullptr);
     return g_book != nullptr;
 }
 

@@ -194,7 +194,7 @@ static std::wstring Missing(HWND h, FillState* d, int& box) {
 static std::wstring Outcome(FillState* d, const std::wstring& formula, std::wstring& problem) {
     auto k = Compile(formula, d->sheet, g_wb);
     if (!k->root) { problem = k->problem; return L""; }
-    if (!k->cannot.empty()) { problem = L"Access Sheet does not know " + k->cannot + L"."; return L""; }
+    if (!k->cannot.empty()) { problem = L"Accessible Office does not know " + k->cannot + L"."; return L""; }
     Value v = Evaluate(*k, EvalContext{&g_wb, d->sheet, d->r, d->c});
     std::wstring fmt = ResultFormat(*k, [](int s, int r, int c) { return g_wb.FormatCode(g_wb.StyleAt(s, r, c)); });
     return FormatValue(v, fmt.empty() ? L"General" : fmt, g_wb.date1904);

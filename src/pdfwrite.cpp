@@ -1181,7 +1181,7 @@ std::string Writer::Make() {
     GetSystemTime(&t);
     char when[40];
     snprintf(when, sizeof when, "(D:%04d%02d%02d%02d%02d%02dZ)", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
-    int info = NewObj("<</Title" + PdfText(title) + "/Producer(Access Office)/CreationDate" + when + ">>");
+    int info = NewObj("<</Title" + PdfText(title) + "/Producer(Accessible Office)/CreationDate" + when + ">>");
 
     // small objects are packed together
     std::string out = "%PDF-1.7\n%\xE2\xE3\xCF\xD3\n";

@@ -92,7 +92,7 @@ DWORD WINAPI Watch(LPVOID) {
         ULONGLONG t = GetTickCount64();
         if (SendMessageTimeoutW(g_main, WM_NULL, 0, 0, SMTO_BLOCK, 4000, &r)) {
             if (told) {
-                SpeakNow(L"Access Office is ready again.");
+                SpeakNow(L"Accessible Office is ready again.");
                 wchar_t b[100];
                 swprintf(b, 100, L"The window did not answer for %llu seconds", (GetTickCount64() - since) / 1000);
                 Note(b);
@@ -105,9 +105,9 @@ DWORD WINAPI Watch(LPVOID) {
         if (!silent++) since = t;
         if (IsDebuggerPresent()) continue;
         ULONGLONG s = (GetTickCount64() - since) / 1000;
-        if (silent == 1) { SpeakNow(L"Access Office is working. Please wait."); told = true; }
+        if (silent == 1) { SpeakNow(L"Accessible Office is working. Please wait."); told = true; }
         else if (s >= 60 && silent % 12 == 0) {
-            SpeakNow(L"Access Office still does not answer. If it goes on, close it with Alt+F4 and start it again: it will offer the copy it keeps of your work.");
+            SpeakNow(L"Accessible Office still does not answer. If it goes on, close it with Alt+F4 and start it again: it will offer the copy it keeps of your work.");
             if (silent == 12) Note(L"The window has not answered for a minute");
         } else if (silent % 4 == 0) SpeakNow(L"Still working.");
     }
@@ -234,7 +234,7 @@ void GuardOffer() {
         size_t cut = k.path.find_last_of(L"\\/");
         static const wchar_t* what[] = {L"a new document", L"a new workbook", L"a new presentation"};
         std::wstring name = k.path.empty() ? what[k.kind] : k.path.substr(cut == std::wstring::npos ? 0 : cut + 1);
-        int r = Msg(L"Access Office ended before " + name + L" was saved. A copy of your work was kept (" + k.when +
+        int r = Msg(L"Accessible Office ended before " + name + L" was saved. A copy of your work was kept (" + k.when +
                     L").\n\nOpen the copy? Your file itself stays as it is until you save.\n\nYes opens the copy. No deletes the copy. Cancel asks again the next time.",
                     MB_YESNOCANCEL | MB_ICONQUESTION);
         if (r == IDCANCEL) continue;
@@ -252,19 +252,19 @@ void GuardEnd() {
 }
 
 std::wstring GuardReport() {
-    std::wstring s = L"Access Office " APP_VERSION_W L"\r\n";
+    std::wstring s = L"Accessible Office " APP_VERSION_W L"\r\n";
     // the version that programs are told may be an older one; ntdll knows the real one
     typedef LONG(WINAPI * Ver)(OSVERSIONINFOW*);
     OSVERSIONINFOW o{};
     o.dwOSVersionInfoSize = sizeof(o);
     if (Ver v = (Ver)(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")) v(&o);
     s += std::wstring(L"Windows ") + (o.dwMajorVersion == 10 && o.dwBuildNumber >= 22000 ? L"11" : std::to_wstring(o.dwMajorVersion)) + L", build " + std::to_wstring(o.dwBuildNumber) + L"\r\n\r\n";
-    if (!IsOwnEditor(g_edit)) s += L"Page editor of Access Word: the one in Windows (Rich Edit " + FileVersion(L"msftedit.dll") + L"). It was tried at the start and works as it should.\r\n";
-    else if (g_editorWhy.empty()) s += L"Page editor of Access Word: its own, as chosen in Preferences.\r\n";
-    else s += L"Page editor of Access Word: its own, because the one in Windows did not pass the trial (" + g_editorWhy + L").\r\n";
+    if (!IsOwnEditor(g_edit)) s += L"Page editor of Doc: the one in Windows (Rich Edit " + FileVersion(L"msftedit.dll") + L"). It was tried at the start and works as it should.\r\n";
+    else if (g_editorWhy.empty()) s += L"Page editor of Doc: its own, as chosen in Preferences.\r\n";
+    else s += L"Page editor of Doc: its own, because the one in Windows did not pass the trial (" + g_editorWhy + L").\r\n";
     s += SpeechState() + L"\r\n";
-    s += L"Letters and alphabetical order of the Indian scripts: Access Office's own.\r\n";
-    s += L"Files (docx, xlsx, pptx) and formulas: Access Office's own.\r\n\r\n";
+    s += L"Letters and alphabetical order of the Indian scripts: Accessible Office's own.\r\n";
+    s += L"Files (docx, xlsx, pptx) and formulas: Accessible Office's own.\r\n\r\n";
     std::wstring kept;
     static const wchar_t* what[] = {L"document", L"workbook", L"presentation"};
     for (int k = 0; k < 3; ++k) if (!KeepTime(k).empty()) kept += std::wstring(kept.empty() ? L"" : L"; ") + what[k] + L" at " + KeepTime(k);

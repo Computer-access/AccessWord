@@ -5,5 +5,5 @@
 MSIX_IDENTITY_NAME=
 MSIX_PUBLISHER=
 MSIX_PUBLISHER_DISPLAY_NAME=
-# Only when another name than Access Office was reserved:
+# Only when another name than Accessible Office was reserved:
 MSIX_DISPLAY_NAME=

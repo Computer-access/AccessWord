@@ -1,4 +1,4 @@
-# Microsoft Store page of Access Office
+# Microsoft Store page of Accessible Office
 
 What to paste into Partner Center. English is the main language; Kannada (kn-IN) is a second one.
 Steps in Kannada: [docs/STORE.md](../docs/STORE.md). Change this text when the program can do more or less than it says:
@@ -6,7 +6,7 @@ the Store refuses a page that promises what the program does not do.
 
 ## Description (English)
 
-Access Office is a simple and very fast way to open Word documents and Excel workbooks. Choose a file, and you can read or write at once. Even a book of 1,000 to 2,000 pages opens without a long wait, because one page at a time is on the screen.
+Accessible Office is a simple and very fast way to open Word documents and Excel workbooks. Choose a file, and you can read or write at once. Even a book of 1,000 to 2,000 pages opens without a long wait, because one page at a time is on the screen.
 
 PowerPoint presentations and PDF files open in the same small app. So do older files (.doc, .xls, .ppt) and files with a password.
 
@@ -55,11 +55,11 @@ GOOD TO KNOW
 - Scanned pages in a PDF, which are only pictures, cannot be read.
 
 MADE ESPECIALLY FOR BLIND USERS
-Access Office has simple, accessible features and is built especially to be useful to blind users. Everything can be done from the keyboard. It works with the NVDA screen reader and says what a sighted person would see: the page, the heading, the cell of a table, the level of a point on a slide. Letters of Indian scripts are read as whole letters.
+Accessible Office has simple, accessible features and is built especially to be useful to blind users. Everything can be done from the keyboard. It works with the NVDA screen reader and says what a sighted person would see: the page, the heading, the cell of a table, the level of a point on a slide. Letters of Indian scripts are read as whole letters.
 
 ## Description (Kannada, kn-IN)
 
-Access Office ಸರಳವಾಗಿ, ಅತ್ಯಂತ ವೇಗವಾಗಿ Word ಡಾಕ್ಯುಮೆಂಟ್‌ಗಳನ್ನು ಮತ್ತು Excel ವರ್ಕ್‌ಬುಕ್‌ಗಳನ್ನು ತೆರೆಯಲು ಅನುಕೂಲವಾಗುವ ಆ್ಯಪ್. ಫೈಲ್ ಆರಿಸಿದ ತಕ್ಷಣ ಓದಲು, ಬರೆಯಲು ಶುರು ಮಾಡಬಹುದು. ಒಂದು ಬಾರಿಗೆ ಒಂದೇ ಪುಟ ಪರದೆಯಲ್ಲಿ ಇರುವುದರಿಂದ 1,000 ದಿಂದ 2,000 ಪುಟಗಳ ಪುಸ್ತಕಕ್ಕೂ ಹೆಚ್ಚು ಕಾಯಬೇಕಿಲ್ಲ.
+Accessible Office ಸರಳವಾಗಿ, ಅತ್ಯಂತ ವೇಗವಾಗಿ Word ಡಾಕ್ಯುಮೆಂಟ್‌ಗಳನ್ನು ಮತ್ತು Excel ವರ್ಕ್‌ಬುಕ್‌ಗಳನ್ನು ತೆರೆಯಲು ಅನುಕೂಲವಾಗುವ ಆ್ಯಪ್. ಫೈಲ್ ಆರಿಸಿದ ತಕ್ಷಣ ಓದಲು, ಬರೆಯಲು ಶುರು ಮಾಡಬಹುದು. ಒಂದು ಬಾರಿಗೆ ಒಂದೇ ಪುಟ ಪರದೆಯಲ್ಲಿ ಇರುವುದರಿಂದ 1,000 ದಿಂದ 2,000 ಪುಟಗಳ ಪುಸ್ತಕಕ್ಕೂ ಹೆಚ್ಚು ಕಾಯಬೇಕಿಲ್ಲ.
 
 PowerPoint ಪ್ರೆಸೆಂಟೇಶನ್ ಮತ್ತು PDF ಫೈಲ್‌ಗಳೂ ಇದೇ ಚಿಕ್ಕ ಆ್ಯಪ್‌ನಲ್ಲಿ ತೆರೆಯುತ್ತವೆ. ಹಳೆಯ ಫೈಲ್‌ಗಳು (.doc, .xls, .ppt) ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ಇರುವ ಫೈಲ್‌ಗಳೂ ತೆರೆಯುತ್ತವೆ.
 
@@ -108,7 +108,7 @@ PDF ಫೈಲ್‌ಗಳು
 - PDF ನಲ್ಲಿ ಬರೀ ಚಿತ್ರವಾಗಿರುವ ಸ್ಕ್ಯಾನ್ ಪುಟಗಳನ್ನು ಓದಲಾಗುವುದಿಲ್ಲ.
 
 ಅಂಧ ಬಳಕೆದಾರರಿಗಾಗಿ ವಿಶೇಷವಾಗಿ ನಿರ್ಮಿಸಲಾಗಿದೆ
-ಸರಳವಾದ, ಎಕ್ಸೆಸಿಬಲ್ ಆದ ಫೀಚರ್‌ಗಳಿರುವ Access Office ಅನ್ನು ವಿಶೇಷವಾಗಿ ಅಂಧ ಬಳಕೆದಾರರಿಗೆ ಉಪಯೋಗವಾಗಲೆಂದು ನಿರ್ಮಿಸಲಾಗಿದೆ. ಎಲ್ಲ ಕೆಲಸವನ್ನೂ ಕೀಬೋರ್ಡ್‌ನಿಂದಲೇ ಮಾಡಬಹುದು. NVDA ಸ್ಕ್ರೀನ್ ರೀಡರ್ ಜೊತೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಪುಟ, ಶೀರ್ಷಿಕೆ, ಟೇಬಲ್‌ನ ಕೋಶ, ಸ್ಲೈಡ್‌ನಲ್ಲಿರುವ ಅಂಶದ ಮಟ್ಟ, ಹೀಗೆ ಕಣ್ಣಿಗೆ ಕಾಣುವುದನ್ನು ಮಾತಿನಲ್ಲಿ ಹೇಳುತ್ತದೆ. ಭಾರತೀಯ ಲಿಪಿಗಳ ಅಕ್ಷರಗಳನ್ನು ಪೂರ್ಣವಾಗಿ ಓದುತ್ತದೆ.
+ಸರಳವಾದ, ಎಕ್ಸೆಸಿಬಲ್ ಆದ ಫೀಚರ್‌ಗಳಿರುವ Accessible Office ಅನ್ನು ವಿಶೇಷವಾಗಿ ಅಂಧ ಬಳಕೆದಾರರಿಗೆ ಉಪಯೋಗವಾಗಲೆಂದು ನಿರ್ಮಿಸಲಾಗಿದೆ. ಎಲ್ಲ ಕೆಲಸವನ್ನೂ ಕೀಬೋರ್ಡ್‌ನಿಂದಲೇ ಮಾಡಬಹುದು. NVDA ಸ್ಕ್ರೀನ್ ರೀಡರ್ ಜೊತೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಪುಟ, ಶೀರ್ಷಿಕೆ, ಟೇಬಲ್‌ನ ಕೋಶ, ಸ್ಲೈಡ್‌ನಲ್ಲಿರುವ ಅಂಶದ ಮಟ್ಟ, ಹೀಗೆ ಕಣ್ಣಿಗೆ ಕಾಣುವುದನ್ನು ಮಾತಿನಲ್ಲಿ ಹೇಳುತ್ತದೆ. ಭಾರತೀಯ ಲಿಪಿಗಳ ಅಕ್ಷರಗಳನ್ನು ಪೂರ್ಣವಾಗಿ ಓದುತ್ತದೆ.
 
 ## Short description
 
@@ -195,11 +195,11 @@ whole list of a guideline such as WCAG or EN 301 549, so it is safer to leave it
 
 ### Submission options: why runFullTrust is needed
 
-Access Office is a classic desktop program (Win32, C++) packaged as MSIX. runFullTrust is needed because the program runs as a full-trust desktop process: it opens and saves the documents that the user chooses in any folder with the standard Windows dialogs, prints with the Windows print dialog, and speaks through the screen reader NVDA with its controller client library. It installs no service or driver, needs no administrator rights, does not change system settings and does not use the network.
+Accessible Office is a classic desktop program (Win32, C++) packaged as MSIX. runFullTrust is needed because the program runs as a full-trust desktop process: it opens and saves the documents that the user chooses in any folder with the standard Windows dialogs, prints with the Windows print dialog, and speaks through the screen reader NVDA with its controller client library. It installs no service or driver, needs no administrator rights, does not change system settings and does not use the network.
 
 ### Submission options: notes for certification
 
-Access Office opens and edits Word (.docx, .doc), Excel (.xlsx, .xlsm, .xls, .csv) and PowerPoint (.pptx, .ppt) files and reads PDF files. It is made for screen reader users: everything works from the keyboard, and the windows are plain on purpose.
+Accessible Office opens and edits Word (.docx, .doc), Excel (.xlsx, .xlsm, .xls, .csv) and PowerPoint (.pptx, .ppt) files and reads PDF files. It is made for screen reader users: everything works from the keyboard, and the windows are plain on purpose.
 
 How to test:
 1. Start the app and type a text. Ctrl+S saves it. F1 lists all keys.

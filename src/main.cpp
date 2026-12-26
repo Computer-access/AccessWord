@@ -1,4 +1,4 @@
-// Access Office (AccessWord.exe): Access Word, a screen-reader friendly document editor for large Word documents.
+// Accessible Office (AccessWord.exe): Doc, a screen-reader friendly document editor for large Word documents.
 // One page at a time is shown in a Rich Edit control (fast for books of thousands of pages);
 // footnotes, endnotes and charts are kept as real Word objects and can be read and edited.
 // Build with GCC (MinGW-w64): see build.cmd.
@@ -92,7 +92,7 @@ static void EndAllPages(bool backToCaret);
 
 struct Settings {
     bool arrowTurn = true, announce = true, resume = true;
-    bool ownEditor = false;  // the user chose Access Word's own page editor
+    bool ownEditor = false;  // the user chose Doc's own page editor
     std::wstring font = L"Nirmala UI";
     int size = 12;
     std::vector<std::wstring> recent;
@@ -262,7 +262,7 @@ static void Notify(const std::wstring& text, bool interrupt) {
     gi.cbSize = sizeof(gi);
     if (GetGUIThreadInfo(GetWindowThreadProcessId(w, nullptr), &gi) && gi.hwndFocus) w = gi.hwndFocus;
     IRawElementProviderSimple* p = new MessageSource(w);
-    BSTR t = SysAllocString(text.c_str()), id = SysAllocString(L"AccessOffice");
+    BSTR t = SysAllocString(text.c_str()), id = SysAllocString(L"AccessibleOffice");
     g_uia.raise(p, 4, interrupt ? 1 : 2, t, id);  // NotificationKind_Other; ImportantMostRecent or All
     SysFreeString(t);
     SysFreeString(id);
@@ -348,7 +348,7 @@ int Msg(const std::wstring& text, UINT flags, HWND owner) {
         if ((flags & 0xF) == MB_YESNOCANCEL || (flags & 0xF) == MB_YESNO) return IDNO;
         return IDOK;
     }
-    return MessageBoxW(owner ? owner : g_main, text.c_str(), L"Access Office", flags);
+    return MessageBoxW(owner ? owner : g_main, text.c_str(), L"Accessible Office", flags);
 }
 
 // ---------------------------------------------------------------- editor helpers
@@ -489,7 +489,7 @@ static void UpdateTitle() {
         name = g_doc.path.substr(p == std::wstring::npos ? 0 : p + 1);
     }
     bool dirty = g_doc.modified || EditorModified();
-    std::wstring title = name + (dirty ? L" *" : L"") + L" - " + PageOf(g_page) + L" - Access Word";
+    std::wstring title = name + (dirty ? L" *" : L"") + L" - " + PageOf(g_page) + L" - Doc";
     static std::wstring shown;
     if (title == shown) return;
     shown = title;
@@ -4023,11 +4023,11 @@ static void ShowGuide() {
 }
 
 void ShowAbout(HWND owner) {
-    Msg(L"Access Office " APP_VERSION_W L"\nOffice programs for screen reader users.\n"
-        L"Access Word: large Word documents page by page, with footnotes, endnotes and charts you can read and edit.\n"
-        L"Access Sheet: Excel workbooks in a window of their own, with formulas you choose from a list.\n"
-        L"Access Slides: PowerPoint presentations, with slides, objects and texts you reach with the arrow keys.\n"
-        L"Access PDF: PDF files read as text, page after page. The three editors save as PDF too.",
+    Msg(L"Accessible Office " APP_VERSION_W L"\nOffice programs for screen reader users.\n"
+        L"Doc: large Word documents page by page, with footnotes, endnotes and charts you can read and edit.\n"
+        L"Sheet: Excel workbooks in a window of their own, with formulas you choose from a list.\n"
+        L"Slide: PowerPoint presentations, with slides, objects and texts you reach with the arrow keys.\n"
+        L"PDF: files read as text, page after page. The three editors save as PDF too.",
         MB_ICONINFORMATION, owner);
 }
 
@@ -4395,7 +4395,7 @@ void HandleCommand(int id) {
         break;
     case IDM_HELP_KEYS: ShowText(L"Keyboard Shortcuts", kKeys); break;
     case IDM_HELP_GUIDE: ShowGuide(); break;
-    case IDM_HELP_CHECK: ShowText(L"Access Office on This Computer", GuardReport()); break;
+    case IDM_HELP_CHECK: ShowText(L"Accessible Office on This Computer", GuardReport()); break;
     case IDM_HELP_ABOUT: ShowAbout(g_main); break;
     }
     UpdateStatus();
@@ -4903,10 +4903,10 @@ void EndSession() {
 }
 
 // ---------------------------------------------------------------- which page editor
-// Windows' Rich Edit is the usual one. It is a part of Windows that Access Word builds on more than on any
+// Windows' Rich Edit is the usual one. It is a part of Windows that Doc builds on more than on any
 // other, down to details that Microsoft does not promise to keep. So it is tried with a small page first
 // (EditorWorks). When it is missing, gives something else back, or stopped the program the last time, the
-// pages are in Access Word's own editor (ownedit.cpp): the document stays safe and can be edited.
+// pages are in Doc's own editor (ownedit.cpp): the document stays safe and can be edited.
 std::wstring g_editorWhy;           // why the own editor is in use; empty when the user chose it or it is not in use
 std::wstring g_editorChoice;        // --editor own / windows, for the self-test
 
@@ -5095,7 +5095,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     wc.lpszClassName = L"AccessWordMain";
     wc.lpszMenuName = MAKEINTRESOURCEW(IDR_MAINMENU);
     RegisterClassExW(&wc);
-    HWND hwnd = CreateWindowExW(0, L"AccessWordMain", L"Access Word", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
+    HWND hwnd = CreateWindowExW(0, L"AccessWordMain", L"Doc", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
                                 1000, 760, nullptr, nullptr, inst, nullptr);
     if (!hwnd) return 1;
     FilesStart(SpeakNow);
@@ -5117,8 +5117,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     GuardOffer();
     if (!g_editorWhy.empty() && IniGet(L"Editor", L"Told", L"") != g_editorWhy) {
         IniSet(L"Editor", L"Told", g_editorWhy);
-        Msg(L"The page editor of Windows does not work here as Access Word needs it (" + g_editorWhy +
-            L"). Access Word uses its own page editor now. Everything can be written and saved as before; fonts, sizes and bold are kept and spoken, but not shown on the screen.", MB_ICONINFORMATION);
+        Msg(L"The page editor of Windows does not work here as Doc needs it (" + g_editorWhy +
+            L"). Doc uses its own page editor now. Everything can be written and saved as before; fonts, sizes and bold are kept and spoken, but not shown on the screen.", MB_ICONINFORMATION);
     }
     HACCEL accel = LoadAcceleratorsW(inst, MAKEINTRESOURCEW(IDR_ACCEL));
     MSG msg;

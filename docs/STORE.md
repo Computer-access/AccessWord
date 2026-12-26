@@ -1,4 +1,4 @@
-# Access Office ಅನ್ನು Microsoft Store ಗೆ ಹಾಕುವ ಹಂತಗಳು
+# Accessible Office ಅನ್ನು Microsoft Store ಗೆ ಹಾಕುವ ಹಂತಗಳು
 
 Store ಪ್ಯಾಕೇಜ್ (MSIX) ಗೆ Microsoft ತಾನೇ ಸಹಿ ಮಾಡುತ್ತದೆ, ಹಾಗಾಗಿ ಪ್ರಮಾಣಪತ್ರ ಕೊಳ್ಳಬೇಕಿಲ್ಲ. GitHub ನ `store` ಎಂಬ ಕೆಲಸ ಪ್ಯಾಕೇಜ್ ಅನ್ನು ತಯಾರಿಸುತ್ತದೆ.
 ಅಂಟಿಸಬೇಕಾದ ಪಠ್ಯ, ಚಿತ್ರಗಳು: [store/STORE_LISTING.md](../store/STORE_LISTING.md) ಮತ್ತು `store/images`.
@@ -16,10 +16,11 @@ Store ಪ್ಯಾಕೇಜ್ (MSIX) ಗೆ Microsoft ತಾನೇ ಸಹಿ �
 ## 2. ಹೆಸರು ಕಾಯ್ದಿರಿಸುವುದು
 1. https://aka.ms/submitwindowsapp ತೆರೆಯಿರಿ (Partner Center ನ Apps & games).
 2. **New product**, ನಂತರ **MSIX or PWA app** ಆರಿಸಿ.
-3. ಹೆಸರು ಬರೆದು **Check availability**, ನಂತರ **Reserve product name** ಒತ್ತಿ.
+3. ಹೆಸರಾಗಿ `Accessible Office` ಬರೆದು **Check availability**, ನಂತರ **Reserve product name** ಒತ್ತಿ.
 
-ಮೂರು ತಿಂಗಳೊಳಗೆ ಬಳಸದಿದ್ದರೆ ಹೆಸರು ಬಿಟ್ಟುಹೋಗುತ್ತದೆ. Microsoft ನ ಉತ್ಪನ್ನಗಳ ಹೆಸರನ್ನು (Office, Access, Word) ಆ್ಯಪ್‌ನ ಹೆಸರಿನಲ್ಲಿ ಅನುಮತಿಯಿಲ್ಲದೆ ಬಳಸಬಾರದು ಎಂದು
-Microsoft ಹೇಳುತ್ತದೆ. ಅಂತಹ ಹೆಸರಿನ ಆ್ಯಪ್ ಅನ್ನು Store ತಿರಸ್ಕರಿಸಬಹುದು ಅಥವಾ ತೆಗೆದುಹಾಕಬಹುದು.
+ಮೂರು ತಿಂಗಳೊಳಗೆ ಬಳಸದಿದ್ದರೆ ಹೆಸರು ಬಿಟ್ಟುಹೋಗುತ್ತದೆ. ಈ ಹೆಸರು ಈಗಾಗಲೇ ಬೇರೆಯವರ ಬಳಿ ಇದ್ದರೆ
+ಬೇರೆ ಹೆಸರು ಕಾಯ್ದಿರಿಸಿ, ಹಂತ 3ರಲ್ಲಿ `MSIX_DISPLAY_NAME` ಮುಂದೆ ಅದನ್ನು ಬರೆಯಿರಿ. Access ಎಂಬುದು Microsoft ನ ಒಂದು ಆ್ಯಪ್‌ನ ಹೆಸರು, ಹಾಗಾಗಿ ಅದನ್ನು ಒಂದೇ ಪದವಾಗಿ
+ಆ್ಯಪ್‌ನ ಹೆಸರಿನಲ್ಲಿ ಬಳಸಬೇಡಿ. ಯಾವ ಹೆಸರನ್ನು ಒಪ್ಪಬೇಕು ಎಂದು ಕೊನೆಗೆ Microsoft ತೀರ್ಮಾನಿಸುತ್ತದೆ.
 
 ## 3. ಪ್ಯಾಕೇಜ್‌ಗೆ ಬೇಕಾದ ಮೂರು ಮೌಲ್ಯಗಳು
 Partner Center ನಲ್ಲಿ ಆ್ಯಪ್ ತೆರೆದು **Product management**, ನಂತರ **Product identity** ಒತ್ತಿ. ಅಲ್ಲಿರುವ ಇವನ್ನು ಹಾಗೆಯೇ `store/identity.txt` ನಲ್ಲಿ ಬರೆಯಿರಿ:
@@ -29,7 +30,7 @@ Partner Center ನಲ್ಲಿ ಆ್ಯಪ್ ತೆರೆದು **Product mana
 | Package/Identity/Name | MSIX_IDENTITY_NAME |
 | Package/Identity/Publisher (CN= ಇಂದ ಶುರು) | MSIX_PUBLISHER |
 | Package/Properties/PublisherDisplayName | MSIX_PUBLISHER_DISPLAY_NAME |
-| ಕಾಯ್ದಿರಿಸಿದ ಹೆಸರು, Access Office ಅಲ್ಲದಿದ್ದರೆ | MSIX_DISPLAY_NAME |
+| ಕಾಯ್ದಿರಿಸಿದ ಹೆಸರು, Accessible Office ಅಲ್ಲದಿದ್ದರೆ | MSIX_DISPLAY_NAME |
 
 ಇವು ಗುಟ್ಟಲ್ಲ. ಇವು ಇಲ್ಲದಿದ್ದರೆ `-test.msix` ಎಂಬ ಪರೀಕ್ಷೆಯ ಪ್ಯಾಕೇಜ್ ಬರುತ್ತದೆ, Store ಅದನ್ನು ತೆಗೆದುಕೊಳ್ಳುವುದಿಲ್ಲ.
 

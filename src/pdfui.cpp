@@ -830,7 +830,7 @@ bool OpenPdf(const std::wstring& path, bool quiet) {
     TakePages(true);
     g_waited = !g_whole;
     Put(0);
-    SetWindowTextW(g_pdfWin, (FileName(path) + L" - Access PDF").c_str());
+    SetWindowTextW(g_pdfWin, (FileName(path) + L" - PDF").c_str());
     AddRecent(path);
     RefreshRecentMenu();
     g_wanted[0] = -1;
@@ -876,7 +876,7 @@ static const wchar_t* kPdfKeys =
     L"Finding and taking text\r\n"
     L"Ctrl+F: find.  F3, Shift+F3: next, previous\r\n"
     L"Shift+arrows: select.  Ctrl+A: select all.  Ctrl+C: copy\r\n"
-    L"Ctrl+S: save as a Word document or a text file.  Ctrl+E: edit the text in Access Word\r\n\r\n"
+    L"Ctrl+S: save as a Word document or a text file.  Ctrl+E: edit the text in Doc\r\n\r\n"
     L"The view\r\n"
     L"Ctrl+Shift+H: headers and footers in the text, or left out\r\n"
     L"Ctrl+L: lines as on the page (for poems), or whole paragraphs\r\n"
@@ -1071,7 +1071,7 @@ static bool MakeWindow() {
         RegisterClassExW(&wc);
         g_keys = LoadAcceleratorsW(g_inst, MAKEINTRESOURCEW(IDR_PDFACCEL));
     }
-    CreateWindowExW(0, L"AccessWordPdf", L"Access PDF", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 760, nullptr, nullptr, g_inst, nullptr);
+    CreateWindowExW(0, L"AccessWordPdf", L"PDF", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 760, nullptr, nullptr, g_inst, nullptr);
     if (g_pdfWin) Checks();
     return g_pdfWin != nullptr;
 }

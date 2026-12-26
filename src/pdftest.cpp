@@ -174,7 +174,7 @@ static void TestOwn() {
     std::wstring all;
     int heads = 0, tables = 0, links = 0;
     for (auto& k : g_doc.blocks) { if (k.isTable) { ++tables; continue; } all += k.p.Text() + L"\n"; heads += k.p.heading > 0; for (auto& q : k.p.runs) links += !q.link.empty(); }
-    Check(Has(all, kKn) && heads == 3 && tables == 1 && links == 1 && g_doc.path.empty() && g_doc.modified, L"Edit in Access Word: a new document with 3 headings, a table and a link");
+    Check(Has(all, kKn) && heads == 3 && tables == 1 && links == 1 && g_doc.path.empty() && g_doc.modified, L"Edit in Doc: a new document with 3 headings, a table and a link");
     ResetDocument();
     Check(OpenPath(dx, true) && Has(g_doc.blocks[0].p.Text(), L"and Logic"), L"the .docx opens again");
 }

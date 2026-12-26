@@ -1,8 +1,8 @@
-# Privacy policy of Access Office
+# Privacy policy of Accessible Office
 
 Last changed: 26 December 2026
 
-Access Office works on your computer only. It does not collect, send, sell or share any information about you, and it
+Accessible Office works on your computer only. It does not collect, send, sell or share any information about you, and it
 does not connect to the internet. There is no account, no advertising and no counting of how you use it.
 
 ## What it keeps on your computer
@@ -13,10 +13,10 @@ does not connect to the internet. There is no account, no advertising and no cou
 - Words that you add while checking the spelling go into your own dictionary of Windows, which other programs use too.
 - A short list of problems (`problems.txt`), for you to read. It is not sent to anyone.
 
-These are in the folder `AccessWord` of your application data (`%APPDATA%`). When Access Office was installed from the Microsoft Store,
+These are in the folder `AccessWord` of your application data (`%APPDATA%`). When Accessible Office was installed from the Microsoft Store,
 Windows keeps them with the app and deletes them when you remove the app. Your documents stay where you saved them.
 
-## When something leaves Access Office
+## When something leaves Accessible Office
 - A link in a PDF file opens in your web browser, only when you press Enter on it.
 - Printing goes to the printer that you choose.
 - Text that is spoken goes to the screen reader on your computer.
@@ -27,11 +27,11 @@ Write at https://github.com/Computer-access/AccessWord/issues. That page is publ
 
 ---
 
-# Access Office ನ ಖಾಸಗಿತನ ನೀತಿ
+# Accessible Office ನ ಖಾಸಗಿತನ ನೀತಿ
 
 ಕೊನೆಯ ಬದಲಾವಣೆ: 26 ಡಿಸೆಂಬರ್ 2026
 
-Access Office ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಮಾತ್ರ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ನಿಮ್ಮ ಬಗ್ಗೆ ಯಾವ ಮಾಹಿತಿಯನ್ನೂ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ, ಕಳುಹಿಸುವುದಿಲ್ಲ, ಮಾರುವುದಿಲ್ಲ, ಹಂಚುವುದಿಲ್ಲ. ಇಂಟರ್ನೆಟ್‌ಗೆ
+Accessible Office ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಮಾತ್ರ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ನಿಮ್ಮ ಬಗ್ಗೆ ಯಾವ ಮಾಹಿತಿಯನ್ನೂ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ, ಕಳುಹಿಸುವುದಿಲ್ಲ, ಮಾರುವುದಿಲ್ಲ, ಹಂಚುವುದಿಲ್ಲ. ಇಂಟರ್ನೆಟ್‌ಗೆ
 ಸಂಪರ್ಕಿಸುವುದಿಲ್ಲ. ಖಾತೆ ಬೇಡ, ಜಾಹೀರಾತು ಇಲ್ಲ.
 
 ## ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಏನು ಇಡುತ್ತದೆ
@@ -44,7 +44,7 @@ Access Office ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಮ�
 ಇವು `%APPDATA%` ನ `AccessWord` ಫೋಲ್ಡರ್‌ನಲ್ಲಿವೆ. Microsoft Store ನಿಂದ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿದ್ದರೆ Windows ಅವನ್ನು ಆ್ಯಪ್ ಜೊತೆಗೆ ಇಟ್ಟು, ಆ್ಯಪ್ ತೆಗೆದಾಗ
 ಅಳಿಸುತ್ತದೆ. ನಿಮ್ಮ ಡಾಕ್ಯುಮೆಂಟ್‌ಗಳು ನೀವು ಉಳಿಸಿದಲ್ಲೇ ಇರುತ್ತವೆ.
 
-## Access Office ನಿಂದ ಹೊರಗೆ ಹೋಗುವುದು
+## Accessible Office ನಿಂದ ಹೊರಗೆ ಹೋಗುವುದು
 - PDF ನಲ್ಲಿರುವ ಕೊಂಡಿಯ ಮೇಲೆ ನೀವು Enter ಒತ್ತಿದಾಗ ಮಾತ್ರ ಅದು ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ತೆರೆಯುತ್ತದೆ.
 - ಮುದ್ರಣ ನೀವು ಆರಿಸಿದ ಪ್ರಿಂಟರ್‌ಗೆ ಹೋಗುತ್ತದೆ.
 - ಮಾತನಾಡುವ ಪಠ್ಯ ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿರುವ ಸ್ಕ್ರೀನ್ ರೀಡರ್‌ಗೆ ಹೋಗುತ್ತದೆ.

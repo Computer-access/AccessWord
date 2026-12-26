@@ -132,7 +132,7 @@ BEGIN
     BEGIN
         MENUITEM "&Find a Command...\tAlt+Q",        IDG_COMMANDS
         MENUITEM "&Keyboard Shortcuts\tF1",          IDP_KEYS
-        MENUITEM "&About Access Office",             IDP_ABOUT
+        MENUITEM "&About Accessible Office",             IDP_ABOUT
     END
 END
 

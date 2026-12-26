@@ -38,7 +38,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: store-package
-          path: build/AccessOffice-*.msix
+          path: build/AccessibleOffice-*.msix
           if-no-files-found: error
 
   # The package is installed on several versions of Windows and used there.
@@ -82,7 +82,7 @@ jobs:
         run: |
           $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
           & $kit reset | Out-Null
-          & $kit test -appxpackagepath (Get-ChildItem build\AccessOffice-*.msix).FullName -reportoutputpath "$PWD\build\report.xml" | Select-Object -Last 1
+          & $kit test -appxpackagepath (Get-ChildItem build\AccessibleOffice-*.msix).FullName -reportoutputpath "$PWD\build\report.xml" | Select-Object -Last 1
           $report = [xml](Get-Content build\report.xml -Raw)
           $report.SelectNodes('//TEST') | ForEach-Object { "$($_.RESULT.InnerText)  $($_.NAME)"; $_.MESSAGES.MESSAGE.TEXT }
           "Overall: $($report.REPORT.OVERALL_RESULT)"

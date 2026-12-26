@@ -1570,8 +1570,8 @@ extern std::wstring g_editorWhy;
 int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     g_log = _wfopen(logPath.c_str(), L"w");
     if (!g_log) return 2;
-    Log(L"AccessWord " APP_VERSION_W L" self-test");
-    Log(IsOwnEditor(g_edit) ? L"Page editor: Access Word's own. " + g_editorWhy : std::wstring(L"Page editor: Windows' Rich Edit"));
+    Log(L"Accessible Office " APP_VERSION_W L" self-test");
+    Log(IsOwnEditor(g_edit) ? L"Page editor: Doc's own. " + g_editorWhy : std::wstring(L"Page editor: Windows' Rich Edit"));
     ULONGLONG t0 = Now();
     TestZip();
     TestShortcuts();

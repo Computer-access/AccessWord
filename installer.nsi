@@ -1,14 +1,15 @@
 Unicode true
 
-; The name people see. The folder, registry keys and file names stay AccessWord, so that a new version
-; takes the place of an old one and keeps its settings.
-!define APP_TITLE "Access Office"
+; The name people see. The program file, the folder and the registry keys stay AccessWord, so that a new version
+; takes the place of an old one and keeps its settings. Builds before the release were called TRIAL_TITLE.
+!define APP_TITLE "Accessible Office"
+!define TRIAL_TITLE "Access Office"
 !define APP_NAME "AccessWord"
 !define APP_VERSION "3.0.0"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 
 Name "${APP_TITLE} ${APP_VERSION}"
-OutFile "build\AccessWord-Setup-${APP_VERSION}.exe"
+OutFile "build\AccessibleOffice-Setup-${APP_VERSION}.exe"
 InstallDir "$PROGRAMFILES64\${APP_NAME}"
 InstallDirRegKey HKLM "Software\${APP_NAME}" "InstallDir"
 RequestExecutionLevel admin
@@ -19,7 +20,7 @@ Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
 
-; "Open with" and the menu of the Applications key offer Access Office for these files. Which program opens them with
+; "Open with" and the menu of the Applications key offer Accessible Office for these files. Which program opens them with
 ; Enter stays as the user has it; Windows lets them choose that in Settings, Default apps.
 !macro ForEachType M
     !insertmacro ${M} "docx" "Word"
@@ -38,7 +39,7 @@ UninstPage instfiles
     WriteRegStr HKLM "Software\Classes\AccessOffice.${EXT}\shell\open\command" "" '"$INSTDIR\AccessWord.exe" "%1"'
     WriteRegStr HKLM "Software\Classes\.${EXT}\OpenWithProgids" "AccessOffice.${EXT}" ""
     WriteRegStr HKLM "Software\AccessWord\Capabilities\FileAssociations" ".${EXT}" "AccessOffice.${EXT}"
-    WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.${EXT}\shell\AccessOffice" "" "Open in Access &Office"
+    WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.${EXT}\shell\AccessOffice" "" "Open in Accessible &Office"
     WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.${EXT}\shell\AccessOffice" "Icon" "$INSTDIR\AccessWord.exe,0"
     WriteRegStr HKLM "Software\Classes\SystemFileAssociations\.${EXT}\shell\AccessOffice\command" "" '"$INSTDIR\AccessWord.exe" "%1"'
 !macroend
@@ -46,6 +47,13 @@ UninstPage instfiles
     DeleteRegKey HKLM "Software\Classes\AccessOffice.${EXT}"
     DeleteRegValue HKLM "Software\Classes\.${EXT}\OpenWithProgids" "AccessOffice.${EXT}"
     DeleteRegKey HKLM "Software\Classes\SystemFileAssociations\.${EXT}\shell\AccessOffice"
+!macroend
+
+!macro ForgetShortcuts TITLE
+    Delete "$SMPROGRAMS\${TITLE}\${TITLE}.lnk"
+    Delete "$SMPROGRAMS\${TITLE}\Instruction.lnk"
+    Delete "$SMPROGRAMS\${TITLE}\Uninstall ${TITLE}.lnk"
+    RMDir "$SMPROGRAMS\${TITLE}"
 !macroend
 
 Section "Install"
@@ -63,10 +71,8 @@ Section "Install"
     WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" "$\"$INSTDIR\Uninstall.exe$\""
 
     ; shortcuts of versions before the new name
-    Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
-    Delete "$SMPROGRAMS\${APP_NAME}\Instruction.lnk"
-    Delete "$SMPROGRAMS\${APP_NAME}\Uninstall ${APP_NAME}.lnk"
-    RMDir "$SMPROGRAMS\${APP_NAME}"
+    !insertmacro ForgetShortcuts "${APP_NAME}"
+    !insertmacro ForgetShortcuts "${TRIAL_TITLE}"
 
     CreateDirectory "$SMPROGRAMS\${APP_TITLE}"
     CreateShortcut "$SMPROGRAMS\${APP_TITLE}\${APP_TITLE}.lnk" "$INSTDIR\AccessWord.exe"
@@ -78,6 +84,7 @@ Section "Install"
     WriteRegStr HKLM "Software\Classes\Applications\AccessWord.exe\shell\open\command" "" '"$INSTDIR\AccessWord.exe" "%1"'
     WriteRegStr HKLM "Software\AccessWord\Capabilities" "ApplicationName" "${APP_TITLE}"
     WriteRegStr HKLM "Software\AccessWord\Capabilities" "ApplicationDescription" "Word, Excel, PowerPoint and PDF files for screen reader users"
+    DeleteRegValue HKLM "Software\RegisteredApplications" "${TRIAL_TITLE}"
     WriteRegStr HKLM "Software\RegisteredApplications" "${APP_TITLE}" "Software\AccessWord\Capabilities"
     !insertmacro ForEachType OfferType
     SetRegView 32
@@ -89,10 +96,7 @@ Section "Uninstall"
     Delete "$INSTDIR\nvdaControllerClient64.dll"
     Delete "$INSTDIR\Instruction.txt"
     Delete "$INSTDIR\Uninstall.exe"
-    Delete "$SMPROGRAMS\${APP_TITLE}\${APP_TITLE}.lnk"
-    Delete "$SMPROGRAMS\${APP_TITLE}\Instruction.lnk"
-    Delete "$SMPROGRAMS\${APP_TITLE}\Uninstall ${APP_TITLE}.lnk"
-    RMDir "$SMPROGRAMS\${APP_TITLE}"
+    !insertmacro ForgetShortcuts "${APP_TITLE}"
     RMDir "$INSTDIR"
     SetRegView 64
     !insertmacro ForEachType ForgetType

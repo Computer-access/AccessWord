@@ -104,7 +104,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: installer
-          path: build/AccessWord-Setup-*.exe
+          path: build/AccessibleOffice-Setup-*.exe
 
       - name: Sign installer (SignPath)
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
@@ -137,5 +137,5 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/AccessWord-Setup-*.exe
+          files: build/AccessibleOffice-Setup-*.exe
           body_path: release_notes.md

@@ -104,7 +104,7 @@ struct DeckPages {
 PrintJob DeckJob(const pp::Deck& deck, int kind, bool hidden, const RenderOptions& o) {
     std::vector<int> slides;
     for (int i = 0; i < deck.Count(); ++i) if (hidden || !deck.Hidden(i)) slides.push_back(i);
-    std::wstring name = deck.path.empty() ? L"Access Slides" : deck.path.substr(deck.path.find_last_of(L"\\/") + 1);
+    std::wstring name = deck.path.empty() ? L"Slide" : deck.path.substr(deck.path.find_last_of(L"\\/") + 1);
     if (kind == HO_OUTLINE) {  // as a document: each title a heading, the texts under it
         Document d;
         d.displayFont = o.font;

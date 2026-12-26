@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Access Office for the Microsoft Store (MSIX). Filled in by store/make_msix.py: the identity comes from
+<!-- Accessible Office for the Microsoft Store (MSIX). Filled in by store/make_msix.py: the identity comes from
      Partner Center, the version from src/resource.h, the file types from store/filetypes.txt. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"

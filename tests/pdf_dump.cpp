@@ -1,4 +1,4 @@
-// Shows what Access PDF reads in a file, on any computer (the reader uses nothing of Windows):
+// Shows what PDF reads in a file, on any computer (the reader uses nothing of Windows):
 //   g++ -std=c++17 -O2 -Isrc tests/pdf_dump.cpp src/pdffile.cpp src/pdffont.cpp src/pdftables.cpp src/pdftext.cpp -o pdf_dump
 //   ./pdf_dump file.pdf [password] [-v]
 #include <chrono>

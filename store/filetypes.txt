@@ -1,4 +1,4 @@
-# The file types that File Explorer offers Access Office for, when it is installed from the Microsoft Store.
+# The file types that File Explorer offers Accessible Office for, when it is installed from the Microsoft Store.
 # One group on a line: name of the group, the words File Explorer shows, the endings.
 # Only put here what the program opens: store/test_package.py opens a file of every ending.
 word    | Document      | .docx .doc .dot .rtf .txt .md

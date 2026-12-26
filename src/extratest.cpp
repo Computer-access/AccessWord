@@ -46,7 +46,7 @@ static void TestScripts() {
     HWND a = CreateOwnEditor(g_main, 0, true, g_inst), b = CreateOwnEditor(g_main, 0, false, g_inst);
     std::wstring why;
     bool works = a && b && EditorWorks(a, b, why);
-    Check(works, L"Access Word's own page editor passes the trial " + why);
+    Check(works, L"Doc's own page editor passes the trial " + why);
     if (a) DestroyWindow(a);
     if (b) DestroyWindow(b);
 }

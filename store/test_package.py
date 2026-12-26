@@ -76,7 +76,7 @@ def guid(text):
 
 class Package:
     def __init__(self):
-        found = glob.glob(os.path.join(ROOT, "build", "AccessOffice-*.msix"))
+        found = glob.glob(os.path.join(ROOT, "build", "AccessibleOffice-*.msix"))
         if len(found) != 1:
             raise SystemExit(f"One package is expected in build, not {found}.")
         with zipfile.ZipFile(found[0]) as z:
@@ -120,7 +120,7 @@ class Package:
             raise SystemExit(f"FAIL  the program does not start: {r & 0xffffffff:08x}")
         p = Program(pid.value)
         if wait:
-            front(p.window(" - Access ", 20))
+            front(p.window(" - ", 20))
         return p
 
     def ours(self):
@@ -311,7 +311,7 @@ def use(package):
     plain = os.path.join(os.environ["APPDATA"], "AccessWord")
     fresh = not os.path.exists(plain)
     p = package.start()
-    main = p.window("Access Word")
+    main = p.window(" - Doc")
     check(p.package() == package.full, "it runs inside the package")
 
     u.PostMessageW(main, 0x111, ids("IDM_HELP_GUIDE"), None)
@@ -334,7 +334,7 @@ def use(package):
     check(bool(box), "after a sudden end the copy is offered")
     if box:
         u.SendMessageW(box[0], 0x111, 6, None)
-    main = p.window(" - Access Word")
+    main = p.window(" - Doc")
     time.sleep(2)
     front(main)
     text = control(main, edit)
@@ -353,7 +353,7 @@ def use(package):
     if fresh:
         check(not os.path.exists(plain), "nothing is left outside the package")
     p = package.start()
-    main = p.window("Access Word")
+    main = p.window(" - Doc")
     u.PostMessageW(main, 0x10, None, None)
     check(p.wait(10) is not None, "it starts and closes again")
 
@@ -368,7 +368,7 @@ def use(package):
     powershell(f"Add-AppxPackage -Path '{package.signed}'")
     package.look()
     p = package.start()
-    u.PostMessageW(p.window("Access Word"), 0x10, None, None)
+    u.PostMessageW(p.window(" - Doc"), 0x10, None, None)
     p.wait(10)
     # Windows keeps new files with the package, and lets the program go on with files that were there before
     used = settings if os.path.isfile(settings) else os.path.join(plain, "settings.ini")
@@ -384,7 +384,7 @@ def files(package):
     plain = {".rtf": r"{\rtf1\ansi A short text.\par}", ".txt": "A short text.", ".md": "# A short text", ".csv": "Name,Marks\nAsha,81\n", ".tsv": "Name\tMarks\nAsha\t81\n"}
     like = {"word": "word_sample.docx", "sheet": "excel_sample.xlsx", "slides": "powerpoint_sample.pptx", "pdf": "pdf_journal.pdf",
             ".doc": "sample.doc", ".dot": "sample.doc", ".xls": "sample.xls", ".xlt": "sample.xls", ".ppt": "sample.ppt", ".pps": "sample.ppt", ".pot": "sample.ppt"}
-    editor = {"word": "Access Word", "sheet": "Access Sheet", "slides": "Access Slides", "pdf": "Access PDF"}
+    editor = {"word": " - Doc", "sheet": " - Sheet", "slides": " - Slide", "pdf": " - PDF"}
     for group, _, endings in make_msix.file_types():
         for e in endings:
             path = os.path.join(documents(), "ಕಡತ sample" + e)
@@ -446,7 +446,7 @@ def nvda(package):
     said("NVDA starts")
     p = package.start()
     time.sleep(3)
-    said("the program starts", "Access Word")
+    said("the program starts", "- Doc")
     write("one two")
     key("enter")
     write("ಕಾಲ ನ್ಯಾಯ")
@@ -474,7 +474,7 @@ def nvda(package):
     key("esc", 1)
     key("ctrl+s", 2)
     said("saving again", "Saved.")
-    u.PostMessageW(p.window("Access Word"), 0x10, None, None)
+    u.PostMessageW(p.window(" - Doc"), 0x10, None, None)
     p.wait(10)
     said("closing")
     for name, keys, words in (("excel_sample.xlsx", "down", "A2"), ("powerpoint_sample.pptx", "down", ""), ("pdf_journal.pdf", "down", ""),

@@ -1,5 +1,5 @@
 // The pages of a Word document as they go to the printer: lines, lists, tables, notes at the foot of the page,
-// pictures, charts, headers and footers. The layout is Access Word's own and does not use the Rich Edit.
+// pictures, charts, headers and footers. The layout is Doc's own and does not use the Rich Edit.
 #include "print.h"
 
 #include <algorithm>
@@ -689,7 +689,7 @@ private:
 PrintJob WordJob(const Document& d, const RenderOptions& o) {
     auto pages = std::make_shared<Pages>(d, o);
     PrintJob j;
-    j.name = d.path.empty() ? L"Access Word" : d.path.substr(d.path.find_last_of(L"\\/") + 1);
+    j.name = d.path.empty() ? L"Doc" : d.path.substr(d.path.find_last_of(L"\\/") + 1);
     j.width = d.page.width;
     j.height = d.page.height;
     j.layout = [pages](HDC dc, const Paper& p) { return pages->Layout(dc, p); };

@@ -1,5 +1,5 @@
 // A PowerPoint presentation (.pptx, .pptm). The file is kept as its parts: a part nobody changed is copied
-// as it was, a changed part keeps everything in it that Access Slides does not know.
+// as it was, a changed part keeps everything in it that Slide does not know.
 #pragma once
 #include <functional>
 #include <map>

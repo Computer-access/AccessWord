@@ -1,4 +1,4 @@
-"""Makes the Microsoft Store package from build/AccessWord.exe: build/AccessOffice-<version>.msix.
+"""Makes the Microsoft Store package from build/AccessWord.exe: build/AccessibleOffice-<version>.msix.
 
     python store/make_msix.py
 
@@ -7,7 +7,7 @@ app's "Product identity" page): from environment variables, or else from store/i
     MSIX_IDENTITY_NAME           Package/Identity/Name
     MSIX_PUBLISHER               Package/Identity/Publisher (CN=...)
     MSIX_PUBLISHER_DISPLAY_NAME  Package/Properties/PublisherDisplayName
-    MSIX_DISPLAY_NAME            the reserved name of the app, when it is not Access Office
+    MSIX_DISPLAY_NAME            the reserved name of the app, when it is not Accessible Office
 Without the first three a test package is made (its name ends in -test.msix), which the Store refuses.
 
 Only Python and the Windows SDK (makeappx.exe, makepri.exe; both are on GitHub's Windows computers) are needed.
@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import make_icon  # noqa: E402  the icon of the program, drawn in any size
 
-TEST_IDENTITY = ("ComputerAccess.AccessOffice.Test", "CN=AccessOfficeTest", "Computer Access group")
+TEST_IDENTITY = ("ComputerAccess.AccessibleOffice.Test", "CN=AccessibleOfficeTest", "Computer Access group")
 FILES = [("build/AccessWord.exe", "AccessWord.exe"), ("build/nvdaControllerClient64.dll", "nvdaControllerClient64.dll"),
          ("Instruction.txt", "Instruction.txt"), ("LICENSE", "LICENSE.txt")]
 
@@ -60,7 +60,7 @@ def identity():
 
 
 def display_name():
-    return setting("MSIX_DISPLAY_NAME") or "Access Office"
+    return setting("MSIX_DISPLAY_NAME") or "Accessible Office"
 
 
 def file_types():
@@ -80,7 +80,7 @@ def manifest():
     for group, words, ends in file_types():
         types = "".join(f"\n              <uap:FileType>{escape(e)}</uap:FileType>" for e in ends)
         groups.append(f"""        <uap:Extension Category="windows.fileTypeAssociation">
-          <uap:FileTypeAssociation Name="accessoffice.{group}">
+          <uap:FileTypeAssociation Name="accessibleoffice.{group}">
             <uap:DisplayName>{escape(words)}</uap:DisplayName>
             <uap:Logo>Assets\\Square44x44Logo.png</uap:Logo>
             <uap:SupportedFileTypes>{types}
@@ -178,7 +178,7 @@ def main():
         f.write(text)
     run(sdk("makepri.exe"), "new", "/pr", layout, "/cf", config, "/mn", os.path.join(layout, "AppxManifest.xml"),
         "/of", os.path.join(layout, "resources.pri"), "/o")
-    out = os.path.join(ROOT, "build", f"AccessOffice-{version()[:-2]}{'-test' if test else ''}.msix")
+    out = os.path.join(ROOT, "build", f"AccessibleOffice-{version()[:-2]}{'-test' if test else ''}.msix")
     run(sdk("makeappx.exe"), "pack", "/o", "/h", "SHA256", "/d", layout, "/p", out)
     print(f"[OK] {out} ({os.path.getsize(out) // 1024} KB), {display_name()} {version()}")
     if test:
