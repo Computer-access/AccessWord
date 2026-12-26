@@ -66,3 +66,24 @@ jobs:
         run: choco install nvda -y --no-progress | Select-Object -Last 3
       - name: Install and use the package
         run: python store/test_package.py ${{ matrix.part }}
+
+  # Microsoft's own check of a package, the Windows App Certification Kit.
+  certify:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-package
+          path: build
+      - name: Windows App Certification Kit
+        shell: pwsh
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath (Get-ChildItem build\AccessOffice-*.msix).FullName -reportoutputpath "$PWD\build\report.xml" | Select-Object -Last 1
+          $report = [xml](Get-Content build\report.xml -Raw)
+          $report.SelectNodes('//TEST') | ForEach-Object { "$($_.RESULT.InnerText)  $($_.NAME)"; $_.MESSAGES.MESSAGE.TEXT }
+          "Overall: $($report.REPORT.OVERALL_RESULT)"
+          if ($report.REPORT.OVERALL_RESULT -ne 'PASS') { throw 'The package does not pass.' }

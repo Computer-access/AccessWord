@@ -122,7 +122,8 @@ Kannada:
 
 ## Pictures
 
-In `store/images`. The Store wants at least one screenshot.
+In `store/images`. The Store wants at least one screenshot. They show the files of `store/samples`; `python store/test_package.py shots`
+makes them again on a computer with a screen of 1920 x 1080.
 
 | File | Caption in English | Caption in Kannada |
 |---|---|---|

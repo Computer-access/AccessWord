@@ -9,6 +9,8 @@
   - The letters of Indian scripts, the alphabetical order and the reading and writing of files are the program's own work now. A
     later Windows gives the same order as today.
   - Help, Check Access Office on This Computer tells which parts work and which stand-in is in use.
+- User Guide in the Help menu: the guide in Kannada, inside the program.
+- A package for the Microsoft Store (MSIX), see docs/STORE.md. The Store signs it, which Smart App Control trusts.
 - Fast typing with NVDA no longer loses or moves a letter in Access Word ("typed here" could become "typer hee"; also in 2.5.0).
 - Work is not lost and the program does not hang:
   - A copy of unsaved work is kept every minute, also when Windows restarts for an update. The next start offers it.

@@ -34,7 +34,6 @@ u.SetForegroundWindow.argtypes = [w.HWND]
 u.GetForegroundWindow.restype = w.HWND
 u.PostMessageW.argtypes = [w.HWND, w.UINT, P, P]
 failures = []
-PLAIN = "plain" in sys.argv
 
 
 def check(ok, what):
@@ -113,12 +112,6 @@ class Package:
         send(0x87, 0, 2)
         time.sleep(0.2)
         u.AllowSetForegroundWindow(-1)
-        if PLAIN:  # the same program without a package, to compare
-            with zipfile.ZipFile(self.signed) as z:
-                z.extractall(os.path.join(ROOT, "build", "plain"))
-            p = Program(subprocess.Popen(f'"{ROOT}\\build\\plain\\AccessWord.exe" {arguments}').pid)
-            front(p.window(" - Access ", 20))
-            return p
         o, pid = P(), w.DWORD()
         ctypes.windll.ole32.CoCreateInstance(guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"), None, 4, guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), ctypes.byref(o))
         ctypes.windll.ole32.CoAllowSetForegroundWindow(o, None)
