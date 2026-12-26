@@ -1102,7 +1102,7 @@ std::string Doc::Letters(uint32_t from, uint32_t to, Part& part, int pstyle, int
                 else Utf8(text, c);
                 continue;
             }
-            if (l.sym && c == 0x28) { flush(); char h[8]; snprintf(h, sizeof(h), "%04X", (unsigned)(l.symChar & 0xFFFF)); run += "<w:sym w:font=\"" + (l.symFont < (int)fonts_.size() ? Esc(fonts_[l.symFont]) : std::string("Symbol")) + "\" w:char=\"" + h + "\"/>"; continue; }
+            if (l.sym && c == 0x28) { uint32_t u = l.symFont < (int)fonts_.size() ? SignOf(fonts_[l.symFont], l.symChar) : 0; if (u) { Utf8(text, u); continue; } flush(); char h[8]; snprintf(h, sizeof(h), "%04X", (unsigned)(l.symChar & 0xFFFF)); run += "<w:sym w:font=\"" + (l.symFont < (int)fonts_.size() ? Esc(fonts_[l.symFont]) : std::string("Symbol")) + "\" w:char=\"" + h + "\"/>"; continue; }
             switch (c) {
             case 0x09: flush(); if (code) text += ' '; else run += "<w:tab/>"; break;
             case 0x0B: flush(); run += "<w:br/>"; break;
