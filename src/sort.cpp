@@ -1,4 +1,5 @@
 #include "sort.h"
+#include "scripts.h"
 
 #include <windows.h>
 
@@ -28,9 +29,15 @@ std::wstring SortLocale(const std::wstring& sample) {
     return L"";
 }
 
+// An Indian alphabet is the program's own (scripts.cpp), the same on every Windows. For other texts the
+// order of the user's own language in Windows is the right one.
 int CompareWords(const std::wstring& a, const std::wstring& b, const std::wstring& locale) {
+    if (!locale.empty()) {
+        int o = CompareAlphabet(a, b);
+        return o ? o : a < b ? -1 : a > b ? 1 : 0;
+    }
     const DWORD flags = LINGUISTIC_IGNORECASE | SORT_DIGITSASNUMBERS;
-    const wchar_t* name = locale.empty() ? LOCALE_NAME_USER_DEFAULT : locale.c_str();
+    const wchar_t* name = LOCALE_NAME_USER_DEFAULT;
     int r = CompareStringEx(name, flags, a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), nullptr, nullptr, 0);
     if (r == 0) r = CompareStringEx(name, LINGUISTIC_IGNORECASE, a.c_str(), (int)a.size(), b.c_str(), (int)b.size(),
                                     nullptr, nullptr, 0);

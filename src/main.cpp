@@ -11,7 +11,6 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <tom.h>
-#include <usp10.h>
 
 #include <algorithm>
 #include <cwchar>
@@ -27,6 +26,7 @@
 #include "ownedit.h"
 #include "render.h"
 #include "resource.h"
+#include "scripts.h"
 #include "sheetres.h"
 #include "sheetui.h"
 #include "slideres.h"
@@ -3602,25 +3602,6 @@ static bool JoinWithPreviousPage() {
 // whole letters, but the screen reader reads only the first code point (ಕ for ಕಾ).
 // So Left and Right move by whole letters here, and a letter of more than one code
 // point is spoken whole, replacing the screen reader's reading.
-
-// Letter starts in t[a, b): stop[i] is set when a letter starts at a + i.
-std::vector<char> LetterStops(const std::wstring& t, LONG a, LONG b) {
-    int n = (int)(b - a);
-    std::vector<char> stop(n + 1, 1);
-    if (n <= 1) return stop;
-    std::vector<SCRIPT_ITEM> items(n + 2);
-    int count = 0;
-    if (FAILED(ScriptItemize(t.data() + a, n, n + 1, nullptr, nullptr, items.data(), &count))) return stop;
-    std::vector<SCRIPT_LOGATTR> la(n);
-    for (int k = 0; k < count; ++k) {
-        int s = items[k].iCharPos, e = items[k + 1].iCharPos;
-        if (e <= s) continue;
-        if (SUCCEEDED(ScriptBreak(t.data() + a + s, e - s, &items[k].a, la.data() + s)))
-            for (int i = s; i < e; ++i) stop[i] = la[i].fCharStop ? 1 : 0;
-    }
-    stop[0] = 1;
-    return stop;
-}
 
 bool PlainLetter(wchar_t c) { return c >= 32 && c != 0x7F && (c < 0xFFF0 || c > 0xFFFD); }
 

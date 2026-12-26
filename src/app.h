@@ -7,6 +7,7 @@
 
 #include "model.h"
 #include "render.h"
+#include "scripts.h"
 
 extern HINSTANCE g_inst;
 extern HWND g_main, g_edit, g_hidden;
@@ -35,7 +36,6 @@ void SetCaret(LONG c);
 int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir);
 
 // whole letters of Indian scripts, for every text box
-std::vector<char> LetterStops(const std::wstring& t, LONG a, LONG b);  // where a letter begins
 bool PlainLetter(wchar_t c);
 std::wstring SignWord(wchar_t c);
 UINT BackspaceWait();

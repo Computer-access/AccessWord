@@ -137,7 +137,6 @@ static void TestShortcuts() {
     if (h) DestroyAcceleratorTable(h);
 }
 
-std::vector<char> LetterStops(const std::wstring& t, LONG a, LONG b);  // main.cpp
 std::wstring SignWord(wchar_t c);  // main.cpp
 
 static void TestLetters() {
