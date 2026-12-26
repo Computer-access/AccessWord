@@ -458,7 +458,7 @@ static void NextItem(bool back, const wchar_t* none, bool (*is)(const View::Item
     for (auto& i : g_view.items) {
         if (!is(i, arg)) continue;
         if (back) { if (i.at < c) found = &i; }
-        else if (i.at > c || (i.at == c && c == 0 && Sel().cpMin == 0 && g_lastSpoken.empty())) { found = &i; break; }
+        else if (i.at > c) { found = &i; break; }
     }
     if (!found) { Say(std::wstring(back ? L"No previous " : L"No next ") + none + (g_whole || back ? L"" : L" so far, the file is still being read")); return; }
     int was = PdfPageNow();

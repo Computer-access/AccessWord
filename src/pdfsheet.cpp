@@ -259,8 +259,17 @@ void BookPdf::Sheet(int s, bool title, int part, int parts) {
                         double have = z.w - pad * 2, want = 0;
                         for (auto& l : z.p.lines) want = std::max(want, l.width + sp.left);
                         if (want > have && vt == V_NUM) {  // Excel shows #### there; a number that can be read is better
-                            z.p.pieces[0].look.size *= std::max(0.3, have / want);
-                            w_.Set(z.p, sp);
+                            std::wstring n = t;
+                            size_t dot = n.find(L'.');
+                            if (dot != std::wstring::npos && n.find_first_not_of(L"-0123456789.") == std::wstring::npos)  // Excel leaves out decimals that do not fit
+                                for (int left = (int)(n.size() - dot) - 1; left-- > 0 && want > have;) {
+                                    wchar_t b[64];
+                                    swprintf(b, 64, L"%.*f", left, wcstod(t.c_str(), nullptr));
+                                    z.p.pieces[0].text = b;
+                                    w_.Set(z.p, sp);
+                                    want = z.p.lines[0].width;
+                                }
+                            if (want > have) { z.p.pieces[0].look.size *= std::max(0.5, have / want); w_.Set(z.p, sp); }
                         } else if (want > have && vt == V_STR && !m) {  // goes on over the empty cells next to it
                             size_t e = i + 1;
                             while (sp.align == 0 && have < want && e < c2) { auto n = b_.At(s, r, col[e]); if ((n && n->t != V_EMPTY) || b_.MergeAt(s, r, col[e])) break; have += cw[e++] * k; }
@@ -380,7 +389,7 @@ void BookPdf::Things(int s, int sect) {
             if (!chart.empty() && to.count(chart)) {
                 std::string x;
                 Chart c;
-                if (!b_.PartData(to[chart], x) || !ParseChartXml(x, c)) continue;
+                if (!b_.PartData(to[chart], x) || !ParseChartXml(x, c) || c.cats.empty() || c.series.empty()) continue;
                 alt = alt.empty() ? ChartSummary(c) : alt + L". " + ChartSummary(c);
                 int px = std::min(2000, std::max(200, (int)(w * 200 / 72))), py = std::max(50, (int)(px * h / w));
                 BITMAPINFO bi{};

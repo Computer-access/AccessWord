@@ -44,7 +44,7 @@ BEGIN
         MENUITEM "New &Excel Workbook",          IDM_BOOK_NEW
         MENUITEM "Open Exce&l Workbook...\tCtrl+Shift+O", IDM_BOOK_OPEN
         MENUITEM "New Po&werPoint Presentation",  IDM_DECK_NEW
-        MENUITEM "Open Powe&rPoint Presentation...", IDM_DECK_OPEN
+        MENUITEM "Open PowerPo&int Presentation...", IDM_DECK_OPEN
         MENUITEM "Open P&DF File...",            IDM_PDF_OPEN
         MENUITEM "Nex&t Window\tCtrl+F6",        IDM_BOOK_SWITCH
         MENUITEM SEPARATOR

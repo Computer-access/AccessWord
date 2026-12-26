@@ -653,7 +653,7 @@ struct Painter {
 void DrawChart(HDC dc, const RECT& to, const Chart& c) {
     Start();
     static Deck* d;  // for its colors and font
-    if (!d) { d = new Deck; d->New(); }
+    if (!d) { d = new Deck; d->New(); d->AddSlide(0, d->Layouts(0).empty() ? "" : d->Layouts(0)[0].part); }
     double w, h;
     d->Size(w, h);
     G::RectF r((float)to.left, (float)to.top, (float)(to.right - to.left), (float)(to.bottom - to.top));

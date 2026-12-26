@@ -1101,7 +1101,7 @@ std::string Writer::Make() {
             int n = WideCharToMultiByte(CP_UTF8, 0, a.url.data(), (int)a.url.size(), nullptr, 0, nullptr, nullptr);
             std::string b(n, 0);
             if (n) WideCharToMultiByte(CP_UTF8, 0, a.url.data(), (int)a.url.size(), &b[0], n, nullptr, nullptr);
-            for (unsigned char c : b) { char h[8]; if (c <= 32 || c >= 127 || c == '(' || c == ')' || c == '\\') { snprintf(h, sizeof h, "%%%02X", c); u += h; } else u += (char)c; }
+            for (unsigned char c : b) { char h[8]; if (c == '(' || c == ')') { u += '\\'; u += (char)c; } else if (c <= 32 || c >= 127 || c == '\\') { snprintf(h, sizeof h, "%%%02X", c); u += h; } else u += (char)c; }
             act = "/A<</S/URI/URI(" + u + ")>>";
         }
         const Page& p = pages_[a.page];
