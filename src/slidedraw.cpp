@@ -166,7 +166,7 @@ static std::vector<TextLine> Lines(HDC dc, const Deck& d, int s, const Obj* o, c
     return out;
 }
 
-static void DrawText2(HDC dc, const Deck& d, int s, const Obj* o, const Node* tx, BodyLook f, RECT box, double k, const char* color = nullptr, bool bold = false) {
+static void DrawText2(HDC dc, const Deck& d, int s, const Obj* o, const Node* tx, BodyLook f, RECT box, double k, const char* color = nullptr, bool bold = false, const std::set<int>* skip = nullptr) {
     double w = box.right - box.left - (f.l + f.r) * k, h = 0;
     auto lines = Lines(dc, d, s, o, tx, f, w, k, h);
     double y = box.top + f.t * k, room = box.bottom - box.top - (f.t + f.b) * k;
@@ -184,6 +184,7 @@ static void DrawText2(HDC dc, const Deck& d, int s, const Obj* o, const Node* tx
         DeleteObject(font);
     };
     for (auto& l : lines) {
+        if (skip && skip->count(l.para)) { y += l.step; continue; }
         double x = box.left + f.l * k, space = w - l.x - l.w, dx = l.align == 1 ? space / 2 : l.align == 2 ? space : 0;
         if (!f.wrap && l.align == 0 && f.anchor == 1) dx = 0;
         double base = y + l.up;
@@ -195,7 +196,7 @@ static void DrawText2(HDC dc, const Deck& d, int s, const Obj* o, const Node* tx
     SetTextAlign(dc, TA_TOP | TA_LEFT);
 }
 
-static HDC MeasureDC() { static HDC dc = CreateCompatibleDC(nullptr); return dc; }
+static HDC MeasureDC() { static thread_local HDC dc = CreateCompatibleDC(nullptr); return dc; }
 static const double kMeasure = 4.0 / 9525;  // four pixels for each of the screen, so that rounding does not count
 
 double TextHeight(const Deck& d, const TextAt& a, double scale, double lineCut, bool full) {
@@ -225,15 +226,88 @@ void Fit(Deck& d, const TextAt& a) {
 }
 
 // ---------------------------------------------------------------- shapes
+// ---------------------------------------------------------------- charts
+void DrawChart(HDC dc, const RECT& to, const Chart& c, const ChartLook& l) {
+    Start();
+    G::RectF r((float)to.left, (float)to.top, (float)(to.right - to.left), (float)(to.bottom - to.top));
+    const std::string& ink = l.ink;
+    double fs = l.size;
+    auto small = [&](const std::wstring& t, const G::RectF& r, double size, const std::string& color, UINT how) {
+        CharLook c;
+        c.font = l.font;
+        HFONT f = Font(c, size), old = (HFONT)SelectObject(dc, f);
+        SetTextColor(dc, Rgb(color));
+        SetBkMode(dc, TRANSPARENT);
+        RECT q{(LONG)r.X, (LONG)r.Y, (LONG)(r.X + r.Width), (LONG)(r.Y + r.Height)};
+        DrawTextW(dc, t.c_str(), (int)t.size(), &q, how | DT_NOPREFIX | DT_END_ELLIPSIS);
+        SelectObject(dc, old);
+        DeleteObject(f);
+    };
+    if (c.cats.empty() || c.series.empty()) { small(L"Chart", r, fs, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE); return; }
+    G::RectF a = r;
+    if (!c.title.empty()) { small(c.title, G::RectF(a.X, a.Y, a.Width, (float)fs * 2), fs * 1.3, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE); a.Y += (float)fs * 2; a.Height -= (float)fs * 2; }
+    auto col = [&](size_t i) { return l.accent[i % 6]; };
+    bool pie = c.type == CT_PIE || c.type == CT_DOUGHNUT;
+    size_t keys = pie ? std::min<size_t>(c.cats.size(), 12) : c.series.size() > 1 ? std::min<size_t>(c.series.size(), 8) : 0;
+    if (keys) {
+        float w = a.Width * 0.25f, y = a.Y + fs * 0.5;
+        G::Graphics g(dc); g.SetPageUnit(G::UnitPixel);
+        for (size_t i = 0; i < keys; ++i, y += (float)fs * 1.5f) {
+            G::SolidBrush b(Argb(col(i)));
+            g.FillRectangle(&b, G::RectF(a.X + a.Width - w, y + (float)fs * 0.3f, (float)fs * 0.8f, (float)fs * 0.8f));
+            small(pie ? c.cats[i] : c.series[i].name, G::RectF(a.X + a.Width - w + (float)fs * 1.2f, y, w - (float)fs * 1.2f, (float)fs * 1.5f), fs, ink, DT_SINGLELINE | DT_VCENTER);
+        }
+        a.Width -= w + (float)fs;
+    }
+    G::Graphics g(dc); g.SetPageUnit(G::UnitPixel);
+    g.SetSmoothingMode(G::SmoothingModeAntiAlias);
+    if (pie) {
+        double sum = 0, at = -90;
+        for (double v : c.series[0].vals) sum += std::fabs(v);
+        float q = std::min(a.Width, a.Height) * 0.92f;
+        G::RectF e(a.X + (a.Width - q) / 2, a.Y + (a.Height - q) / 2, q, q);
+        for (size_t i = 0; i < c.series[0].vals.size() && sum > 0; ++i) { double w = std::fabs(c.series[0].vals[i]) / sum * 360; G::SolidBrush b(Argb(col(i))); g.FillPie(&b, e, (float)at, (float)w); at += w; }
+        if (c.type == CT_DOUGHNUT) { G::SolidBrush b(Argb(l.paper)); e.Inflate(-q * 0.25f, -q * 0.25f); g.FillEllipse(&b, e); }
+        return;
+    }
+    double hi = 0, lo = 0;
+    for (auto& e : c.series) for (double v : e.vals) { hi = std::max(hi, v); lo = std::min(lo, v); }
+    if (hi == lo) hi = lo + 1;
+    bool bar = c.type == CT_BAR, line = c.type == CT_LINE || c.type == CT_SCATTER || c.type == CT_RADAR || c.type == CT_AREA;
+    float side = (float)fs * (bar ? 6.f : 3.5f), foot = (float)fs * 1.6f;
+    a.X += side; a.Width -= side; a.Height -= foot;
+    G::Pen axis(Argb(ink, 0.5), 1);
+    size_t n = c.cats.size(), m = c.series.size();
+    auto pos = [&](double v) { return (v - lo) / (hi - lo); };
+    g.DrawLine(&axis, a.X, a.Y, a.X, a.Y + a.Height);
+    g.DrawLine(&axis, a.X, a.Y + a.Height, a.X + a.Width, a.Y + a.Height);
+    for (size_t i = 0; i < n; ++i) {
+        float w = (bar ? a.Height : a.Width) / n;
+        if (bar) small(c.cats[i], G::RectF(a.X - side, a.Y + a.Height - w * (i + 1), side - 4, w), fs, ink, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        else small(c.cats[i], G::RectF(a.X + w * i, a.Y + a.Height, w, foot), fs, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        if (line) continue;
+        for (size_t j = 0; j < m; ++j) {
+            G::SolidBrush b(Argb(col(j)));
+            float bw = w * 0.7f / m, at = w * i + w * 0.15f + bw * j, z = (float)pos(0), v = (float)pos(c.series[j].vals[i]), l = std::min(z, v), h = std::fabs(v - z);
+            if (bar) g.FillRectangle(&b, a.X + a.Width * l, a.Y + a.Height - at - bw, a.Width * h, bw);
+            else g.FillRectangle(&b, a.X + at, a.Y + a.Height * (1 - l - h), bw, a.Height * h);
+        }
+    }
+    if (line) for (size_t j = 0; j < m; ++j) {
+        std::vector<G::PointF> v;
+        for (size_t i = 0; i < n; ++i) v.push_back(G::PointF(a.X + a.Width * (i + 0.5f) / n, a.Y + a.Height * (float)(1 - pos(c.series[j].vals[i]))));
+        G::Pen p(Argb(col(j)), (float)std::max(2.0, fs * 0.16));
+        if (v.size() > 1) g.DrawLines(&p, v.data(), (int)v.size());
+        G::SolidBrush b(Argb(col(j)));
+        for (auto& q : v) { float e = std::max(4.f, (float)fs * 0.25f); g.FillEllipse(&b, q.X - e, q.Y - e, 2 * e, 2 * e); }
+    }
+    small(FormatNumber(hi), G::RectF(bar ? a.X + a.Width - side : a.X - side, bar ? a.Y + a.Height : a.Y, side - 4, foot), fs, ink, DT_RIGHT | DT_SINGLELINE);
+}
+
 struct Map { double x = 0, y = 0, fx = 1, fy = 1; };  // slide places to pixels
 
-static G::Image* Picture(const Deck& d, const std::string& part) {
-    static std::map<const std::string*, std::shared_ptr<G::Image>> cache;
-    const std::string* data = part.empty() ? nullptr : d.Data(part);
-    if (!data || data->empty()) return nullptr;
-    auto it = cache.find(data);
-    if (it != cache.end()) return it->second.get();
-    if (cache.size() > 40) cache.clear();
+static std::shared_ptr<G::Image> Read(const std::string& bytes) {
+    const std::string* data = &bytes;
     std::shared_ptr<G::Image> img;
     if (HGLOBAL m = GlobalAlloc(GMEM_MOVEABLE, data->size())) {
         memcpy(GlobalLock(m), data->data(), data->size());
@@ -245,6 +319,25 @@ static G::Image* Picture(const Deck& d, const std::string& part) {
             if (img && img->GetLastStatus() != G::Ok) img.reset();
         }
     }
+    return img;
+}
+bool DrawPicture(HDC dc, const RECT& to, const std::string& data) {
+    Start();
+    auto img = Read(data);
+    if (!img) return false;
+    G::Graphics g(dc);
+    g.SetPageUnit(G::UnitPixel);
+    g.SetInterpolationMode(G::InterpolationModeHighQualityBilinear);
+    return g.DrawImage(img.get(), G::Rect(to.left, to.top, to.right - to.left, to.bottom - to.top)) == G::Ok;
+}
+static G::Image* Picture(const Deck& d, const std::string& part) {
+    static thread_local std::map<const std::string*, std::shared_ptr<G::Image>> cache;
+    const std::string* data = part.empty() ? nullptr : d.Data(part);
+    if (!data || data->empty()) return nullptr;
+    auto it = cache.find(data);
+    if (it != cache.end()) return it->second.get();
+    if (cache.size() > 40) cache.clear();
+    std::shared_ptr<G::Image> img = Read(*data);
     cache[data] = img;
     return img.get();
 }
@@ -329,6 +422,7 @@ struct Painter {
     double k;      // pixels in an EMU
     int mark;
     std::vector<Obj> objs;
+    const Unseen* hide = nullptr;
 
     G::RectF Px(const Box& b, const Map& m) const { return G::RectF((float)(m.x + b.x * m.fx), (float)(m.y + b.y * m.fy), (float)(b.w * m.fx), (float)(b.h * m.fy)); }
 
@@ -420,7 +514,9 @@ struct Painter {
             XFORM m{(float)c, (float)n, (float)-n, (float)c, (float)(cx - cx * c + cy * n), (float)(cy - cx * n - cy * c)};
             ModifyWorldTransform(dc, &m, MWT_LEFTMULTIPLY);
         }
-        DrawText2(dc, d, s, o, tx, f, q, k, color, bold);
+        const std::set<int>* skip = nullptr;
+        if (hide && o) { auto it = hide->paras.find(o->id); if (it != hide->paras.end()) skip = &it->second; }
+        DrawText2(dc, d, s, o, tx, f, q, k, color, bold, skip);
         if (turn) { SetWorldTransform(dc, &was); SetGraphicsMode(dc, GM_COMPATIBLE); }
     }
 
@@ -447,7 +543,7 @@ struct Painter {
             }
             y.push_back(y.back() + h);
         }
-        G::Graphics g(dc);
+        G::Graphics g(dc); g.SetPageUnit(G::UnitPixel);
         for (int i = 0; i < t.rows; ++i) for (int c = 0; c < t.cols; ++c) {
             const Cell& e = t.cells[i][c];
             if (!e.node || e.merged) continue;
@@ -491,67 +587,14 @@ struct Painter {
         xd::Look(*o.node, [&](const Node& n) { if (n.Is("c:chart")) rid = XmlUnescape(n.Attr("r:id")); return true; });
         const std::string* x = rid.empty() ? nullptr : d.Data(d.Target(d.SlidePart(s), rid));
         Chart c;
-        std::string ink = d.SchemeColor(s, "tx1");
-        double fs = std::max(7.0, 14 * kPt * k);
-        if (!x || !ParseChartXml(*x, c) || c.cats.empty() || c.series.empty()) { Small(L"Chart", r, fs, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE); return; }
-        G::RectF a = r;
-        if (!c.title.empty()) { Small(c.title, G::RectF(a.X, a.Y, a.Width, (float)fs * 2), fs * 1.3, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE); a.Y += (float)fs * 2; a.Height -= (float)fs * 2; }
-        auto col = [&](size_t i) { return d.SchemeColor(s, "accent" + std::to_string(i % 6 + 1)); };
-        bool pie = c.type == CT_PIE || c.type == CT_DOUGHNUT;
-        size_t keys = pie ? std::min<size_t>(c.cats.size(), 12) : c.series.size() > 1 ? std::min<size_t>(c.series.size(), 8) : 0;
-        if (keys) {
-            float w = a.Width * 0.25f, y = a.Y + fs * 0.5;
-            G::Graphics g(dc);
-            for (size_t i = 0; i < keys; ++i, y += (float)fs * 1.5f) {
-                G::SolidBrush b(Argb(col(i)));
-                g.FillRectangle(&b, G::RectF(a.X + a.Width - w, y + (float)fs * 0.3f, (float)fs * 0.8f, (float)fs * 0.8f));
-                Small(pie ? c.cats[i] : c.series[i].name, G::RectF(a.X + a.Width - w + (float)fs * 1.2f, y, w - (float)fs * 1.2f, (float)fs * 1.5f), fs, ink, DT_SINGLELINE | DT_VCENTER);
-            }
-            a.Width -= w + (float)fs;
-        }
-        G::Graphics g(dc);
-        g.SetSmoothingMode(G::SmoothingModeAntiAlias);
-        if (pie) {
-            double sum = 0, at = -90;
-            for (double v : c.series[0].vals) sum += std::fabs(v);
-            float q = std::min(a.Width, a.Height) * 0.92f;
-            G::RectF e(a.X + (a.Width - q) / 2, a.Y + (a.Height - q) / 2, q, q);
-            for (size_t i = 0; i < c.series[0].vals.size() && sum > 0; ++i) { double w = std::fabs(c.series[0].vals[i]) / sum * 360; G::SolidBrush b(Argb(col(i))); g.FillPie(&b, e, (float)at, (float)w); at += w; }
-            if (c.type == CT_DOUGHNUT) { G::SolidBrush b(Argb(d.SchemeColor(s, "bg1"))); e.Inflate(-q * 0.25f, -q * 0.25f); g.FillEllipse(&b, e); }
-            return;
-        }
-        double hi = 0, lo = 0;
-        for (auto& e : c.series) for (double v : e.vals) { hi = std::max(hi, v); lo = std::min(lo, v); }
-        if (hi == lo) hi = lo + 1;
-        bool bar = c.type == CT_BAR, line = c.type == CT_LINE || c.type == CT_SCATTER || c.type == CT_RADAR || c.type == CT_AREA;
-        float side = (float)fs * (bar ? 6.f : 3.5f), foot = (float)fs * 1.6f;
-        a.X += side; a.Width -= side; a.Height -= foot;
-        G::Pen axis(Argb(ink, 0.5), 1);
-        size_t n = c.cats.size(), m = c.series.size();
-        auto pos = [&](double v) { return (v - lo) / (hi - lo); };
-        g.DrawLine(&axis, a.X, a.Y, a.X, a.Y + a.Height);
-        g.DrawLine(&axis, a.X, a.Y + a.Height, a.X + a.Width, a.Y + a.Height);
-        for (size_t i = 0; i < n; ++i) {
-            float w = (bar ? a.Height : a.Width) / n;
-            if (bar) Small(c.cats[i], G::RectF(a.X - side, a.Y + a.Height - w * (i + 1), side - 4, w), fs, ink, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-            else Small(c.cats[i], G::RectF(a.X + w * i, a.Y + a.Height, w, foot), fs, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-            if (line) continue;
-            for (size_t j = 0; j < m; ++j) {
-                G::SolidBrush b(Argb(col(j)));
-                float bw = w * 0.7f / m, at = w * i + w * 0.15f + bw * j, z = (float)pos(0), v = (float)pos(c.series[j].vals[i]), l = std::min(z, v), h = std::fabs(v - z);
-                if (bar) g.FillRectangle(&b, a.X + a.Width * l, a.Y + a.Height - at - bw, a.Width * h, bw);
-                else g.FillRectangle(&b, a.X + at, a.Y + a.Height * (1 - l - h), bw, a.Height * h);
-            }
-        }
-        if (line) for (size_t j = 0; j < m; ++j) {
-            std::vector<G::PointF> v;
-            for (size_t i = 0; i < n; ++i) v.push_back(G::PointF(a.X + a.Width * (i + 0.5f) / n, a.Y + a.Height * (float)(1 - pos(c.series[j].vals[i]))));
-            G::Pen p(Argb(col(j)), (float)std::max(2.0, 28575 * k));
-            if (v.size() > 1) g.DrawLines(&p, v.data(), (int)v.size());
-            G::SolidBrush b(Argb(col(j)));
-            for (auto& q : v) g.FillEllipse(&b, q.X - 4, q.Y - 4, 8.f, 8.f);
-        }
-        Small(FormatNumber(hi), G::RectF(bar ? a.X + a.Width - side : a.X - side, bar ? a.Y + a.Height : a.Y, side - 4, foot), fs, ink, DT_RIGHT | DT_SINGLELINE);
+        ChartLook l;
+        l.ink = d.SchemeColor(s, "tx1");
+        l.paper = d.SchemeColor(s, "bg1");
+        for (int i = 0; i < 6; ++i) l.accent[i] = d.SchemeColor(s, "accent" + std::to_string(i + 1));
+        l.font = d.ThemeFont(s, "+mn-lt");
+        l.size = std::max(7.0, 14 * kPt * k);
+        if (!x || !ParseChartXml(*x, c)) c.cats.clear();
+        DrawChart(dc, RECT{(LONG)r.X, (LONG)r.Y, (LONG)(r.X + r.Width), (LONG)(r.Y + r.Height)}, c, l);
     }
 
     void Shape(const std::string& part, const Node& n, const Obj* o, const Box& b, const Map& m) {
@@ -562,7 +605,7 @@ struct Painter {
             if (o->kind == OB_TABLE) TableAt(*o, r);
             else if (o->kind == OB_CHART) ChartAt(*o, r);
             else if (o->kind == OB_DIAGRAM) Diagram(*o, r);
-            else if (const Node* p = [&]() -> const Node* { const Node* f = nullptr; xd::Look(n, [&](const Node& x) { if (x.Is("p:pic")) f = &x; return !f; }); return f; }()) { G::Graphics g(dc); DrawBlip(g, d, part, p->Kid("p:blipFill"), r); }
+            else if (const Node* p = [&]() -> const Node* { const Node* f = nullptr; xd::Look(n, [&](const Node& x) { if (x.Is("p:pic")) f = &x; return !f; }); return f; }()) { G::Graphics g(dc); g.SetPageUnit(G::UnitPixel); DrawBlip(g, d, part, p->Kid("p:blipFill"), r); }
             return;
         }
         const Node *use = pr, *more = nullptr;
@@ -574,7 +617,7 @@ struct Painter {
         const Node* geo = pr && (pr->Kid("a:prstGeom") || pr->Kid("a:custGeom")) ? pr : more;
         if (conn) path.AddLine(r.X, r.Y, r.X + r.Width, r.Y + r.Height); else Outline(path, geo, r);
         {
-            G::Graphics g(dc);
+            G::Graphics g(dc); g.SetPageUnit(G::UnitPixel);
             g.SetSmoothingMode(G::SmoothingModeAntiAlias);
             Turn(g, b, r, false);
             if (n.Is("p:pic")) {
@@ -613,7 +656,7 @@ struct Painter {
             if (!group && !n->Is("p:sp") && !n->Is("p:pic") && !n->Is("p:cxnSp") && !n->Is("p:graphicFrame")) continue;
             const Node *nv = nullptr, *x = nullptr;
             for (auto q : {"p:nvSpPr", "p:nvPicPr", "p:nvGraphicFramePr", "p:nvGrpSpPr", "p:nvCxnSpPr"}) if (n->Kid(q)) nv = n->Kid(q);
-            if (nv) { if (const Node* c = nv->Kid("p:cNvPr")) if (c->On("hidden")) continue; if (!slide && nv->Way({"p:nvPr", "p:ph"})) continue; }
+            if (nv) { if (const Node* c = nv->Kid("p:cNvPr")) if (c->On("hidden") || (hide && slide && hide->objs.count(c->Int("id")))) continue; if (!slide && nv->Way({"p:nvPr", "p:ph"})) continue; }
             x = n->Is("p:graphicFrame") ? n->Kid("p:xfrm") : n->Way({group ? "p:grpSpPr" : "p:spPr", "a:xfrm"});
             Box b;
             if (x) {
@@ -644,7 +687,7 @@ struct Painter {
     }
 };
 
-void DrawSlide(HDC dc, const RECT& to, const Deck& d, int s, int mark) {
+void DrawSlide(HDC dc, const RECT& to, const Deck& d, int s, int mark, const Unseen* hide) {
     Start();
     if (s < 0 || s >= d.Count()) return;
     double w, h;
@@ -654,11 +697,11 @@ void DrawSlide(HDC dc, const RECT& to, const Deck& d, int s, int mark) {
     Map m{to.left + ((to.right - to.left) - w * k) / 2, to.top + ((to.bottom - to.top) - h * k) / 2, k, k};
     int saved = SaveDC(dc);
     IntersectClipRect(dc, (int)m.x, (int)m.y, (int)std::ceil(m.x + w * k), (int)std::ceil(m.y + h * k));
-    Painter p{dc, d, s, k, mark, d.Objects(s)};
+    Painter p{dc, d, s, k, mark, d.Objects(s), hide};
     const Node *sl = d.SlideDom(s), *la = d.Dom(d.LayoutPart(s)), *ma = d.Dom(d.MasterPart(s));
     G::RectF all((float)m.x, (float)m.y, (float)(w * k), (float)(h * k));
     {
-        G::Graphics g(dc);
+        G::Graphics g(dc); g.SetPageUnit(G::UnitPixel);
         G::SolidBrush paper(Argb(d.SchemeColor(s, "bg1")));
         g.FillRectangle(&paper, all);
         std::pair<const Node*, std::string> v[] = {{sl, d.SlidePart(s)}, {la, d.LayoutPart(s)}, {ma, d.MasterPart(s)}};
@@ -679,7 +722,7 @@ void DrawSlide(HDC dc, const RECT& to, const Deck& d, int s, int mark) {
     if (mark >= 0 && mark < (int)p.objs.size()) {
         Box b = d.Place(s, p.objs[mark]);
         if (b.ok) {
-            G::Graphics g(dc);
+            G::Graphics g(dc); g.SetPageUnit(G::UnitPixel);
             G::RectF r = p.Px(b, m);
             G::Pen a(G::Color(255, 255, 255, 255), 4), e(G::Color(255, 16, 110, 70), 2);
             p.Turn(g, b, r, false);

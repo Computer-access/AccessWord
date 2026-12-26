@@ -27,6 +27,7 @@
 #include "files.h"
 #include "guard.h"
 #include "ownedit.h"
+#include "print.h"
 #include "recover.h"
 #include "render.h"
 #include "resource.h"
@@ -1048,12 +1049,34 @@ static INT_PTR CALLBACK NoteProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return FALSE;
 }
 
-static bool NoteDialog(const std::wstring& title, const std::wstring& label, std::wstring& text) {
+bool AskLong(const std::wstring& title, const std::wstring& label, std::wstring& text, HWND owner) {
     if (TestInput(text)) return true;
     NoteData d{title, label, text};
-    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_NOTE), g_main, NoteProc, (LPARAM)&d) != IDOK) return false;
+    if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_NOTE), owner ? owner : g_main, NoteProc, (LPARAM)&d) != IDOK) return false;
     text = d.text;
     return true;
+}
+static bool NoteDialog(const std::wstring& title, const std::wstring& label, std::wstring& text) { return AskLong(title, label, text); }
+
+std::wstring DateToday() {
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t b[20];
+    swprintf(b, 20, L"%04d-%02d-%02d", t.wYear, t.wMonth, t.wDay);
+    return b;
+}
+std::wstring CommentName(HWND owner) {
+    if (g_autoTest) return L"Tester";
+    std::wstring name = IniGet(L"General", L"Name", L"");
+    if (!name.empty()) return name;
+    wchar_t b[260] = L"";
+    DWORD n = 260;
+    GetUserNameW(b, &n);
+    name = b;
+    if (!Prompt(L"Your Name", L"Your &name, shown with the comments you write:", name, owner)) return L"";
+    if (name.empty()) name = b;
+    IniSet(L"General", L"Name", name);
+    return name;
 }
 
 static INT_PTR CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -1142,8 +1165,8 @@ bool ChartDialog(const std::wstring& title, Chart& chart, HWND owner) {
 }
 
 // page setup
-struct Paper { const wchar_t* name; int w, h; };
-static const Paper kPapers[] = {{L"A4 (21 x 29.7 cm)", 11906, 16838}, {L"A5 (14.8 x 21 cm)", 8391, 11906},
+struct PaperKind { const wchar_t* name; int w, h; };
+static const PaperKind kPapers[] = {{L"A4 (21 x 29.7 cm)", 11906, 16838}, {L"A5 (14.8 x 21 cm)", 8391, 11906},
                                 {L"A3 (29.7 x 42 cm)", 16838, 23811}, {L"B5 (17.6 x 25 cm)", 9979, 14175},
                                 {L"Letter (21.59 x 27.94 cm)", 12240, 15840}, {L"Legal (21.59 x 35.56 cm)", 12240, 20160},
                                 {L"Custom", 0, 0}};
@@ -1580,6 +1603,71 @@ static void InsertChart() {
     Speak(L"Chart inserted. " + ChartShortDescription(c));
 }
 
+bool AskPicture(HWND owner, std::string& data, std::string& ext, int& w, int& h) {
+    std::wstring p;
+    if (!TestInput(p)) {
+        if (g_autoTest) return false;
+        static wchar_t buf[MAX_PATH * 4];
+        buf[0] = 0;
+        OPENFILENAMEW o{};
+        o.lStructSize = sizeof(o);
+        o.hwndOwner = owner;
+        o.lpstrFile = buf;
+        o.nMaxFile = MAX_PATH * 4;
+        o.lpstrFilter = L"Pictures (*.png;*.jpg;*.gif;*.bmp;*.tif)\0*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff\0All Files (*.*)\0*.*\0";
+        o.lpstrTitle = L"Insert Picture";
+        o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER | OFN_NOCHANGEDIR;
+        if (!FileDialog(&o, false)) return false;
+        p = buf;
+    }
+    if (!ReadWhole(p, data)) { Msg(L"The file could not be read.", MB_ICONERROR, owner); return false; }
+    if (!pp::PictureSize(data, ext, w, h) || w < 1 || h < 1) { Msg(L"This kind of picture cannot be put in. PNG, JPEG, GIF, BMP and TIFF can.", MB_ICONERROR, owner); return false; }
+    return true;
+}
+
+static void InsertPicture() {
+    Obj o;
+    int w = 0, h = 0;
+    if (!AskPicture(g_main, o.data, o.ext, w, h)) return;
+    if (!Prompt(L"Picture Description", L"&Description for people who cannot see the picture:", o.alt)) return;
+    o.kind = OK_PICTURE;
+    o.isNew = o.dirty = true;
+    // 96 dots to the inch, and not larger than the text of the page
+    double cx = w * 9525.0, cy = h * 9525.0, room = std::max(1440, g_doc.page.width - g_doc.page.left - g_doc.page.right) * 635.0,
+           high = std::max(1440, g_doc.page.height - g_doc.page.top - g_doc.page.bottom) * 635.0 * 0.9, k = std::min(1.0, std::min(room / cx, high / cy));
+    o.cx = (long long)(cx * k);
+    o.cy = (long long)(cy * k);
+    g_doc.objs.push_back(o);
+    InsertMarker(L"[new picture]", RK_OBJECT, (int)g_doc.objs.size() - 1, false, true);
+    Speak(L"Picture inserted" + (o.alt.empty() ? L", without a description. Shift+F8 adds one." : L": " + o.alt));
+}
+
+static void EditObject(int ref);
+static void InsertComment() {
+    CommitPage();
+    PageLayout L = Layout(g_page);
+    if (const RunPos* rp = MarkerAtCaret(L); rp && rp->run->kind == RK_OBJECT && g_doc.objs[rp->run->ref].kind == OK_COMMENT) { EditObject(rp->run->ref); return; }
+    Obj o;
+    if (!NoteDialog(L"Insert Comment", L"Comment &text:", o.text) || o.text.empty()) return;
+    o.alt = CommentName(g_main);
+    if (o.alt.empty()) return;
+    o.kind = OK_COMMENT;
+    o.when = DateToday();
+    o.isNew = o.dirty = true;
+    // it stands after the selected words, or after the word at the cursor
+    CHARRANGE cr;
+    SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    std::wstring raw = RawText(g_edit);
+    LONG at = cr.cpMax;
+    if (cr.cpMin == cr.cpMax) while (at < (LONG)raw.size() && raw[at] > L' ' && raw[at] != 0x0007 && raw[at] < 0xFFF0 && raw[at] != L'[') ++at;
+    else while (at > cr.cpMin && raw[at - 1] <= L' ') --at;
+    cr = {at, at};
+    SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&cr);
+    g_doc.objs.push_back(o);
+    InsertMarker(L"[new comment]", RK_OBJECT, (int)g_doc.objs.size() - 1, false, false);
+    Speak(L"Comment inserted.");
+}
+
 static void InsertTable() {
     std::wstring s = L"3x3";
     if (!Prompt(L"Insert Table", L"Rows and columns, for example 3x4:", s)) return;
@@ -1724,6 +1812,11 @@ static void EditObject(int ref) {
         if (!ChartDialog(L"Edit Chart", c)) return;
         o.chart = c;
         o.dirty = true;
+    } else if (o.kind == OK_COMMENT) {
+        std::wstring t = o.text;
+        if (!NoteDialog(L"Edit Comment", L"Comment &text:", t) || t == o.text) return;
+        o.text = t;
+        o.dirty = true;
     } else if (o.kind == OK_PICTURE || o.kind == OK_OTHER) {
         std::wstring alt = o.alt;
         if (!Prompt(L"Picture Description", L"Description (alt text) for screen readers:", alt)) return;
@@ -1808,9 +1901,9 @@ static void ConvertNotes(bool toEndnotes) {
 }
 
 // ---------------------------------------------------------------- lists (notes, elements)
-enum ListKind { LK_HEADINGS, LK_NOTES, LK_CHARTS, LK_TABLES, LK_PICTURES, LK_OTHER, LK_COUNT };
+enum ListKind { LK_HEADINGS, LK_NOTES, LK_CHARTS, LK_TABLES, LK_PICTURES, LK_OTHER, LK_COMMENTS, LK_COUNT };
 static const wchar_t* kListKinds[LK_COUNT] = {L"Headings", L"Footnotes and endnotes", L"Charts", L"Tables",
-                                              L"Pictures", L"Equations and text boxes"};
+                                              L"Pictures", L"Equations and text boxes", L"Comments"};
 
 struct ListEntry { std::wstring text; Target target; RunKind kind; int ref; };
 struct ListState { bool notesMode; int kind; std::vector<ListEntry> items; Target chosen{-1, nullptr}; };
@@ -1837,7 +1930,7 @@ static std::vector<ListEntry> BuildList(int kind) {
                                            {bi, &r}, RK_NOTE, r.ref});
                         } else if (r.kind == RK_OBJECT && r.ref >= 0) {
                             ObjKind ok = g_doc.objs[r.ref].kind;
-                            bool want = (kind == LK_CHARTS && ok == OK_CHART) || (kind == LK_PICTURES && ok == OK_PICTURE) ||
+                            bool want = (kind == LK_CHARTS && ok == OK_CHART) || (kind == LK_PICTURES && ok == OK_PICTURE) || (kind == LK_COMMENTS && ok == OK_COMMENT) ||
                                         (kind == LK_OTHER && (ok == OK_EQUATION || ok == OK_TEXTBOX || ok == OK_OTHER));
                             if (want) out.push_back({Shorten(ObjSpeech(r.ref), 150) + where, {bi, &r}, RK_OBJECT, r.ref});
                         }
@@ -1861,8 +1954,8 @@ static void FillList(HWND h, ListState* s) {
     std::wstring label = L"&Items: " + std::to_wstring(s->items.size());
     SetDlgItemTextW(h, IDC_LIST_LABEL, label.c_str());
     bool notes = s->kind == LK_NOTES;
-    EnableWindow(GetDlgItem(h, IDC_LIST_EDIT), notes || s->kind == LK_CHARTS || s->kind == LK_PICTURES);
-    EnableWindow(GetDlgItem(h, IDC_LIST_DELETE), notes || s->kind == LK_CHARTS || s->kind == LK_PICTURES);
+    EnableWindow(GetDlgItem(h, IDC_LIST_EDIT), notes || s->kind == LK_CHARTS || s->kind == LK_PICTURES || s->kind == LK_COMMENTS);
+    EnableWindow(GetDlgItem(h, IDC_LIST_DELETE), notes || s->kind == LK_CHARTS || s->kind == LK_PICTURES || s->kind == LK_COMMENTS);
 }
 
 static INT_PTR CALLBACK ListProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -2320,7 +2413,7 @@ static std::vector<Block> CopiedBlocks() {
                     r.ref = to;
                 } else if (r.kind == RK_OBJECT && r.ref >= 0) {
                     const Obj& o = g_copied.objs[r.ref];
-                    if (!same && o.kind != OK_CHART && !(o.kind == OK_EQUATION && o.paraLevel)) {
+                    if (!same && o.kind != OK_CHART && o.kind != OK_COMMENT && !(o.kind == OK_PICTURE && !o.data.empty()) && !(o.kind == OK_EQUATION && o.paraLevel)) {
                         Run t;
                         t.text = MarkerText(from, r, g_copied.nums);
                         r = t;
@@ -2329,6 +2422,7 @@ static std::vector<Block> CopiedBlocks() {
                     int& to = obj[r.ref];
                     if (to < 0) {
                         Obj n = o;
+                        if (o.kind == OK_COMMENT) { n.raw.clear(); n.isNew = n.dirty = true; }
                         if (o.kind == OK_CHART) {
                             n.raw.clear();
                             n.chartPart.clear();
@@ -3212,7 +3306,7 @@ static void WordCount() {
         (g_doc.notes[i].endnote ? en : fn)++;
         noteWords += CountWords(g_doc.notes[i].Text());
     }
-    size_t objs[5] = {0, 0, 0, 0, 0};
+    size_t objs[OK_KINDS] = {};
     for (size_t i = 0; i < g_doc.objs.size(); ++i) if (n.obj[i]) objs[g_doc.objs[i].kind]++;
     std::wstring s = L"Pages: " + std::to_wstring(g_doc.wordPage.back()) + L"\r\nWords: " + std::to_wstring(words) +
                      L"\r\nCharacters with spaces: " + std::to_wstring(chars) + L"\r\nParagraphs: " + std::to_wstring(paras) +
@@ -3220,7 +3314,7 @@ static void WordCount() {
                      L"\r\nFootnotes: " + std::to_wstring(fn) + L"\r\nEndnotes: " + std::to_wstring(en) +
                      L"\r\nWords in notes: " + std::to_wstring(noteWords) + L"\r\nCharts: " + std::to_wstring(objs[OK_CHART]) +
                      L"\r\nPictures: " + std::to_wstring(objs[OK_PICTURE]) + L"\r\nEquations: " + std::to_wstring(objs[OK_EQUATION]) +
-                     L"\r\nText boxes: " + std::to_wstring(objs[OK_TEXTBOX]);
+                     L"\r\nText boxes: " + std::to_wstring(objs[OK_TEXTBOX]) + L"\r\nComments: " + std::to_wstring(objs[OK_COMMENT]);
     ShowText(L"Word Count", s);
 }
 
@@ -3344,11 +3438,12 @@ static const wchar_t* kKeys =
     L"\r\nFootnotes, endnotes, charts and tables\r\n"
     L"Ctrl+Shift+F: insert footnote.  Ctrl+Shift+E: insert endnote\r\n"
     L"Ctrl+Shift+C: insert chart (from the table at the cursor, if any).  Ctrl+Shift+T: insert table\r\n"
-    L"F8: read the footnote, chart or picture at the cursor\r\n"
+    L"Ctrl+Shift+P: insert a picture with its description.  Shift+F2: write a comment at the cursor, or change it\r\n"
+    L"F8: read the footnote, chart, picture or comment at the cursor\r\n"
     L"Shift+F8: edit it.  Ctrl+F8: list of notes.  Ctrl+Shift+F8: chart data\r\n"
     L"Backspace or Delete next to a marker removes the note or chart (Ctrl+Z brings it back)\r\n"
     L"\r\nMoving around\r\n"
-    L"Alt+Shift+F: next footnote or endnote.  Alt+Shift+C: next chart.  Alt+Shift+P: next picture\r\n"
+    L"Alt+Shift+F: next footnote or endnote.  Alt+Shift+C: next chart.  Alt+Shift+P: next picture.  Alt+Shift+M: next comment\r\n"
     L"Alt+Shift+T: next table.  Alt+Shift+H: next heading.  Alt+Shift+1, 2, 3: next heading at that level\r\n"
     L"Alt+Down / Alt+Up: next / previous of the same kind as the last Alt+Shift jump\r\n"
     L"In a table: Ctrl+Alt+arrows (or Alt+Shift+arrows) move by cell and say only that cell\r\n"
@@ -3370,7 +3465,7 @@ static const wchar_t* kKeys =
     L"Ctrl+Shift+> / Ctrl+Shift+<: larger / smaller font.  Ctrl+] / Ctrl+[: one point larger / smaller\r\n"
     L"Ctrl+= / Ctrl+Shift+=: subscript / superscript\r\n"
     L"\r\nFiles\r\n"
-    L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as. Page Setup is in the File menu\r\n"
+    L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+P print. Page Setup is in the File menu\r\n"
     L"Ctrl+F find, F3 / Shift+F3 find next / previous, Ctrl+H replace\r\n"
     L"Ctrl+Shift+O: open an Excel workbook, in a window of its own (F1 there lists its keys).  Ctrl+F6: the other windows\r\n"
     L"File menu, New or Open PowerPoint Presentation: slides, in a window of their own (F1 there lists its keys)\r\n";
@@ -3442,6 +3537,10 @@ void HandleCommand(int id) {
     }
     case IDM_FILE_SAVE: SaveDocument(false); break;
     case IDM_FILE_SAVEAS: SaveDocument(true); break;
+    case IDM_FILE_PRINT:
+        CommitPage();
+        StartPrint(g_main, WordJob(g_doc, g_opt));
+        break;
     case IDM_FILE_PAGESETUP:
         CommitPage();
         if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_PAGESETUP), g_main, PageSetupProc, 0) == IDOK) {
@@ -3528,6 +3627,8 @@ void HandleCommand(int id) {
     case IDM_INS_FOOTNOTE: InsertNote(false); break;
     case IDM_INS_ENDNOTE: InsertNote(true); break;
     case IDM_INS_CHART: InsertChart(); break;
+    case IDM_INS_PICTURE: InsertPicture(); break;
+    case IDM_INS_COMMENT: InsertComment(); break;
     case IDM_INS_TABLE: InsertTable(); break;
     case IDM_INS_LINK: InsertLink(); break;
     case IDM_INS_PAGEBREAK: InsertPageBreak(); break;
@@ -3631,6 +3732,13 @@ void HandleCommand(int id) {
         NextRun(g_navBack || id == IDM_NAV_PREVPIC,
                 [](const Run& r) { return r.kind == RK_OBJECT && r.ref >= 0 && g_doc.objs[r.ref].kind == OK_PICTURE; },
                 [](const Run& r) { return ObjSpeech(r.ref); }, L"No more pictures.");
+        break;
+    case IDM_NAV_NEXTCOMMENT:
+    case IDM_NAV_PREVCOMMENT:
+        g_navKind = IDM_NAV_NEXTCOMMENT;
+        NextRun(g_navBack || id == IDM_NAV_PREVCOMMENT,
+                [](const Run& r) { return r.kind == RK_OBJECT && r.ref >= 0 && g_doc.objs[r.ref].kind == OK_COMMENT; },
+                [](const Run& r) { return ObjSpeech(r.ref); }, L"No more comments.");
         break;
     case IDM_NAV_NEXTKIND:
     case IDM_NAV_PREVKIND:
@@ -4305,6 +4413,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
             DispatchMessageW(&msg);
         }
     }
+    PrintWait();
     GuardEnd();
     OleUninitialize();
     return (int)msg.wParam;

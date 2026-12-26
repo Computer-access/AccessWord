@@ -46,6 +46,7 @@ BEGIN
         MENUITEM "Nex&t Window\tCtrl+F6",        IDM_BOOK_SWITCH
         MENUITEM SEPARATOR
         MENUITEM "Page Set&up...",               IDM_FILE_PAGESETUP
+        MENUITEM "&Print...\tCtrl+P",            IDM_FILE_PRINT
         MENUITEM SEPARATOR
         POPUP "&Recent Files"
         BEGIN
@@ -84,9 +85,11 @@ BEGIN
         MENUITEM "&Footnote...\tCtrl+Shift+F",   IDM_INS_FOOTNOTE
         MENUITEM "&Endnote...\tCtrl+Shift+E",    IDM_INS_ENDNOTE
         MENUITEM "&Chart...\tCtrl+Shift+C",      IDM_INS_CHART
+        MENUITEM "&Picture...\tCtrl+Shift+P",   IDM_INS_PICTURE
         MENUITEM "&Table...\tCtrl+Shift+T",     IDM_INS_TABLE
+        MENUITEM "Co&mment...\tShift+F2",       IDM_INS_COMMENT
         MENUITEM "&Hyperlink...\tCtrl+K",        IDM_INS_LINK
-        MENUITEM "&Page Break\tCtrl+Enter",      IDM_INS_PAGEBREAK
+        MENUITEM "Page &Break\tCtrl+Enter",      IDM_INS_PAGEBREAK
         MENUITEM "&Date and Time",               IDM_INS_DATETIME
         MENUITEM "Table of C&ontents",           IDM_INS_TOC
     END
@@ -170,6 +173,8 @@ BEGIN
         MENUITEM "Previous Chart", IDM_NAV_PREVCHART
         MENUITEM "Next P&icture\tAlt+Shift+P",    IDM_NAV_NEXTPIC
         MENUITEM "Previous Picture", IDM_NAV_PREVPIC
+        MENUITEM "Next Co&mment\tAlt+Shift+M",   IDM_NAV_NEXTCOMMENT
+        MENUITEM "Previous Comment", IDM_NAV_PREVCOMMENT
         MENUITEM SEPARATOR
         MENUITEM "Next of the Same &Kind\tAlt+Down", IDM_NAV_NEXTKIND
         MENUITEM "Previous of the Same Kin&d\tAlt+Up", IDM_NAV_PREVKIND
@@ -196,6 +201,10 @@ IDR_ACCEL ACCELERATORS
 BEGIN
     "N",        IDM_FILE_NEW,        VIRTKEY, CONTROL
     "O",        IDM_FILE_OPEN,       VIRTKEY, CONTROL
+    "P",        IDM_FILE_PRINT,      VIRTKEY, CONTROL
+    "P",        IDM_INS_PICTURE,     VIRTKEY, CONTROL, SHIFT
+    VK_F2,      IDM_INS_COMMENT,     VIRTKEY, SHIFT
+    "M",        IDM_NAV_NEXTCOMMENT, VIRTKEY, ALT, SHIFT
     "O",        IDM_BOOK_OPEN,       VIRTKEY, CONTROL, SHIFT
     VK_F6,      IDM_BOOK_SWITCH,     VIRTKEY, CONTROL
     "S",        IDM_FILE_SAVE,       VIRTKEY, CONTROL

@@ -1,0 +1,30 @@
+!start build\test\word_sample.docx
+ctrl+right
+shift+f2
+'Please check this word
+tab
+tab
+enter
+!wait 1
+'Ravi
+enter
+!wait 1
+left
+right
+f8
+esc
+shift+f2
+esc
+ctrl+home
+alt+shift+m
+f7
+esc
+ctrl+shift+p
+esc
+ctrl+p
+!wait 2
+esc
+!wait 1
+f1
+esc
+!kill

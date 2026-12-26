@@ -3,11 +3,15 @@
 #pragma once
 #include <windows.h>
 
+#include "chart.h"
 #include "slides.h"
 
 namespace pp {
 
-void DrawSlide(HDC dc, const RECT& to, const Deck& d, int s, int mark = -1);  // mark: the object with a frame around it
+void DrawSlide(HDC dc, const RECT& to, const Deck& d, int s, int mark = -1, const Unseen* hide = nullptr);  // mark: the object with a frame around it
+struct ChartLook { std::string ink = "000000", paper = "FFFFFF", accent[6] = {"4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47"}; std::wstring font = L"Nirmala UI"; double size = 12; };
+void DrawChart(HDC dc, const RECT& to, const Chart& c, const ChartLook& l);
+bool DrawPicture(HDC dc, const RECT& to, const std::string& data);  // false: Windows cannot read it
 double TextHeight(const Deck& d, const TextAt& a, double scale = 1, double lineCut = 0, bool full = true);  // EMU, with the margins
 void Fit(Deck& d, const TextAt& a);      // after a change of the text: shrinks it or lets its box grow, as PowerPoint does
 

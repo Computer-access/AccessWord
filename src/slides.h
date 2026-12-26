@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "chart.h"
 #include "xdom.h"
 #include "zip.h"
 
@@ -70,6 +71,9 @@ struct Scheme { const wchar_t* name; const char *dk1, *lt1, *dk2, *lt2, *accent[
 extern const Scheme kSchemes[];
 extern const int kSchemeCount;
 
+struct Remark { std::string part; int at = 0; std::wstring who, when, text; bool modern = false, answer = false; };  // a comment
+struct Unseen { std::set<int> objs; std::map<int, std::set<int>> paras; };   // numbers (id) of objects, and paragraphs of them
+
 class Deck {
 public:
     std::wstring path;
@@ -90,6 +94,16 @@ public:
     std::wstring Transition(int s) const;        // "" when there is none
     int Animations(int s) const;                 // number of effects
     int Comments(int s, std::wstring& text) const;
+    // deckextra.cpp
+    std::vector<Remark> Remarks(int s) const;
+    std::wstring AddRemark(int s, const std::wstring& who, const std::wstring& text);
+    std::wstring SetRemark(int s, int i, const std::wstring& text);
+    std::wstring DeleteRemark(int s, int i);
+    bool ChartData(int s, const Obj& o, Chart& c) const;
+    std::wstring SetChart(int s, int obj, const Chart& now, const std::string& xml, const std::string& workbook);
+    std::vector<Unseen> Steps(int s) const;                   // the slide show: [0] what is not there at first, then what each press shows
+    std::wstring SetAppear(int s, int obj, int how);          // 0 at once, 1 on a press, 2 each paragraph on a press
+    int AppearOf(int s, const Obj& o) const;
     void Size(double& w, double& h) const;       // EMU
     const Node* SlideDom(int s) const;
     const std::string& SlidePart(int s) const { return slides_[s].part; }

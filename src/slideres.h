@@ -38,6 +38,7 @@
 #define IDP_INFO           43005
 #define IDP_SWITCH         43006
 #define IDP_CLOSE          43007
+#define IDP_PRINT          43008
 #define IDP_UNDO           43101
 #define IDP_REDO           43102
 #define IDP_CUT            43103
@@ -68,6 +69,10 @@
 #define IDP_PREVSLIDE      43214
 #define IDP_FIRSTSLIDE     43215
 #define IDP_LASTSLIDE      43216
+#define IDP_COMMENT        43217
+#define IDP_COMMENTS       43218
+#define IDP_CHARTDATA      43219
+#define IDP_APPEAR         43220
 #define IDP_TEXTBOX        43301
 #define IDP_PICTURE        43302
 #define IDP_TABLE          43303

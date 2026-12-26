@@ -1363,6 +1363,7 @@ static void TestCommands(const std::wstring& dir) {
     });
 }
 
+void TestExtras(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // extratest.cpp
 extern std::wstring g_editorWhy;
 int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     g_log = _wfopen(logPath.c_str(), L"w");
@@ -1383,6 +1384,8 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestSelectAll(workDir);
     TestTableEdit(workDir);
     TestCommands(workDir);
+    Log(L"== Comments, pictures, charts, .csv, printing");
+    TestExtras(workDir, Check);
     Log(L"== Done in " + std::to_wstring(Now() - t0) + L" ms: " + std::to_wstring(g_pass) + L" passed, " +
         std::to_wstring(g_fail) + L" failed");
     fclose(g_log);

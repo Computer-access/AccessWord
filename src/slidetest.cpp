@@ -168,7 +168,9 @@ static void TestSample(const std::wstring& dir) {
     Has(Heard(IDP_SHOW), L"Slide 1. ನ್ಯಾಯಶಾಸ್ತ್ರ & Logic. An introduction", L"slide show");
     Check(SlideShowWindow() != nullptr, L"the slide show has its window");
     ShowKey(VK_SPACE);
-    Has(g_lastSpoken, L"Slide 2. Four ways of knowing. Perception and inference. ಪ್ರತ್ಯಕ್ಷ ಅನುಮಾನ.", L"next in the slide show");
+    Has(g_lastSpoken, L"Slide 2. Four ways of knowing. 4 points to come.", L"next in the slide show");
+    ShowKey(VK_SPACE);
+    Is(g_lastSpoken, L"Perception and inference", L"the first point of a slide made in PowerPoint");
     ShowKey(VK_DOWN);
     ShowKey(VK_DOWN);
     Is(g_lastSpoken, L"Perception and inference", L"line by line in the slide show");

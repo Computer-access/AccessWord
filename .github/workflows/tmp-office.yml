@@ -46,13 +46,24 @@ jobs:
           Get-Content "$dir\selftest.txt" -Encoding utf8
           if (-not $done) { $p.Kill() }
           "exit code $($p.ExitCode)"
-          exit $p.ExitCode
+          $code = $p.ExitCode
+          if ('${{ matrix.os }}${{ matrix.editor }}' -eq 'windows-latestown') {
+            mkdir val | Out-Null; cd val
+            dotnet new console | Out-Null
+            dotnet add package DocumentFormat.OpenXml | Select-Object -Last 1
+            copy ..\citmp\validate.cs Program.cs
+            dotnet run -- (Get-ChildItem ..\build\test\* -Include *.docx,*.xlsx,*.pptx | ForEach-Object FullName)
+          }
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "out-${{ matrix.os }}-${{ matrix.editor }}", path: "build/test/*.pdf", retention-days: 2, if-no-files-found: ignore}
   nvda:
     needs: build
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {steps: [guard]}
+      matrix: {steps: [guard, word, sheet, slides]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

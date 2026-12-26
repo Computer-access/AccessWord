@@ -288,6 +288,13 @@ void ParseRun(Ctx& c, const XTok& start, Para& p, const std::wstring& link, bool
             c.r.SkipElement(t);
             continue;
         }
+        if (n == "w:commentReference" && !hasObj) {
+            hasObj = true;
+            obj.kind = OK_COMMENT;
+            obj.comment = ToInt(t.Attr("w:id"), -1);
+            c.r.SkipElement(t);
+            continue;
+        }
         if (n == "w:drawing" || n == "w:pict" || n == "w:object" || n == "mc:AlternateContent") {
             size_t e = c.r.SkipElement(t);
             if (!hasObj) {
@@ -561,6 +568,34 @@ void ParseNotes(Document& d, const std::string& xml, int kind, std::map<int, int
     }
 }
 
+// Who wrote the comments, when and what.
+void ReadComments(Document& d, const std::string& xml) {
+    std::map<int, std::vector<Obj*>> want;
+    for (auto& o : d.objs) if (o.kind == OK_COMMENT) want[o.comment].push_back(&o);
+    XmlReader r(xml);
+    XTok t;
+    while (r.Next(t)) {
+        if (t.type != XTok::START || t.name != "w:comment") continue;
+        int id = ToInt(t.Attr("w:id"), -1);
+        std::wstring who = Utf8ToWide(XmlUnescape(t.Attr("w:author"))), when = Utf8ToWide(t.Attr("w:date").substr(0, 10)), text;
+        size_t b = t.begin, e = r.SkipElement(t);
+        std::string in = xml.substr(b, e - b);
+        XmlReader q(in);
+        XTok u;
+        bool word = false;
+        int paras = 0;
+        while (q.Next(u)) {
+            if (u.type == XTok::START) {
+                if (u.name == "w:p" && paras++) text += L"\r\n";
+                if (u.name == "w:t") word = !u.selfClose;
+                if (u.name == "w:tab" || u.name == "w:br") text += L" ";
+            } else if (u.type == XTok::END) { if (u.name == "w:t") word = false; }
+            else if (word) text += Utf8ToWide(XmlUnescape(u.text));
+        }
+        for (Obj* o : want[id]) { o->alt = who; o->when = when; o->text = text; }
+    }
+}
+
 void ParseNumbering(Document& d, const std::string& xml) {
     std::map<int, std::vector<uint8_t>> abs;
     std::map<int, int> numToAbs;
@@ -740,6 +775,10 @@ struct SaveCtx {
     std::vector<Note> clones;  // notes referenced twice get a copy
     std::map<int, int> writtenId;  // note index -> id written for it
     std::set<int> objSeen;
+    std::vector<Obj> comments;             // new and changed ones, for the part with the comments
+    int nextComment = 0;
+    std::set<std::string> badRanges;
+    std::map<std::string, std::string> defaults;  // content types of file endings
     std::string pageNumRel;
 
     explicit SaveCtx(Document& doc) : d(doc) {}
@@ -931,11 +970,48 @@ std::string TextRunXml(SaveCtx& s, const Run& r) {
     return x + "</w:r>";
 }
 
+std::string CommentRef(int id) {
+    return "<w:r><w:commentReference w:id=\"" + std::to_string(id) + "\"/></w:r>";
+}
+
 std::string ObjXml(SaveCtx& s, int i) {
     Obj& o = s.d.objs[i];
     std::string x = o.raw;
     bool dup = s.objSeen.count(i) > 0;
     s.objSeen.insert(i);
+    if (o.kind == OK_COMMENT) {
+        if (dup) {  // a copied comment is a comment of its own
+            Obj c = o;
+            c.comment = s.nextComment++;
+            s.comments.push_back(c);
+            return CommentRef(c.comment);
+        }
+        if (o.isNew) {
+            Obj c = o;
+            c.comment = s.nextComment++;
+            s.comments.push_back(c);
+            x = CommentRef(c.comment);
+            int id = c.comment;
+            s.onSuccess.push_back([&o, x, id]() { o.raw = x; o.comment = id; o.isNew = o.dirty = false; });
+        } else if (o.dirty) s.comments.push_back(o);
+        return x;
+    }
+    if (o.kind == OK_PICTURE && !o.data.empty()) {
+        std::string part = s.UniquePart("word/media/imageAW", "." + o.ext), rid = s.NewRel("image", part.substr(5), false), id = std::to_string(++s.docPrId);
+        s.newParts[part] = o.data;
+        s.defaults[o.ext] = "image/" + o.ext;
+        std::string size = "cx=\"" + std::to_string(o.cx) + "\" cy=\"" + std::to_string(o.cy) + "\"";
+        x = "<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" xmlns:wp=\"" + std::string(kNsWP) + "\"><wp:extent " + size +
+            "/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/><wp:docPr id=\"" + id + "\" name=\"Picture " + id + "\" descr=\"" + XmlEscapeW(o.alt, true) +
+            "\"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>"
+            "<a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">"
+            "<pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:nvPicPr><pic:cNvPr id=\"" + id + "\" name=\"" + part.substr(11) +
+            "\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"" + rid + "\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>"
+            "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext " + size + "/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>"
+            "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>";
+        if (!dup) s.onSuccess.push_back([&o, x]() { o.raw = x; o.data.clear(); o.isNew = o.dirty = false; });
+        return x;
+    }
     if (o.kind == OK_CHART && (o.isNew || o.raw.empty())) {
         std::string part = s.UniquePart("word/charts/chartAW", ".xml");
         std::string rid = s.NewRel("chart", part.substr(5), false);
@@ -1316,6 +1392,7 @@ std::string RawXml(SaveCtx& s, const Block& b, const std::string& raw, bool page
             } else if (r.kind == RK_OBJECT && r.ref >= 0 && r.ref < (int)s.d.objs.size()) {
                 Obj& o = s.d.objs[r.ref];
                 s.objSeen.insert(r.ref);
+                if (o.kind == OK_COMMENT && o.dirty && !o.isNew) s.comments.push_back(o);
                 if (o.kind == OK_CHART && o.dirty && !o.chartPart.empty()) s.newParts[o.chartPart] = ChartXml(o.chart);
             }
         }
@@ -1422,6 +1499,87 @@ std::string NoteXml(SaveCtx& s, const Note& n, int id) {
     return x + "</" + tag + ">";
 }
 
+// A range of a comment that lost one of its ends, because the paragraph with it was changed, or whose
+// comment was deleted.
+std::string CleanRanges(const std::string& x, const std::set<std::string>& bad) {
+    std::string o;
+    size_t done = 0;
+    XmlReader r(x);
+    XTok t;
+    while (r.Next(t)) {
+        if (t.type != XTok::START || (t.name != "w:commentRangeStart" && t.name != "w:commentRangeEnd") || !bad.count(std::string(t.Attr("w:id")))) continue;
+        size_t b = t.begin, e = r.SkipElement(t);
+        o.append(x, done, b - done);
+        done = e;
+    }
+    return o + x.substr(done);
+}
+
+// The part with the comments: changed and new ones are written, ones that are no longer in the text leave it.
+std::string CommentsXml(SaveCtx& s, const std::string& old) {
+    std::map<int, const Obj*> put;
+    for (auto& c : s.comments) put[c.comment] = &c;
+    std::set<int> gone;
+    for (size_t i = 0; i < s.d.objs.size(); ++i) if (s.d.objs[i].kind == OK_COMMENT && !s.d.objs[i].isNew) gone.insert(s.d.objs[i].comment);
+    for (int i : s.objSeen) if (s.d.objs[i].kind == OK_COMMENT) gone.erase(s.d.objs[i].comment);
+    if (put.empty() && gone.empty()) return "";
+    for (int id : gone) s.badRanges.insert(std::to_string(id));
+    auto body = [](const std::wstring& text, const std::string& lastId) {
+        std::string x;
+        std::vector<std::wstring> lines(1);
+        for (wchar_t c : text) if (c == L'\n') lines.emplace_back(); else if (c != L'\r') lines.back() += c;
+        for (size_t i = 0; i < lines.size(); ++i)
+            x += "<w:p" + (i + 1 == lines.size() ? lastId : "") + "><w:r><w:t xml:space=\"preserve\">" + XmlEscapeW(lines[i]) + "</w:t></w:r></w:p>";
+        return x;
+    };
+    std::string x = old.empty() ? std::string(kXmlHead) + "<w:comments xmlns:w=\"" + kNsW + "\"></w:comments>" : old, o;
+    size_t done = 0, end = std::string::npos;
+    XmlReader r(x);
+    XTok t;
+    std::string root;
+    while (r.Next(t)) {
+        if (t.type == XTok::END && t.name == "w:comments") { end = t.begin; break; }
+        if (t.type != XTok::START) continue;
+        if (t.name == "w:comments" && t.selfClose) { root = x.substr(t.begin, t.end - t.begin); root.replace(root.rfind('/'), 1, ""); o += x.substr(0, t.begin) + root; done = t.end; end = t.end; break; }
+        if (t.name != "w:comment") continue;
+        int id = ToInt(t.Attr("w:id"), -1);
+        size_t b = t.begin, head = t.end, e = r.SkipElement(t);
+        auto it = put.find(id);
+        if (it == put.end() && !gone.count(id)) continue;
+        o.append(x, done, b - done);
+        done = e;
+        if (it == put.end()) continue;
+        // the answers of a conversation hang on the number of its last paragraph
+        std::string para, in = x.substr(b, e - b);
+        XmlReader q(in);
+        XTok u;
+        while (q.Next(u)) if (u.type == XTok::START && u.name == "w:p") para = u.Has("w14:paraId") ? " w14:paraId=\"" + std::string(u.Attr("w14:paraId")) + "\"" : "";
+        o += x.substr(b, head - b) + body(it->second->text, para) + "</w:comment>";
+        put.erase(it);
+    }
+    if (end == std::string::npos) end = x.size();
+    o.append(x, done, end - done);
+    for (auto& p : put) {
+        std::wstring who = p.second->alt.empty() ? L"Access Office" : p.second->alt, ini;
+        for (size_t i = 0; i < who.size() && ini.size() < 4; ++i) if (!i || who[i - 1] == L' ') ini += who[i];
+        std::string date = p.second->when.size() == 10 ? " w:date=\"" + WideToUtf8(p.second->when) + "T00:00:00Z\"" : "";
+        o += "<w:comment w:id=\"" + std::to_string(p.first) + "\" w:author=\"" + XmlEscapeW(who, true) + "\"" + date + " w:initials=\"" + XmlEscapeW(ini, true) + "\">" + body(p.second->text, "") + "</w:comment>";
+    }
+    return o + "</w:comments>";
+}
+
+void EnsureDefault(std::string& ct, const std::string& ext, const std::string& type) {
+    XmlReader r(ct);
+    XTok t;
+    size_t at = std::string::npos;
+    while (r.Next(t)) {
+        if (t.type != XTok::START) continue;
+        if (t.name == "Types") at = t.end;
+        if (t.name == "Default" && _stricmp(std::string(t.Attr("Extension")).c_str(), ext.c_str()) == 0) return;
+    }
+    if (at != std::string::npos) ct.insert(at, "<Default Extension=\"" + ext + "\" ContentType=\"" + type + "\"/>");
+}
+
 void EnsureOverride(std::string& ct, const std::string& part, const std::string& type) {
     if (ct.find("PartName=\"/" + part + "\"") != std::string::npos) return;
     size_t at = ct.rfind("</Types>");
@@ -1518,6 +1676,7 @@ bool LoadDocx(const std::wstring& path, Document& out, std::wstring& error) {
         else if (EndsWith(r.type, "/numbering")) d.numberingPart = target;
         else if (EndsWith(r.type, "/footnotes")) d.notesPart[0] = target;
         else if (EndsWith(r.type, "/endnotes")) d.notesPart[1] = target;
+        else if (EndsWith(r.type, "/comments")) d.commentsPart = target;
     }
     std::string xml;
     if (!d.numberingPart.empty() && pkg->Read(d.numberingPart, xml)) { d.ownParts[d.numberingPart] = xml; ParseNumbering(d, xml); }
@@ -1542,6 +1701,7 @@ bool LoadDocx(const std::wstring& path, Document& out, std::wstring& error) {
         if (o.kind != OK_CHART || o.chartPart.empty()) continue;
         if (pkg->Read(o.chartPart, xml)) ParseChartXml(xml, o.chart);
     }
+    if (!d.commentsPart.empty() && pkg->Read(d.commentsPart, xml)) ReadComments(d, xml);
     ReadSectPr(d);
     d.hasWordPages = c.rendered > 0;
     if (d.blocks.empty()) { d.blocks.emplace_back(); }
@@ -1561,6 +1721,15 @@ bool SaveDocx(Document& d, const std::wstring& path, std::wstring& error) {
     for (auto& n : d.notes) {
         int k = n.endnote ? 1 : 0;
         s.nextNoteId[k] = std::max(s.nextNoteId[k], n.id + 1);
+    }
+
+    // comments that stand in parts that are not read keep their numbers too
+    std::string commentsXml;
+    if (!d.commentsPart.empty() && d.pkg) {
+        d.pkg->Read(d.commentsPart, commentsXml);
+        XmlReader r(commentsXml);
+        XTok t;
+        while (r.Next(t)) if (t.type == XTok::START && t.name == "w:comment") s.nextComment = std::max(s.nextComment, ToInt(t.Attr("w:id"), -1) + 1);
     }
 
     // document.xml
@@ -1590,9 +1759,22 @@ bool SaveDocx(Document& d, const std::wstring& path, std::wstring& error) {
         else if (b.isTable) { x = TableXml(s, b.t, pageStart); }
         else x = ParaXml(s, b.p, pageStart);
         s.prevNewNumber = s.thisNewNumber;
-        doc += x;
         blockXml[i] = std::move(x);
     }
+    std::string newComments = CommentsXml(s, commentsXml);
+    bool anyComment = !commentsXml.empty();
+    if (anyComment) {
+        std::map<std::string, int> ends;
+        for (auto& x : blockXml) {
+            if (x.find("commentRange") == std::string::npos) continue;
+            XmlReader r(x);
+            XTok t;
+            while (r.Next(t)) if (t.type == XTok::START) { if (t.name == "w:commentRangeStart") ends[std::string(t.Attr("w:id"))] |= 1; else if (t.name == "w:commentRangeEnd") ends[std::string(t.Attr("w:id"))] |= 2; }
+        }
+        for (auto& e : ends) if (e.second != 3) s.badRanges.insert(e.first);
+        if (!s.badRanges.empty()) for (auto& x : blockXml) if (x.find("commentRange") != std::string::npos) x = CleanRanges(x, s.badRanges);
+    }
+    for (auto& x : blockXml) doc += x;
     if (d.blocks.empty() || d.blocks.back().isTable) doc += "<w:p/>";
     std::string sect = PatchSectPr(s, d.bodySectPr);
     doc += sect + "</w:body></w:document>";
@@ -1675,6 +1857,15 @@ bool SaveDocx(Document& d, const std::wstring& path, std::wstring& error) {
         if (firstNum == std::string::npos) firstNum = numberingXml.rfind("</w:numbering>") - s.newNums.size();
         numberingXml.insert(firstNum, s.newAbs);
     }
+    if (!newComments.empty()) {
+        if (d.commentsPart.empty()) {
+            d.commentsPart = s.UniquePart("word/comments", ".xml");
+            s.NewRel("comments", d.commentsPart.substr(5), false);
+            EnsureOverride(newCt, d.commentsPart, "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml");
+        }
+        parts[d.commentsPart] = newComments;
+    }
+    for (auto& [ext, type] : s.defaults) EnsureDefault(newCt, ext, type);
     for (auto& [part, type] : s.overrides) EnsureOverride(newCt, part, type);
     std::string newRelsXml = relsXml;
     {

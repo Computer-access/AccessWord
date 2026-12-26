@@ -989,10 +989,10 @@ double Workbook::ColWidth(int s, int c) const {
 }
 std::wstring Workbook::NotShown() const {
     int ch = 0, pic = 0, piv = 0;
-    for (auto& s : sheets) { ch += s.charts + (s.grid ? 0 : 1); pic += s.pictures; piv += s.pivots; }
+    for (auto& s : sheets) { ch += s.grid ? 0 : 1; pic += s.pictures; piv += s.pivots; }
     std::vector<std::wstring> p;
     auto add = [&](int n, const wchar_t* w) { if (n) p.push_back(std::to_wstring(n) + L" " + w + (n == 1 ? L"" : L"s")); };
-    add(ch, L"chart");
+    add(ch, L"chart sheet");
     add(pic, L"picture");
     add(piv, L"pivot table");
     std::wstring o;

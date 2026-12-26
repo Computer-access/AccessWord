@@ -10,6 +10,7 @@ BEGIN
         MENUITEM "&Save\tCtrl+S",                    IDX_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",        IDX_SAVEAS
         MENUITEM SEPARATOR
+        MENUITEM "&Print...\tCtrl+P",                IDX_PRINT
         MENUITEM "Workbook &Information...",         IDX_INFO
         MENUITEM "Next &Window\tCtrl+F6",            IDX_WORD
         MENUITEM SEPARATOR
@@ -52,6 +53,10 @@ BEGIN
         MENUITEM "Choose a &Formula...\tShift+F3",   IDX_FUNCTION
         MENUITEM "&Sum\tAlt+=",                      IDX_SUM
         MENUITEM "&Today's Date\tCtrl+;",            IDX_TODAY
+        MENUITEM SEPARATOR
+        MENUITEM "Co&mment...\tShift+F2",            IDX_COMMENT
+        MENUITEM "Delete Comme&nt",                  IDX_DELCOMMENT
+        MENUITEM "C&hart of the Selected Cells...\tCtrl+Shift+C", IDX_CHART
     END
     POPUP "F&ormat"
     BEGIN
@@ -92,6 +97,8 @@ BEGIN
         MENUITEM "&Where Am I\tCtrl+Shift+W",        IDX_WHERE
         MENUITEM "&All About This Cell...\tF8",      IDX_DETAILS
         MENUITEM "&Choose From the List...\tAlt+Down", IDX_CHOICES
+        MENUITEM "C&harts of This Sheet...\tAlt+Shift+C", IDX_CHARTS
+        MENUITEM "Co&mments of This Sheet...\tAlt+Shift+M", IDX_COMMENTS
     END
     POPUP "&Help"
     BEGIN
@@ -105,6 +112,11 @@ BEGIN
     "N",        IDX_NEW,         VIRTKEY, CONTROL
     "O",        IDX_OPEN,        VIRTKEY, CONTROL
     "S",        IDX_SAVE,        VIRTKEY, CONTROL
+    "P",        IDX_PRINT,       VIRTKEY, CONTROL
+    VK_F2,      IDX_COMMENT,     VIRTKEY, SHIFT
+    "C",        IDX_CHART,       VIRTKEY, CONTROL, SHIFT
+    "C",        IDX_CHARTS,      VIRTKEY, ALT, SHIFT
+    "M",        IDX_COMMENTS,    VIRTKEY, ALT, SHIFT
     "S",        IDX_SAVEAS,      VIRTKEY, CONTROL, SHIFT
     VK_F6,      IDX_WORD,        VIRTKEY, CONTROL
     VK_F4,      IDX_CLOSE,       VIRTKEY, CONTROL

@@ -112,7 +112,7 @@ static void TestSample(const std::wstring& dir) {
     if (GetFileAttributesW(in.c_str()) == INVALID_FILE_ATTRIBUTES) { Check(false, L"excel_sample.xlsx is not in the work folder; run tests/make_excel_like.py"); return; }
     Check(OpenPath(in, false) && WorkbookOpen(), L"the sample opens in the workbook window");
     Check(g_lastSpoken.find(L"Accounts, sheet 1 of 2") != std::wstring::npos, L"opening says the sheet: " + g_lastSpoken);
-    Check(g_lastSpoken.find(L"chart") != std::wstring::npos && g_lastSpoken.find(L"stays in the file") != std::wstring::npos, L"opening says that the chart is kept");
+    Check(g_lastSpoken.find(L"chart") != std::wstring::npos && g_lastSpoken.find(L"Alt+Shift+C") != std::wstring::npos, L"opening says that there is a chart");
 
     Go(L"D2");
     Is(g_lastSpoken, L"₹ 625.00  D2, formula", L"a cell reads its value, name and that it is a formula");
