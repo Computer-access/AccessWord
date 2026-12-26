@@ -7,6 +7,7 @@
 #endif
 #include "quick.h"
 
+#define MIN_SPELLING_NTDDI 0
 #include <spellcheck.h>
 
 #include <algorithm>
