@@ -24,6 +24,9 @@ jobs:
   selftest:
     needs: build
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix: {editor: [windows, own]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -35,7 +38,7 @@ jobs:
           $dir = "$PWD\build\test"
           New-Item -ItemType Directory -Force $dir | Out-Null
           foreach ($s in 'word','excel','powerpoint','pdf') { python "tests\make_${s}_like.py" $dir }
-          $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--selftest', "$dir\selftest.txt", $dir -PassThru
+          $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--editor', '${{ matrix.editor }}', '--selftest', "$dir\selftest.txt", $dir -PassThru
           $null = $p.Handle
           $done = $p.WaitForExit(600000)
           Get-Content "$dir\selftest.txt" -Encoding utf8
@@ -46,7 +49,7 @@ jobs:
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: tmp-pdfs, path: "build/test/*.pdf", retention-days: 1}
+        with: {name: "tmp-pdfs-${{ matrix.editor }}", path: "build/test/*.pdf", retention-days: 1}
   nvda:
     needs: selftest
     if: always()
@@ -59,7 +62,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: tmp-exe, path: build}
       - uses: actions/download-artifact@v4
-        with: {name: tmp-pdfs, path: build/test}
+        with: {name: tmp-pdfs-windows, path: build/test}
       - name: NVDA
         shell: pwsh
         timeout-minutes: 15
