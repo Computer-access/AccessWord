@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 3.0.0
+- Old Office files: .doc, .xls and .ppt (also .dot, .xlt, .pot, .pps) open in Access Word, Access Sheet and Access Slides. The old file is never
+  changed; Save makes a new one (.docx, .xlsx, .pptx). When something of the old file cannot come along, such as macros, animations or
+  the inside of an embedded object, a message says what, before anything is saved.
+  - Word 97 to 2003 completely, of Word 6 and 95 the text; Excel 95 to 2003; PowerPoint 97 to 2003. "Excel" files that are web pages or tables with tabs open too.
+- Files with a password open, old and new ones. File, Lock with a Password sets one, changes it or takes it away (AES, as in Office).
+- Quick work in every window:
+  - Find a Command (Alt+Q): type what you want to do, in English or Kannada, and press Enter. The first command that fits is read.
+  - Recent files (Ctrl+Shift+O): the last 30 files of all kinds, found by a part of the name. Ctrl+O opens every kind of file.
+  - The whole text (F11): the document, the sheet or all slides as one text for reading on; Enter goes to the place. In a sheet each value
+    has its heading before it.
+  - Spelling (Alt+F7) in documents, sheets and slides, with the dictionaries of Windows, by the script of each word. It says when Windows has none.
+  - F12 is Save As.
+- Access Sheet: headings are read when the cursor comes to another column or row (Ctrl+Shift+H turns it off); a row as a form
+  (Ctrl+Shift+F), also to add rows; totals for each group as formulas on a new sheet; repeated rows removed; one column split into
+  several; a check of the workbook that lists errors and numbers written as text.
+- Access Word: the texts of headers and footers, with page numbers; tracked changes listed, accepted or rejected, one or all; letters
+  from an Excel list, with «Name» as the place for a column; a check of the document for headings, pictures and tables.
+- The installer puts Access Office in "Open with" and in the menu of the Applications key for Word, Excel, PowerPoint and PDF files. What opens
+  them with Enter does not change; Windows Settings, Default apps can choose Access Office.
 - The program is called Access Office now, with three editors: Access Word for documents, Access Sheet for Excel
   workbooks and Access Slides for PowerPoint presentations. The program file, its folder and its settings keep their old name, so an update keeps everything.
 - Less of the program depends on parts of Windows that can change with an update:

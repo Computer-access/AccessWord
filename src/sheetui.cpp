@@ -1518,7 +1518,15 @@ static void PrintSheet() {
 }
 
 static const wchar_t* kSheetKeys =
-    L"Moving\r\n"
+    L"Quick work, in every window\r\n"
+    L"Alt+Q: find a command. Type what you want to do, in English or Kannada, and press Enter\r\n"
+    L"Ctrl+O: open any file (Word, Excel, PowerPoint, PDF, also the old .doc, .xls and .ppt).  Ctrl+Shift+O: recent files\r\n"
+    L"F11: the whole sheet, with the heading before each value, as one text; Enter there goes to the place.  Alt+F7: spelling\r\n"
+    L"F12: save as.  File menu, Lock with a Password: the file opens only with its password\r\n"
+    L"Ctrl+Shift+H: say the headings when the cursor comes to another column or row, or not\r\n"
+    L"Ctrl+Shift+F: the row as a form. Type a value, Enter: next field, Page Down: next row; after the last row a new one begins\r\n"
+    L"Data menu: totals for each group, remove repeated rows, split one column into several.  Read menu: check the workbook\r\n"
+    L"\r\nMoving\r\n"
     L"Arrows: next cell; its value is read first, then its name (B3)\r\n"
     L"Ctrl+arrows: the end of the filled cells.  Home: first column.  Ctrl+Home: A1.  Ctrl+End: last filled cell\r\n"
     L"Page Down / Page Up: 20 rows.  Tab / Shift+Tab: right / left\r\n"

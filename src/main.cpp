@@ -3940,7 +3940,12 @@ static void SortCommand() {
 }
 
 static const wchar_t* kKeys =
-    L"Pages\r\n"
+    L"Quick work, in every window\r\n"
+    L"Alt+Q: find a command. Type what you want to do, in English or Kannada, and press Enter\r\n"
+    L"Ctrl+O: open any file (Word, Excel, PowerPoint, PDF, also the old .doc, .xls and .ppt).  Ctrl+Shift+O: recent files\r\n"
+    L"F11: the whole document as one text; Enter there goes to the place.  Alt+F7: spelling\r\n"
+    L"F12: save as.  File menu, Lock with a Password: the file opens only with its password\r\n"
+    L"\r\nPages\r\n"
     L"Ctrl+Page Down / Ctrl+Page Up: next / previous page\r\n"
     L"Alt+Home / Alt+End: first / last page\r\n"
     L"Ctrl+Shift+G: go to page.  Ctrl+G: go to line on this page\r\n"
@@ -3979,7 +3984,8 @@ static const wchar_t* kKeys =
     L"\r\nFiles\r\n"
     L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+P print. Page Setup is in the File menu\r\n"
     L"Ctrl+F find, F3 / Shift+F3 find next / previous, Ctrl+H replace\r\n"
-    L"Ctrl+Shift+O: open an Excel workbook, in a window of its own (F1 there lists its keys).  Ctrl+F6: the other windows\r\n"
+    L"Excel, PowerPoint and PDF files open in windows of their own (F1 there lists their keys).  Ctrl+F6: the other windows\r\n"
+    L"Tools menu: tracked changes, letters from an Excel list, check the document.  Insert menu: header and footer\r\n"
     L"File menu, New or Open PowerPoint Presentation: slides, in a window of their own (F1 there lists its keys)\r\n"
     L"File menu, Open PDF File: to read it, in a window of its own (F1 there lists its keys).  Save As PDF: this document as a PDF file\r\n";
 

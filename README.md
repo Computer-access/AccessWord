@@ -1,10 +1,17 @@
 # Access Office
 
 Office programs for screen reader users, in one small program (`AccessWord.exe`, its name in earlier versions):
-- **Access Word**: Word documents (.docx), made for very large books of 1000 to 2000 pages.
-- **Access Sheet**: Excel workbooks (.xlsx, .xlsm), with more than 200 formulas to choose from a list.
-- **Access Slides**: PowerPoint presentations (.pptx, .pptm), made, read, checked and shown with the keyboard.
+- **Access Word**: Word documents (.docx, .doc), made for very large books of 1000 to 2000 pages.
+- **Access Sheet**: Excel workbooks (.xlsx, .xls, .csv), with more than 200 formulas to choose from a list.
+- **Access Slides**: PowerPoint presentations (.pptx, .ppt), made, read, checked and shown with the keyboard.
 - **Access PDF**: PDF files read as text, page after page. The three editors save as PDF too.
+
+## Quick in every window
+- Alt+Q finds a command by what it does, in English or Kannada. Ctrl+O opens every kind of file, Ctrl+Shift+O the recent ones.
+- F11 reads the whole document, sheet or presentation as one text; Enter goes to the place. Alt+F7 checks the spelling.
+- Files with a password open, and can be locked with one.
+- Old files (.doc, .xls, .ppt) are read as they are and saved in the new kind. What cannot come along (macros, animations, the inside of
+  embedded objects) is said in a message; the old file stays unchanged.
 
 ## Access Word
 One page at a time is in the editor, so even the biggest book opens at once and every key answers
@@ -14,7 +21,8 @@ saved exactly as they were.
 Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and others).
 
 ## What it does
-- Opens and saves .docx; also opens .rtf and .txt.
+- Opens and saves .docx; also opens .doc, .rtf and .txt.
+- Header and footer texts, tracked changes (list, accept, reject), letters from an Excel list, a check of the document.
 - Page by page: Ctrl+Page Down / Ctrl+Page Up, or the arrows at the end of a page. A page turn says only
   "Page 2"; the title has "Page 2 of 10".
 - Prints (Ctrl+P). Comments (Shift+F2) and pictures with a description (Ctrl+Shift+P).
@@ -33,7 +41,9 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - F1 lists every shortcut. The full guide (in Kannada) is [Instruction.txt](Instruction.txt).
 
 ## Access Sheet
-Ctrl+Shift+O opens a workbook in a window of its own; F1 there lists its keys.
+A workbook opens in a window of its own; F1 there lists its keys.
+- Says the heading of a column or row when you come to it. A row as a form (Ctrl+Shift+F) to read or fill a list quickly.
+- Totals for each group, repeated rows, one column into several, and a check for errors.
 - The arrows read the cell and then its name: "₹ 625.00  D2, formula". Comments, links, lists and merged cells are told.
 - Shift+F3 chooses a formula: find it by its name or by what it does, in English or Kannada, and fill it in box by box.
 - Sort rows (F9) in the order of the script's alphabet, and show only some rows (Ctrl+Shift+L).
@@ -85,7 +95,7 @@ Windows 10 or 11, 64-bit.
 ## A new release
 The version is in `src/resource.h` (`APP_VERSION_STR`, `APP_VERSION_W`, `APP_VERSION_NUM`) and in
 `installer.nsi` / `installer.cmd`. Change all of them, add a section to [CHANGELOG.md](CHANGELOG.md), push,
-then publish a release with the tag `v<version>` (for example `v2.5.0`). GitHub builds the installer and
+then publish a release with the tag `v<version>` (for example `v3.0.0`). GitHub builds the installer and
 attaches it to the release, with that version's changelog section as the release notes.
 
 ## Code signing policy

@@ -882,7 +882,8 @@ static const wchar_t* kPdfKeys =
     L"Ctrl+L: lines as on the page (for poems), or whole paragraphs\r\n"
     L"Ctrl+Plus, Ctrl+Minus, Ctrl+0: larger, smaller, normal letters\r\n\r\n"
     L"Files\r\n"
-    L"Ctrl+O: open a PDF file.  Ctrl+F6: next window.  Ctrl+F4: close\r\n\r\n"
+    L"Alt+Q: find a command by what it does.  Ctrl+Shift+O: recent files\r\n"
+    L"Ctrl+O: open a file.  Ctrl+F6: next window.  Ctrl+F4: close\r\n\r\n"
     L"To make a PDF file, open the document, workbook or presentation and choose File, Save As PDF.\r\n";
 
 static void Zoom(int z) {

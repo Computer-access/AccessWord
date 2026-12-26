@@ -1534,6 +1534,11 @@ static const wchar_t* kSlideKeys =
     L"In it: Space, Enter, Right or Page Down: next.  Backspace, Left or Page Up: previous\r\n"
     L"Down / Up: read the slide line by line.  N: read the notes.  R: read the slide again.  B: black screen\r\n"
     L"A number and Enter: that slide\r\n"
+    L"\r\nQuick work, in every window\r\n"
+    L"Alt+Q: find a command. Type what you want to do, in English or Kannada, and press Enter\r\n"
+    L"Ctrl+O: open any file (Word, Excel, PowerPoint, PDF, also the old .doc, .xls and .ppt).  Ctrl+Shift+O: recent files\r\n"
+    L"F11: all slides as one text; Enter there goes to the place.  Alt+F7: spelling\r\n"
+    L"F12: save as.  File menu, Lock with a Password: the file opens only with its password\r\n"
     L"\r\nFiles\r\n"
     L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+P print, Ctrl+F4 close.  Ctrl+F6: the other windows\r\n"
     L"Ctrl+Z / Ctrl+Y: undo / redo.  Ctrl+F find, F3 / Shift+F3 next / previous, Ctrl+H replace\r\n";

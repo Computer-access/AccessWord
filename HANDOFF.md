@@ -1,4 +1,4 @@
-# Access Office 2.5.0 – handoff
+# Access Office 3.0.0 – handoff
 
 Access Office is the name of the program; its editors are Access Word (documents), Access Sheet (workbooks) and Access Slides (presentations). The
 repository, `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and the version
@@ -34,7 +34,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - Settings: `%APPDATA%\AccessWord\settings.ini` (not read/written in self-test except defaults).
 
 ## Not done / ideas
-- Tracked changes are kept but not shown; headers/footers only page numbers. One page size for the whole print.
+- Tracked changes: listed and settled for the whole file (`wordmore.*`); editing a paragraph accepts the ones in it. One page size for the whole print.
 - Equations and text boxes are read-only.
 
 ## Shortcuts and tables (2.2.0)
@@ -246,3 +246,15 @@ What the program takes from Windows, and what happens when it is missing or chan
   were also checked with qpdf, pdfium and Poppler, not with Adobe's own checker.
 - Not done: OCR, filling in forms, changing a PDF itself, a picture of the page, the letters of old Nudi and Baraha fonts, Japanese and Chinese
   fonts without a table of their letters, conditional formats and comments of a workbook in the PDF.
+
+## Old files, passwords and quick work (3.0.0)
+- `oldopen.*` `OpenOffice` is the one way a file is opened: a ZIP as it is, a locked file (`oldlock.cpp`: agile, standard, RC4, CryptoAPI) after asking for
+  its password, an old binary file turned into the parts of a new one in memory (`docfile.cpp`, `xlsfile.cpp`, `pptfile.cpp`; `webfile.cpp` for tables that
+  only call themselves .xls). The usual loaders read those parts. `Origin` in the document says where it came from; `Origin.lost` is shown in a message.
+- These converters use no Windows headers and UTF-8 `std::string`, so they can be built on Linux with the sanitizers and fed with damaged files.
+- `tests/old` has one small file of each kind, made by `tests/make_old_files.py` (needs LibreOffice).
+- Not converted: XOR-locked files, PowerPoint 95 and before, Excel 4 and before; Word 6/95 gives only its text.
+- `quick.*`, `quick.rc`, `quickres.h`: commands that are the same in all windows (ids from 45001). `QuickKeys` is asked first in the message loop, `QuickCommand`
+  first in each window's command switch. The words that find a command are in `kAlso`; add the English word of a new menu item and its Kannada there.
+- `wordmore.*` works on the XML of the whole file: `Rework` in main.cpp saves to memory, changes the parts, loads them again and keeps the document for undo.
+- Spelling uses ISpellChecker; `g_spellTest` replaces it in the self-test.
