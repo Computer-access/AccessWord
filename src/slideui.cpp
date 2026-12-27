@@ -19,6 +19,7 @@
 
 #include "app.h"
 #include "looks.h"
+#include "textacc.h"
 #include "apps.h"
 #include "quick.h"
 #include "oldopen.h"
@@ -2261,7 +2262,7 @@ static LetterLook LookOfRun(const std::vector<pp::Deck::LookRun>& runs, size_t a
         if (r.to <= at) continue;
         if (r.from > at) { if (end) *end = std::min(to, r.from); break; }
         k.link = r.link;
-        if (SaysFormat()) k.effects = (r.b ? CFE_BOLD : 0) | (r.i ? CFE_ITALIC : 0) | (r.u && !r.link ? CFE_UNDERLINE : 0);
+        if (ReadsLooks(g_slideText) ? LooksWanted(g_slideText).letters : SaysFormat()) k.effects = (r.b ? CFE_BOLD : 0) | (r.i ? CFE_ITALIC : 0) | (r.u && !r.link ? CFE_UNDERLINE : 0);
         if (end) *end = std::min(to, r.to);
         break;
     }
@@ -2271,7 +2272,7 @@ static void TellMove(WPARAM w, bool ctrl, int before, size_t was) {
     size_t a, b;
     Selection(a, b);
     auto runs = g_deck.LookRuns(Here());
-    if (runs.empty() || a != b || b == was || (b < g_model.size() && g_model[b] == L'\xFFFC')) { TellParagraph(before, was); return; }
+    if (ReadsLooks(g_slideText) || runs.empty() || a != b || b == was || (b < g_model.size() && g_model[b] == L'\xFFFC')) { TellParagraph(before, was); return; }
     bool updown = w == VK_UP || w == VK_DOWN;
     if ((!ctrl && (updown || w == VK_PRIOR || w == VK_NEXT)) || (ctrl && (updown || w == VK_HOME || w == VK_END))) {
         size_t from, to;
@@ -2329,7 +2330,49 @@ static bool BackspaceSign(HWND h) {
     return true;
 }
 
+// The text for a screen reader that asks how it looks (textacc.h)
+static struct SlideWords : TextSource {
+    std::wstring t;
+    const std::wstring& Text() override { t = g_model; for (auto& c : t) if (c == L'\v') c = L' '; return t; }
+    void Selection(size_t& a, size_t& b) override { ::Selection(a, b); }
+    void Select(size_t a, size_t b) override { ::Select(a, b); }
+    void Line(size_t at, size_t& a, size_t& b) override {
+        LRESULT n = SendMessageW(g_slideText, EM_LINEFROMCHAR, BoxPlace(at), 0), x = SendMessageW(g_slideText, EM_LINEINDEX, n, 0), y = SendMessageW(g_slideText, EM_LINEINDEX, n + 1, 0);
+        a = x < 0 ? 0 : FromBox(g_shown, x);
+        b = y <= x ? g_model.size() : FromBox(g_shown, y);
+    }
+    TextFace Face(size_t at, size_t to, size_t& end) override {
+        TextFace f;
+        end = to;
+        if (g_o != kNotes && !g_deck.CanType(Here())) return f;
+        for (auto& r : g_deck.LookRuns(Here())) {
+            if (r.to <= at) continue;
+            if (r.from > at) end = std::min(to, r.from); else { f.link = r.link; end = std::min(to, r.to); }
+            break;
+        }
+        CharLook k = g_deck.LookAt(Here(), at + 1);
+        f.effects = (k.b ? CFE_BOLD : 0) | (k.i ? CFE_ITALIC : 0) | (k.u ? CFE_UNDERLINE : 0) | (k.baseline > 0 ? CFE_SUPERSCRIPT : k.baseline < 0 ? CFE_SUBSCRIPT : 0);
+        f.font = k.font;
+        f.size = k.size;
+        LONG c = strtol(k.color.c_str(), nullptr, 16);
+        f.color = (LONG)RGB((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+        auto l = g_deck.ParaLooks(Here());
+        int p = ParaNumber(at);
+        if (p >= 0 && p < (int)l.size()) f.align = l[p].align;
+        return f;
+    }
+    bool ReadOnly() override { return GetWindowLongPtrW(g_slideText, GWL_STYLE) & ES_READONLY; }
+    std::wstring Name() override { wchar_t n[300]; return std::wstring(n, GetWindowTextW(g_label[2], n, 300)); }
+    POINT Where(size_t at) override {
+        LRESULT r = SendMessageW(g_slideText, EM_POSFROMCHAR, BoxPlace(at), 0);
+        if (r == -1 && at) r = SendMessageW(g_slideText, EM_POSFROMCHAR, BoxPlace(at - 1), 0);
+        return r == -1 ? POINT{0, 0} : POINT{(short)LOWORD(r), (short)HIWORD(r)};
+    }
+    size_t At(POINT p) override { return FromBox(g_shown, LOWORD(SendMessageW(g_slideText, EM_CHARFROMPOS, 0, MAKELPARAM(p.x, p.y)))); }
+} g_slideWords;
 static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    LRESULT answer;
+    if (TextMessage(h, m, w, l, answer)) return answer;
     if (g_bs.on && ((m == WM_TIMER && w == 1) || m == WM_KEYDOWN || m == WM_CHAR || m == WM_LBUTTONDOWN || m == WM_KILLFOCUS || m == WM_PASTE || m == WM_CUT)) {
         BackspaceNow();
         if (m == WM_TIMER) return 0;
@@ -2352,6 +2395,7 @@ static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == VK_UP || w == VK_DOWN || w == VK_LEFT || w == VK_RIGHT || w == VK_HOME || w == VK_END || w == VK_PRIOR || w == VK_NEXT) {
             Selection(a, b);
             int before = ParaNumber(b);
+            LooksKey(h);
             if (ctrl && (w == VK_UP || w == VK_DOWN) && !shift) {  // by paragraph
                 size_t p;
                 if (w == VK_DOWN) { p = g_model.find(L'\n', b); p = p == std::wstring::npos ? g_model.size() : p + 1; }
@@ -2359,6 +2403,7 @@ static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 Select(p, p);
                 EndTyping();
                 TellMove(w, true, before, b);
+                TextSelectionMoved(h);
                 return 0;
             }
             DWORD x = 0, y = 0;
@@ -2374,6 +2419,7 @@ static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             size_t c, d;
             Selection(c, d);
             if (d != b) EndTyping();
+            TextSelectionMoved(h);
             return r;
         }
         break;
@@ -2460,6 +2506,14 @@ static void Fonts() {
     for (HWND h : {g_label[0], g_label[1], g_label[2], g_slideList, g_objList, g_slideText}) SendMessageW(h, WM_SETFONT, (WPARAM)f, TRUE);
 }
 
+static void MakeText() {
+    g_slideText = CreateWindowExW(WS_EX_CLIENTEDGE, TextClass(L"EDIT"), L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | ES_NOHIDESEL,
+                                  0, 0, 0, 0, g_slideWin, (HMENU)(UINT_PTR)kIds[2], g_inst, nullptr);
+    SendMessageW(g_slideText, EM_SETLIMITTEXT, 10000000, 0);
+    g_textProc = (WNDPROC)SetWindowLongPtrW(g_slideText, GWLP_WNDPROC, (LONG_PTR)TextProc);
+    SetTextSource(g_slideText, &g_slideWords);
+}
+
 static LRESULT CALLBACK DeckProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     static HWND last;  // the part that had the focus
     switch (m) {
@@ -2473,13 +2527,11 @@ static LRESULT CALLBACK DeckProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_label[1] = make(L"STATIC", L"Objects", 0, SS_NOPREFIX, 0);
         g_objList = make(L"LISTBOX", L"", WS_EX_CLIENTEDGE, WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, kIds[1]);
         g_label[2] = make(L"STATIC", L"Text", 0, SS_NOPREFIX, 0);
-        g_slideText = make(L"EDIT", L"", WS_EX_CLIENTEDGE, WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | ES_NOHIDESEL, kIds[2]);
+        MakeText();
         g_view = make(L"AccessWordSlide", L"", 0, 0, 0);
         g_bar = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0, 0, 0, h, nullptr, g_inst, nullptr);
-        SendMessageW(g_slideText, EM_SETLIMITTEXT, 10000000, 0);
         g_listProc = (WNDPROC)SetWindowLongPtrW(g_slideList, GWLP_WNDPROC, (LONG_PTR)ListProc);
         SetWindowLongPtrW(g_objList, GWLP_WNDPROC, (LONG_PTR)ListProc);
-        g_textProc = (WNDPROC)SetWindowLongPtrW(g_slideText, GWLP_WNDPROC, (LONG_PTR)TextProc);
         g_slideNames.clear();
         g_objNames.clear();
         Fonts();
@@ -2498,7 +2550,26 @@ static LRESULT CALLBACK DeckProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SETFOCUS: SetFocus(last ? last : g_slideList); return 0;
     case WM_ACTIVATE:
         if (LOWORD(w) == WA_INACTIVE) { HWND f = GetFocus(); if (f == g_slideList || f == g_objList || f == g_slideText) last = f; }
-        else SetFocus(last ? last : g_slideList);
+        else {
+            if (WantsTextClass(g_slideText)) {  // NVDA was started after the window
+                bool here = last == g_slideText;
+                size_t a, b;
+                Selection(a, b);
+                bool lock = GetWindowLongPtrW(g_slideText, GWL_STYLE) & ES_READONLY;
+                g_filling = true;
+                DestroyWindow(g_slideText);
+                MakeText();
+                SetWindowPos(g_slideText, g_label[2], 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);  // after its name
+                SetWindowTextW(g_slideText, g_shown.c_str());
+                SendMessageW(g_slideText, EM_SETREADONLY, lock, 0);
+                Fonts();
+                Layout();
+                Select(a, b);
+                g_filling = false;
+                if (here) last = g_slideText;
+            }
+            SetFocus(last ? last : g_slideList);
+        }
         return 0;
     case WM_TIMER:
         if (w == kLists) ListsNow();
@@ -2509,7 +2580,7 @@ static LRESULT CALLBACK DeckProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (l) {
             if ((HWND)l == g_slideList && HIWORD(w) == LBN_SELCHANGE) { int s = (int)SendMessageW(g_slideList, LB_GETCURSEL, 0, 0); if (s >= 0 && s != g_s) { GoToObject(s, 0); if (g_autoTest) g_lastSpoken = SlideName(s); } }
             if ((HWND)l == g_objList && HIWORD(w) == LBN_SELCHANGE) { int o = (int)SendMessageW(g_objList, LB_GETCURSEL, 0, 0); if (o >= 0) { GoToObject(g_s, o == (int)g_objNames.size() - 1 ? kNotes : o); if (g_autoTest) g_lastSpoken = g_objNames[o]; } }
-            if ((HWND)l == g_slideText && HIWORD(w) == EN_CHANGE) TakeTyping();
+            if ((HWND)l == g_slideText && HIWORD(w) == EN_CHANGE) { TakeTyping(); TextWasChanged(g_slideText); }
             if (HIWORD(w) == LBN_SETFOCUS || (HWND)l == g_slideText) Picture();
             return 0;
         }
