@@ -390,7 +390,7 @@ static const wchar_t* kNewFns[] = {
 static const wchar_t* kSeveral[] = {L"FILTER", L"SORT", L"SORTBY", L"UNIQUE", L"SEQUENCE", L"RANDARRAY", L"LET", L"LAMBDA", L"TEXTSPLIT",
     L"VSTACK", L"HSTACK", L"TAKE", L"DROP", L"CHOOSECOLS", L"CHOOSEROWS", L"TOCOL", L"TOROW", L"WRAPROWS", L"WRAPCOLS", L"EXPAND",
     L"BYROW", L"BYCOL", L"MAP", L"REDUCE", L"SCAN", L"MAKEARRAY", L"GROUPBY", L"PIVOTBY", L"TRANSPOSE", L"MMULT", L"FREQUENCY", L"LINEST"};
-// Functions of Excel that AccessWord cannot calculate (others are unknown to Excel too).
+// Functions of Excel that Sheet cannot calculate (others are unknown to Excel too).
 static const wchar_t* kKnown =
     L" ACCRINT AREAS ASC BESSELI BESSELJ BESSELK BESSELY BETADIST BETAINV BIN2HEX BINOMDIST BYCOL BYROW CELL "
     L"CHIDIST CHITEST COMPLEX CONFIDENCE COUPDAYS CRITBINOM CUBEVALUE DAVERAGE DB "

@@ -1,4 +1,4 @@
-// Accessible Office (AccessWord.exe): Doc, a screen-reader friendly document editor for large Word documents.
+// Accessible Office Doc (AccessibleDoc.exe), a screen-reader friendly document editor for large Word documents.
 // One page at a time is shown in a Rich Edit control (fast for books of thousands of pages);
 // footnotes, endnotes and charts are kept as real Word objects and can be read and edited.
 // Build with GCC (MinGW-w64): see build.cmd.
@@ -104,7 +104,7 @@ struct Settings {
 static const IID kIID_ITextDocument = {0x8CC497C0, 0xA1DF, 0x11CE, {0x80, 0x98, 0x00, 0xAA, 0x00, 0x47, 0xBE, 0x5D}};
 
 // ---------------------------------------------------------------- settings
-// %APPDATA%\AccessWord, or a folder in the temporary files when Windows does not tell it.
+// %APPDATA%\Accessible Office, or a folder in the temporary files when Windows does not tell it.
 std::wstring AppFolder() {
     static std::wstring dir;
     if (!dir.empty()) return dir;
@@ -115,7 +115,9 @@ std::wstring AppFolder() {
     }
     dir = buf;
     while (!dir.empty() && dir.back() == L'\\') dir.pop_back();
-    dir += L"\\AccessWord";
+    std::wstring old = dir + L"\\AccessWord";  // its name before version 3.1
+    dir += L"\\Accessible Office";
+    if (!g_autoTest) TakeOverFolder(old, dir, FromStore());
     CreateDirectoryW(dir.c_str(), nullptr);
     return dir;
 }
@@ -355,7 +357,7 @@ int Msg(const std::wstring& text, UINT flags, HWND owner) {
         if ((flags & 0xF) == MB_YESNOCANCEL || (flags & 0xF) == MB_YESNO) return IDNO;
         return IDOK;
     }
-    return MessageBoxW(owner ? owner : g_main, text.c_str(), g_autoTest ? L"Accessible Office" : AppName(ThisApp()), flags);
+    return MessageBoxW(owner ? owner : g_main, text.c_str(), g_autoTest ? L"Accessible Office" : AppTitle(ThisApp()).c_str(), flags);
 }
 
 // ---------------------------------------------------------------- editor helpers
@@ -496,7 +498,7 @@ static void UpdateTitle() {
         name = g_doc.path.substr(p == std::wstring::npos ? 0 : p + 1);
     }
     bool dirty = g_doc.modified || EditorModified();
-    std::wstring title = name + (dirty ? L" *" : L"") + L" - " + PageOf(g_page) + L" - Doc";
+    std::wstring title = name + (dirty ? L" *" : L"") + L" - " + PageOf(g_page) + L" - " + AppTitle(APP_DOC);
     static std::wstring shown;
     if (title == shown) return;
     shown = title;
@@ -2388,10 +2390,10 @@ static struct {
 } g_copied;
 void ForgetCopied() { g_copied = {}; }
 
-// For another AccessWord window. The editor cannot take in a rich text footnote: it would be lost
+// For another window of Doc. The editor cannot take in a rich text footnote: it would be lost
 // without a word. So there is a format of its own, with marks like [1] and the notes at the end.
 static UINT OwnFormat() {
-    static UINT f = RegisterClipboardFormatW(L"AccessWord Document Text");
+    static UINT f = RegisterClipboardFormatW(L"Accessible Office Document Text");
     return f;
 }
 
@@ -2591,7 +2593,7 @@ static bool PasteCopied() {
     return true;
 }
 
-// Paste all pages copied in AccessWord. In a document of one page they are split into pages again.
+// Paste all pages copied in Doc. In a document of one page they are split into pages again.
 static bool PasteOwn() {
     if (PasteCopied()) return true;
     if (!IsClipboardFormatAvailable(OwnFormat()) || !OpenClipboard(g_main)) return false;
@@ -3385,7 +3387,7 @@ static std::wstring CellText(const std::wstring& t, const TCell& c) {
     return s.empty() ? L"blank" : s;
 }
 
-// The screen reader does not report tables in this editor, so AccessWord says
+// The screen reader does not report tables in this editor, so Doc says
 // when the caret goes into a table, to another cell, or out of the table.
 static CellPos g_cell;
 static bool g_arrowKey = false;  // a key that makes NVDA read moves the caret
@@ -4173,7 +4175,7 @@ void ShowAbout(HWND owner) {
         L"Excel workbooks, with formulas you choose from a list.",
         L"PowerPoint presentations, with slides, objects and texts you reach with the arrow keys.",
         L"PDF files read as text, page after page."};
-    Msg(std::wstring(AppName(ThisApp())) + L" " APP_VERSION_W L", part of Accessible Office\n" + what[ThisApp()] + L"\n\nAccessible Office: Doc, Sheet, Slide and PDF, four programs for screen reader users.",
+    Msg(AppTitle(ThisApp()) + L" " APP_VERSION_W L"\n" + what[ThisApp()] + L"\n\nAccessible Office: Doc, Sheet, Slide and PDF, four programs for screen reader users.",
         MB_ICONINFORMATION, owner);
 }
 
@@ -5450,10 +5452,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     wc.hIconSm = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
                                    GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
-    wc.lpszClassName = L"AccessWordMain";
+    wc.lpszClassName = L"AccessibleOfficeDoc";
     wc.lpszMenuName = MAKEINTRESOURCEW(IDR_MAINMENU);
     RegisterClassExW(&wc);
-    HWND hwnd = CreateWindowExW(0, L"AccessWordMain", L"Doc", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
+    HWND hwnd = CreateWindowExW(0, L"AccessibleOfficeDoc", AppTitle(APP_DOC).c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
                                 1000, 760, nullptr, nullptr, inst, nullptr);
     if (!hwnd) return 1;
     FilesStart(SpeakNow);

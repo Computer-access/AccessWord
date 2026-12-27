@@ -1,4 +1,4 @@
-# Uses Microsoft Word (if installed) to open the files AccessWord saved in the self-test
+# Uses Microsoft Word (if installed) to open the files Doc saved in the self-test
 # and report what Word finds in them. Opens read-only; never saves.
 #   word_check.ps1 <folder>
 param([string]$Dir)

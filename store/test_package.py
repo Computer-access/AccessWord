@@ -104,7 +104,7 @@ class Package:
             f"$p = Get-AppxPackage -Name '{self.name}'; $p.PackageFamilyName; $p.InstallLocation; $p.Status; $p.PackageFullName").splitlines()
         check(status == "Ok", f"installed: {self.full}")
         self.data = os.path.join(os.environ["LOCALAPPDATA"], "Packages", self.family)
-        self.kept = os.path.join(self.data, "LocalCache", "Roaming", "AccessWord")
+        self.kept = os.path.join(self.data, "LocalCache", "Roaming", "Accessible Office")
 
     def start(self, arguments="", wait=True, app="App"):
         """As the Start menu does it. Gives the process."""
@@ -125,7 +125,7 @@ class Package:
 
     def ours(self):
         """The processes of this package."""
-        out = powershell("(Get-Process AccessWord, AccessibleSheet, AccessibleSlide, AccessiblePDF -ErrorAction SilentlyContinue).Id -join ' '")
+        out = powershell("(Get-Process AccessibleDoc, AccessibleSheet, AccessibleSlide, AccessiblePDF -ErrorAction SilentlyContinue).Id -join ' '")
         return [p for p in (Program(int(x)) for x in out.split()) if p.package() == self.full]
 
     def open_with(self, path, app):
@@ -320,10 +320,10 @@ def use(package):
     path = os.path.join(documents(), "ಪರೀಕ್ಷೆ one.docx")
     if os.path.exists(path):
         os.remove(path)
-    plain = os.path.join(os.environ["APPDATA"], "AccessWord")
+    plain = os.path.join(os.environ["APPDATA"], "Accessible Office")
     fresh = not os.path.exists(plain)
     p = package.start()
-    main = p.window(" - Doc")
+    main = p.window(" - Accessible Office Doc")
     check(p.package() == package.full, "it runs inside the package")
 
     u.PostMessageW(main, 0x111, ids("IDM_HELP_GUIDE"), None)
@@ -334,9 +334,13 @@ def use(package):
     print(control(p.window("on This Computer"), ids("IDC_TEXT_BODY")))
     key("esc")
 
+    front(main)  # the text window may take a while to go
     write(first)
     key("enter")
-    write(second, 75)  # a copy of unsaved work is made after a minute
+    write(second, 1)
+    typed = control(main, edit)
+    check(first in typed and second in typed, f"both lines are written: {typed!r}")
+    time.sleep(75)  # a copy of unsaved work is made after a minute
     copies = glob.glob(os.path.join(package.kept, "Recovery", "*"))
     check(any(c.endswith(".docx") for c in copies), f"a copy of unsaved work is kept: {[os.path.basename(c) for c in copies]}")
     p.kill()
@@ -346,11 +350,11 @@ def use(package):
     check(bool(box), "after a sudden end the copy is offered")
     if box:
         u.SendMessageW(box[0], 0x111, 6, None)
-    main = p.window(" - Doc")
+    main = p.window(" - Accessible Office Doc")
     time.sleep(2)
     front(main)
     text = control(main, edit)
-    check(first in text and second in text, "the copy has the words that were not saved")
+    check(first in text and second in text, f"the copy has the words that were not saved: {text!r}")
     key("ctrl+s", 2)
     write(path)
     key("enter", 2)
@@ -365,7 +369,7 @@ def use(package):
     if fresh:
         check(not os.path.exists(plain), "nothing is left outside the package")
     p = package.start()
-    main = p.window(" - Doc")
+    main = p.window(" - Accessible Office Doc")
     u.PostMessageW(main, 0x10, None, None)
     check(p.wait(10) is not None, "it starts and closes again")
 
@@ -380,7 +384,7 @@ def use(package):
     powershell(f"Add-AppxPackage -Path '{package.signed}'")
     package.look()
     p = package.start()
-    u.PostMessageW(p.window(" - Doc"), 0x10, None, None)
+    u.PostMessageW(p.window(" - Accessible Office Doc"), 0x10, None, None)
     p.wait(10)
     # Windows keeps new files with the package, and lets the program go on with files that were there before
     used = settings if os.path.isfile(settings) else os.path.join(plain, "settings.ini")
@@ -397,7 +401,7 @@ def files(package):
     like = {"word": "word_sample.docx", "sheet": "excel_sample.xlsx", "slides": "powerpoint_sample.pptx", "pdf": "pdf_journal.pdf",
             ".doc": "sample.doc", ".dot": "sample.doc", ".xls": "sample.xls", ".xlt": "sample.xls", ".ppt": "sample.ppt", ".pps": "sample.ppt", ".pot": "sample.ppt"}
     apps = {g: (a[0], f"{package.title} {a[1]}", a[2]) for a in make_msix.APPS for g in a[4]}
-    editor = {"word": " - Doc", "sheet": " - Sheet", "slides": " - Slide", "pdf": " - PDF"}
+    editor = {"word": " - Accessible Office Doc", "sheet": " - Accessible Office Sheet", "slides": " - Accessible Office Slide", "pdf": " - Accessible Office PDF"}
     for group, _, endings in make_msix.file_types():
         for e in endings:
             path = os.path.join(documents(), "ಕಡತ sample" + e)
@@ -420,7 +424,7 @@ def files(package):
             check(os.path.basename(path) in got and editor[group] in got, f"{e}: opens from File Explorer: {got} ({r})")
             check([image(p) for p in running] == [apps[group][2]], f"{e}: in a program of its own: {[image(p) for p in running]}")
             if not got:
-                print("      ", powershell("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.Name + ': ' + $_.MainWindowTitle }) -join ' / '; (Get-Process AccessWord -ErrorAction SilentlyContinue).Count"))
+                print("      ", powershell("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.Name + ': ' + $_.MainWindowTitle }) -join ' / '; (Get-Process AccessibleDoc -ErrorAction SilentlyContinue).Count"))
             for p in package.ours():
                 p.kill()
             time.sleep(3)  # Windows closes the package first
@@ -474,7 +478,7 @@ def nvda(package):
     said("NVDA starts")
     p = package.start()
     time.sleep(3)
-    said("the program starts", "- Doc")
+    said("the program starts", "Accessible Office Doc")
     write("one two")
     key("enter")
     write("ಕಾಲ ನ್ಯಾಯ")
@@ -504,7 +508,7 @@ def nvda(package):
     key("esc", 1)
     key("ctrl+s", 2)
     said("saving again", "Saved.")
-    u.PostMessageW(p.window(" - Doc"), 0x10, None, None)
+    u.PostMessageW(p.window(" - Accessible Office Doc"), 0x10, None, None)
     p.wait(10)
     said("closing")
     for name, keys, words in (("excel_sample.xlsx", "down", "A2"), ("powerpoint_sample.pptx", "down", ""), ("pdf_journal.pdf", "down", ""),

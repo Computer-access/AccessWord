@@ -1,5 +1,5 @@
 @echo off
-rem Builds AccessWord and its installer. "installer.cmd --no-build" uses the programs in build\ that are there
+rem Builds Accessible Office and its installer. "installer.cmd --no-build" uses the programs in build\ that are there
 rem (GitHub uses it for the signed programs). With SIGN_CERT_SHA1 or CODESIGN_SHA1 set, sign.cmd signs all of them.
 setlocal EnableExtensions
 cd /d "%~dp0"

@@ -228,7 +228,7 @@ static void Scroll(int r, int c) {  // brings the cell into view
 static void Title() {
     std::wstring name = L"New workbook";
     if (!g_wb.path.empty()) name = g_wb.path.substr(g_wb.path.find_last_of(L"\\/") + 1);
-    std::wstring t = name + (g_wb.modified ? L" *" : L"") + L" - " + g_wb.sheets[g_sheet].name + L" - Sheet";
+    std::wstring t = name + (g_wb.modified ? L" *" : L"") + L" - " + g_wb.sheets[g_sheet].name + L" - " + AppTitle(APP_SHEET);
     static std::wstring shown;
     static HWND of;
     if (t == shown && of == g_book) return;
@@ -2539,7 +2539,7 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_line = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 0, 0, h, (HMENU)(UINT_PTR)kLine, g_inst, nullptr);
         g_lines = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL, 0, 0, 0, 0, h, (HMENU)(UINT_PTR)kLines, g_inst, nullptr);
         SetWindowPos(g_lines, g_nameBox, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        g_grid = CreateWindowExW(0, L"AccessWordCells", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP, 0, 0, 0, 0, h, nullptr, g_inst, nullptr);
+        g_grid = CreateWindowExW(0, L"AccessibleOfficeCells", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP, 0, 0, 0, 0, h, nullptr, g_inst, nullptr);
         g_bookStatus = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0, 0, 0, h, nullptr, g_inst, nullptr);
         SendMessageW(g_line, EM_SETLIMITTEXT, 32767, 0);
         SendMessageW(g_lines, EM_SETLIMITTEXT, 65534, 0);
@@ -2608,13 +2608,13 @@ static bool MakeWindow() {
         wc.hIcon = (HICON)GetClassLongPtrW(g_main, GCLP_HICON);
         wc.hIconSm = (HICON)GetClassLongPtrW(g_main, GCLP_HICONSM);
         wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
-        wc.lpszClassName = L"AccessWordBook";
+        wc.lpszClassName = L"AccessibleOfficeBook";
         wc.lpszMenuName = MAKEINTRESOURCEW(IDR_SHEETMENU);
         RegisterClassExW(&wc);
         wc.lpfnWndProc = GridProc;
         wc.style = CS_DBLCLKS;
         wc.hbrBackground = nullptr;
-        wc.lpszClassName = L"AccessWordCells";
+        wc.lpszClassName = L"AccessibleOfficeCells";
         wc.lpszMenuName = nullptr;
         RegisterClassExW(&wc);
         g_keys = LoadAcceleratorsW(g_inst, MAKEINTRESOURCEW(IDR_SHEETACCEL));
@@ -2633,7 +2633,7 @@ static bool MakeWindow() {
             if (GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SGROUPING, b, 80) > 1) g_numLocale.indianGroups = std::wstring(b).compare(0, 3, L"3;2") == 0;
         }
     }
-    CreateWindowExW(0, L"AccessWordBook", L"Sheet", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1040, 760, nullptr, nullptr, g_inst, nullptr);
+    CreateWindowExW(0, L"AccessibleOfficeBook", AppTitle(APP_SHEET).c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1040, 760, nullptr, nullptr, g_inst, nullptr);
     return g_book != nullptr;
 }
 

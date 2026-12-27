@@ -21,6 +21,6 @@ if errorlevel 1 (
 )
 
 echo Status: build OK. Starting Accessible Office...
-start "" "%~dp0build\AccessWord.exe"
+start "" "%~dp0build\AccessibleDoc.exe"
 echo Status: Accessible Office launched.
 endlocal

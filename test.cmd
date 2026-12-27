@@ -1,5 +1,5 @@
 @echo off
-rem Builds AccessWord and runs its self-test. Results go to test_output.txt.
+rem Builds Accessible Office and runs its self-test. Results go to test_output.txt.
 setlocal EnableExtensions
 cd /d "%~dp0"
 set "OUT=%~dp0test_output.txt"
@@ -30,7 +30,7 @@ echo Copying the sample files of the old kinds (.doc, .xls, .ppt)...
 copy /y "%~dp0tests\old\*" "%WORK%" >nul
 
 echo Running the self-test...
-start /wait "" "%~dp0build\AccessWord.exe" --selftest "%WORK%\selftest.txt" "%WORK%"
+start /wait "" "%~dp0build\AccessibleDoc.exe" --selftest "%WORK%\selftest.txt" "%WORK%"
 set "RC=%errorlevel%"
 type "%WORK%\selftest.txt" >> "%OUT%"
 

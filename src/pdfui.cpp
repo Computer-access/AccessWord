@@ -852,7 +852,7 @@ bool OpenPdf(const std::wstring& path, bool quiet) {
     TakePages(true);
     g_waited = !g_whole;
     Put(0);
-    SetWindowTextW(g_pdfWin, (FileName(path) + L" - PDF").c_str());
+    SetWindowTextW(g_pdfWin, (FileName(path) + L" - " + AppTitle(APP_PDF)).c_str());
     AddRecent(path);
     RefreshRecentMenu();
     g_wanted[0] = -1;
@@ -872,7 +872,7 @@ bool OpenPdf(const std::wstring& path, bool quiet) {
 void EmptyPdf() {
     if (!MakeWindow()) return;
     SetWindowTextW(g_pdfText, L"No file is open. Ctrl+O opens a PDF file. Ctrl+Shift+O lists the files you had before.");
-    SetWindowTextW(g_pdfWin, L"PDF");
+    SetWindowTextW(g_pdfWin, AppTitle(APP_PDF).c_str());
     ShowPdf();
     SetFocus(g_pdfText);
 }
@@ -1213,12 +1213,12 @@ static bool MakeWindow() {
         wc.hIcon = (HICON)GetClassLongPtrW(g_main, GCLP_HICON);
         wc.hIconSm = (HICON)GetClassLongPtrW(g_main, GCLP_HICONSM);
         wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
-        wc.lpszClassName = L"AccessWordPdf";
+        wc.lpszClassName = L"AccessibleOfficePdf";
         wc.lpszMenuName = MAKEINTRESOURCEW(IDR_PDFMENU);
         RegisterClassExW(&wc);
         g_keys = LoadAcceleratorsW(g_inst, MAKEINTRESOURCEW(IDR_PDFACCEL));
     }
-    CreateWindowExW(0, L"AccessWordPdf", L"PDF", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 760, nullptr, nullptr, g_inst, nullptr);
+    CreateWindowExW(0, L"AccessibleOfficePdf", AppTitle(APP_PDF).c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 760, nullptr, nullptr, g_inst, nullptr);
     if (g_pdfWin) Checks();
     return g_pdfWin != nullptr;
 }

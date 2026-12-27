@@ -1,5 +1,5 @@
 @echo off
-rem Builds the four programs in build\ with GCC (MinGW-w64, for example MSYS2): AccessWord.exe (Doc), AccessibleSheet.exe,
+rem Builds the four programs in build\ with GCC (MinGW-w64, for example MSYS2): AccessibleDoc.exe (Doc), AccessibleSheet.exe,
 rem AccessibleSlide.exe and AccessiblePDF.exe. They have the same code and other resources.
 setlocal EnableExtensions
 cd /d "%~dp0"
@@ -43,7 +43,7 @@ for %%F in (src\*.cpp) do (
 )
 
 echo [4/4] Linking...
-call :link 0 AccessWord
+call :link 0 AccessibleDoc
 if errorlevel 1 goto :fail
 call :link 1 AccessibleSheet
 if errorlevel 1 goto :fail

@@ -25,7 +25,7 @@ IDI_APP ICON "slide.ico"
 IDI_APP ICON "pdf.ico"
 #else
 #define APP_TITLE_STR "Accessible Office Doc"
-#define APP_EXE_STR   "AccessWord.exe"
+#define APP_EXE_STR   "AccessibleDoc.exe"
 IDI_APP ICON "app.ico"
 #endif
 IDR_APPKIND RCDATA
@@ -46,7 +46,7 @@ BEGIN
             VALUE "CompanyName", "Computer Access group"
             VALUE "FileDescription", APP_TITLE_STR
             VALUE "FileVersion", APP_VERSION_STR
-            VALUE "ProductName", "AccessWord"
+            VALUE "ProductName", "Accessible Office"
             VALUE "ProductVersion", APP_VERSION_STR
             VALUE "OriginalFilename", APP_EXE_STR
         END

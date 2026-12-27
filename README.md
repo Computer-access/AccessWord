@@ -1,7 +1,7 @@
 # Accessible Office
 
 Four small office programs for screen reader users. Each is a program of its own, with its own window, Start menu entry and files:
-- **Doc** (`AccessWord.exe`, the first name of the program): Word documents (.docx, .doc), made for very large books of 1000 to 2000 pages.
+- **Doc** (`AccessibleDoc.exe`): Word documents (.docx, .doc), made for very large books of 1000 to 2000 pages.
 - **Sheet** (`AccessibleSheet.exe`): Excel workbooks (.xlsx, .xls, .csv), with more than 200 formulas to choose from a list.
 - **Slide** (`AccessibleSlide.exe`): PowerPoint presentations (.pptx, .ppt), made, read, checked and shown with the keyboard.
 - **PDF** (`AccessiblePDF.exe`): files read as text, page after page. The three editors save as PDF too.
@@ -114,7 +114,7 @@ installs it on Windows and uses it. The steps in Partner Center are in [docs/STO
 
 ## Privacy
 The full text is in [PRIVACY.md](PRIVACY.md). Accessible Office sends nothing over the network. It keeps its settings and the last read page of each document in
-`%APPDATA%\AccessWord` (`settings.ini` of Doc, `sheet.ini`, `slide.ini`, `pdf.ini`) on your computer, and copies of unsaved work in `%APPDATA%\AccessWord\Recovery` until you save.
+`%APPDATA%\Accessible Office` (`settings.ini` of Doc, `sheet.ini`, `slide.ini`, `pdf.ini`) on your computer, and copies of unsaved work in `%APPDATA%\Accessible Office\Recovery` until you save.
 
 ## Licence
 GNU General Public License 3.0, see [LICENSE](LICENSE).
