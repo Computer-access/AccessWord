@@ -1,0 +1,175 @@
+# Temporary checks of the branch; taken out before the pull request.
+name: tmp-office
+on:
+  push:
+    branches: [claude/one-name]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: msys2
+        uses: msys2/setup-msys2@v2
+        with: {msystem: MINGW64, update: false, install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils}
+      - name: Build
+        shell: msys2 {0}
+        run: |
+          mkdir -p build/obj
+          ls src/*.cpp | xargs -P 6 -I{} sh -c 'g++ -std=c++17 -O1 -municode -DUNICODE -D_UNICODE -c {} -o build/obj/$(basename {} .cpp).o' || exit 1
+          k=0
+          for n in AccessibleDoc AccessibleSheet AccessibleSlide AccessiblePDF; do
+            windres -DAPP_KIND=$k -i src/app.rc -o build/res$k.o
+            g++ -municode -mwindows -static -s -o build/$n.exe build/obj/*.o -x none build/res$k.o -lcomctl32 -lcomdlg32 -lshell32 -lgdi32 -luser32 -lkernel32 -lole32 -loleaut32 -loleacc -luuid -lgdiplus -lversion -lwinspool || exit 1
+            k=$((k+1))
+          done
+          ls -l build
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress | Select-Object -Last 2
+          copy lib\nvdaControllerClient64.dll build\
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 installer.nsi
+          if ($LASTEXITCODE) { throw 'makensis' }
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-setup, path: build/*Setup*.exe, retention-days: 1}
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-exe, path: build/Acc*.exe, retention-days: 1}
+  nvda:
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix: {include: [{steps: doc, editor: windows, look: 'usual'}, {steps: doc, editor: own, look: 'on'}, {steps: apps, editor: windows, look: 'on'}, {steps: late, editor: windows, look: 'on'}]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-exe, path: build}
+      - name: NVDA
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          copy lib\nvdaControllerClient64.dll build\
+          choco install nvda -y --no-progress | Select-Object -Last 3
+          New-Item -ItemType Directory -Force build\test | Out-Null
+          copy tests\old\* build\test
+          python tests\make_word_like.py build\test
+          python tests\make_excel_like.py build\test
+          python tests\make_powerpoint_like.py build\test
+          python tests\make_pdf_like.py build\test
+          python citmp\make_format.py build\test
+          copy citmp\fx\* build\test
+          $env:PYTHONIOENCODING = 'utf-8'
+          $env:EDITOR_ARG = '${{ matrix.editor }}'
+          $env:LOOK = '${{ matrix.look }}'
+          python citmp\nvda_check.py citmp\steps_${{ matrix.steps }}.txt
+
+  selftest:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: {editor: [windows, own], os: [windows-latest, windows-2022, windows-11-arm]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-exe, path: build}
+      - name: Self-test
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          copy lib\nvdaControllerClient64.dll build\
+          $dir = "$PWD\build\test"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          copy tests\old\* $dir
+          foreach ($k in 'word', 'excel', 'powerpoint', 'pdf') { python "tests\make_$($k)_like.py" $dir }
+          $p = Start-Process "$PWD\build\AccessibleDoc.exe" -ArgumentList '--editor', '${{ matrix.editor }}', '--selftest', "$dir\selftest.txt", $dir -PassThru
+          $null = $p.Handle
+          $done = $p.WaitForExit(600000)
+          if (-not $done) { $p.Kill() }
+          Get-Content "$dir\selftest.txt" -Encoding utf8
+          if (-not $done -or $p.ExitCode -ne 0) { throw 'failed' }
+  setup:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-setup, path: new}
+      - name: Upgrade
+        shell: pwsh
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          python citmp\make_format.py citmp\fx
+          function State($t) {
+            "== $t"
+            Get-ChildItem "$env:ProgramData\Microsoft\Windows\Start Menu\Programs", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Include *Access*, *Instruction* | ForEach-Object { "  start menu: " + $_.FullName.Substring($_.FullName.IndexOf('Programs')) + $(if ($_.Extension -eq '.lnk') { ' -> ' + (Split-Path -Leaf (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName).TargetPath) }) }
+            foreach ($v in 'HKLM:\Software\WOW6432Node', 'HKLM:\Software') { Get-ChildItem "$v\Microsoft\Windows\CurrentVersion\Uninstall" | Get-ItemProperty | Where-Object DisplayName -like '*Access*' | ForEach-Object { "  apps list: $($_.PSChildName) = $($_.DisplayName) $($_.DisplayVersion)" } }
+            $r = Get-Item HKLM:\Software\RegisteredApplications
+            $r.Property | Where-Object { $_ -like '*Acc*' } | ForEach-Object { $c = $r.GetValue($_); $k = Get-Item "HKLM:\$c\FileAssociations" -ErrorAction SilentlyContinue; "  default apps: $_ -> " + (($k.Property | ForEach-Object { "$_=" + $k.GetValue($_) }) -join ' ') }
+            foreach ($e in 'docx', 'doc', 'xlsx', 'xls', 'csv', 'pptx', 'ppt', 'pdf') {
+              "  .$e " + (Get-ItemProperty "HKLM:\Software\Classes\SystemFileAssociations\.$e\shell\AccessOffice" -ErrorAction SilentlyContinue).'(default)' + ' | ' + (Get-ItemProperty "HKLM:\Software\Classes\SystemFileAssociations\.$e\shell\AccessOffice\command" -ErrorAction SilentlyContinue).'(default)' + ' | ' + (Get-ItemProperty "HKLM:\Software\Classes\AccessOffice.$e\shell\open\command" -ErrorAction SilentlyContinue).'(default)' }
+            foreach ($x in 'AccessWord', 'AccessibleDoc', 'AccessibleSheet', 'AccessibleSlide', 'AccessiblePDF') {
+              $k = "HKLM:\Software\Classes\Applications\$x.exe"
+              "  open with: $x = " + (Get-ItemProperty $k -ErrorAction SilentlyContinue).FriendlyAppName + ' ' + ((Get-Item "$k\SupportedTypes" -ErrorAction SilentlyContinue).Property -join ' ')
+              foreach ($d in "$env:ProgramFiles\AccessWord", "$env:ProgramFiles\Accessible Office", "C:\Apps\Mine") { $e = "$d\$x.exe"; if (Test-Path $e) { $i = (Get-Item $e).VersionInfo; "    program: $e = $($i.FileDescription) $($i.FileVersion) of $($i.ProductName)" } } }
+            foreach ($d in 'AccessWord', 'Accessible Office') { "  settings in ${d}: " + ((Get-ChildItem "$env:APPDATA\$d" -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + ' ' + $(if ($_.Extension -eq '.ini') { Get-Content $_.FullName | Where-Object { $_ -like 'Size=*' } }) }) -join ', ') }
+            foreach ($v in 'HKLM:\Software\WOW6432Node', 'HKLM:\Software') { Get-ChildItem $v | Where-Object { $_.PSChildName -like '*Access*' } | ForEach-Object { "  key: $($_.Name)" } }
+            "  old file name leads to: " + (Get-ItemProperty 'HKLM:\Software\Classes\Applications\AccessWord.exe\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
+          }
+          function Windows1 { Get-Process AccessWord, AccessibleDoc, AccessibleSheet, AccessibleSlide, AccessiblePDF -ErrorAction SilentlyContinue | ForEach-Object { "    $($_.Name) [$($_.MainWindowTitle)]" }; Get-Process AccessWord, AccessibleDoc, AccessibleSheet, AccessibleSlide, AccessiblePDF -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1 }
+          gh release download v3.0.0 -R $env:GITHUB_REPOSITORY -D old
+          gh release download v2.5.0 -R $env:GITHUB_REPOSITORY -D older
+          $new = (Get-ChildItem new\*.exe).FullName; $new
+          Start-Process (Get-ChildItem old\*.exe).FullName -ArgumentList '/S' -Wait
+          New-Item -ItemType Directory -Force "$env:APPDATA\AccessWord" | Out-Null
+          "[General]", "Size=23", "[Recent]", "File0=C:\a.xlsx", "File1=C:\b.docx" | Set-Content "$env:APPDATA\AccessWord\settings.ini"
+          State '3.0.0'
+          Start-Process $new -ArgumentList '/S' -Wait; State '3.0.0, then the new one'
+          "== started from the menu words of File Explorer"
+          foreach ($f in 'format_sample.docx', 'format_sheet.xlsx', 'format_deck.pptx', 'format_doc.pdf') {
+            $p = (Resolve-Path "citmp\fx\$f").Path; $e = [IO.Path]::GetExtension($f)
+            $c = (Get-ItemProperty "HKLM:\Software\Classes\SystemFileAssociations\$e\shell\AccessOffice\command").'(default)'.Replace('%1', $p)
+            cmd /c "start `"`" $c"; Start-Sleep 4; "  $f"; Windows1
+          }
+          "== started from the Start menu"
+          Get-ChildItem "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Accessible Office\Accessible*.lnk", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Accessible Office\Accessible*.lnk" -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name)"; Start-Process $_.FullName; Start-Sleep 4; Windows1 }
+          State 'used'
+          "== a workbook by the old file name"
+          $c = (Get-ItemProperty 'HKLM:\Software\Classes\Applications\AccessWord.exe\shell\open\command').'(default)'.Replace('%1', (Resolve-Path 'citmp\fx\format_sheet.xlsx').Path)
+          cmd /c "start `"`" $c"; Start-Sleep 5; Windows1
+          Start-Process "$env:ProgramFiles\Accessible Office\Uninstall.exe" -ArgumentList '/S' -Wait; Start-Sleep 4; State 'uninstalled'
+          Remove-Item -Recurse "$env:APPDATA\Accessible Office"
+
+          Start-Process (Get-ChildItem older\*.exe).FullName -ArgumentList '/S' -Wait
+          New-Item -ItemType Directory -Force "$env:APPDATA\AccessWord" | Out-Null
+          "[General]", "Size=21" | Set-Content "$env:APPDATA\AccessWord\settings.ini"
+          "== 2.5.0 is running while the new one is installed"
+          Start-Process "$env:ProgramFiles\AccessWord\AccessWord.exe" (Resolve-Path citmp\fx\format_sample.docx).Path; Start-Sleep 4
+          Start-Process $new -ArgumentList '/S' -Wait; State '2.5.0 still runs'
+          Start-Process "$env:ProgramFiles\Accessible Office\AccessibleDoc.exe"; Start-Sleep 4; State 'both run'; Windows1
+          Start-Process "$env:ProgramFiles\Accessible Office\AccessibleSheet.exe"; Start-Sleep 4; State 'after both ended'; Windows1
+          Start-Process $new -ArgumentList '/S' -Wait; State 'installed once more over itself'
+          Start-Process "$env:ProgramFiles\Accessible Office\Uninstall.exe" -ArgumentList '/S' -Wait; Start-Sleep 4
+
+          Start-Process (Get-ChildItem old\*.exe).FullName -ArgumentList '/S', '/D=C:\Apps\Mine' -Wait
+          Start-Process $new -ArgumentList '/S' -Wait; State '3.0.0 in a folder of their own, then the new one'
+          Start-Process $new -ArgumentList '/S' -Wait; State 'and once more'
+          (Get-Item $new).VersionInfo | Format-List ProductName, FileDescription, ProductVersion
+  shots:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-exe, path: build}
+      - shell: pwsh
+        run: |
+          copy lib\nvdaControllerClient64.dll build\
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          python store\make_msix.py
+          python store\test_package.py shots
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-shots, path: build/shots, retention-days: 1}

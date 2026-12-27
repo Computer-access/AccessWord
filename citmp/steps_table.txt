@@ -1,0 +1,33 @@
+!start build\test\format_table.docx
+down
+down
+down
+down
+up
+ctrl+alt+right
+tab
+ctrl+alt+up
+ctrl+alt+up
+ctrl+alt+left
+up
+!killall
+!start pdf build\test\format_doc.pdf
+down
+down
+ctrl+pgdn
+!killall
+!start
+'ಕಾಲ ನ್ಯಾಯಶಾಸ್ತ್ರ ಕ್ಷಮೆ
+back
+back
+back
+back
+back
+ctrl+shift+l
+'abc
+enter
+'def
+up
+home
+right
+!killall

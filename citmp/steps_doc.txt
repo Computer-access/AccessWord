@@ -1,0 +1,59 @@
+!start build\test\format_sample.docx
+!say lines
+down
+down
+down
+down
+down
+down
+down
+down
+down
+down
+!say ctrl home and end
+ctrl+end
+ctrl+home
+ctrl+pgdn
+ctrl+pgdn
+ctrl+pgdn
+ctrl+pgdn
+up
+ctrl+end
+ctrl+pgup
+ctrl+pgup
+ctrl+pgup
+ctrl+home
+!say words in line 2
+down
+ctrl+right
+ctrl+right
+ctrl+right
+ctrl+right
+ctrl+right
+ctrl+right
+ctrl+right
+!say letters
+home
+right
+ctrl+right
+ctrl+right
+ctrl+right
+left
+right
+right
+!say link line
+down
+ctrl+right
+ctrl+right
+ctrl+right
+ctrl+right
+ctrl+down
+ctrl+down
+ctrl+up
+pgdn
+pgup
+!say say all
+ctrl+home
+ins+down
+!wait 6
+!kill
