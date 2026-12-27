@@ -2,7 +2,10 @@
 // Runs the real window and commands without showing dialogs, and writes the results to the log.
 
 #include <windows.h>
+#include <ole2.h>
+#include <oleauto.h>
 #include <richedit.h>
+#include <uiautomationcore.h>
 
 #include <cstdio>
 #include <functional>
@@ -18,6 +21,7 @@
 #include "docx.h"
 #include "files.h"
 #include "ownedit.h"
+#include "textacc.h"
 
 #include "render.h"
 #include "resource.h"
@@ -844,6 +848,165 @@ static void TestApart(const std::wstring& dir) {
     Check(wrong.empty(), L"a file of another kind goes to the program that is made for it" + wrong);
     g_testApart = false;
     SetThisApp(real);
+}
+
+// What a screen reader is told that asks how the text looks (textacc.cpp)
+static std::wstring AskedText(ITextRangeProvider* r, int most = -1) {
+    BSTR b = nullptr;
+    std::wstring s;
+    if (SUCCEEDED(r->GetText(most, &b)) && b) s.assign(b, SysStringLen(b));
+    SysFreeString(b);
+    for (auto& c : s) if (c == L'\r' || c == L'\n') c = L'/';
+    return s;
+}
+static LONG AskedValue(ITextRangeProvider* r, int id) {
+    VARIANT v;
+    VariantInit(&v);
+    r->GetAttributeValue(id, &v);
+    LONG x = v.vt == VT_I4 ? v.lVal : v.vt == VT_BOOL ? v.boolVal != 0 : -1;  // -1: not all of it looks the same
+    VariantClear(&v);
+    return x;
+}
+static ITextProvider* AskedBox(HWND box) {
+    ITextProvider* t = nullptr;
+    if (IRawElementProviderSimple* e = TextElement(box)) { e->GetPatternProvider(10014, (IUnknown**)&t); e->Release(); }
+    return t;
+}
+// The text from the cursor, piece by piece as it looks: "2:First head/ |Plain |b:bold"
+static std::wstring AskedLooks(ITextRangeProvider* line) {
+    std::wstring s;
+    ITextRangeProvider* r = nullptr;
+    line->Clone(&r);
+    r->MoveEndpointByRange(TextPatternRangeEndpoint_End, line, TextPatternRangeEndpoint_Start);
+    for (int n = 0; n < 50; ++n) {
+        int moved = 0, past = 0;
+        if (FAILED(r->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Format, 1, &moved)) || !moved) break;
+        r->CompareEndpoints(TextPatternRangeEndpoint_End, line, TextPatternRangeEndpoint_End, &past);
+        if (past > 0) r->MoveEndpointByRange(TextPatternRangeEndpoint_End, line, TextPatternRangeEndpoint_End);
+        std::wstring k;
+        LONG style = AskedValue(r, 40034);
+        if (style >= 70001 && style <= 70009) k += std::to_wstring(style - 70000);
+        if (AskedValue(r, 40007) == 700) k += L"b";
+        if (AskedValue(r, 40014) == 1) k += L"i";
+        if (AskedValue(r, 40030) == 1) k += L"u";
+        IRawElementProviderSimple* e = nullptr;
+        VARIANT v;
+        VariantInit(&v);
+        if (SUCCEEDED(r->GetEnclosingElement(&e)) && e) { e->GetPropertyValue(30003, &v); if (v.vt == VT_I4 && v.lVal == 50005) k += L"l"; e->Release(); }
+        s += (s.empty() ? L"" : L"|") + k + (k.empty() ? L"" : L":") + AskedText(r);
+        if (past >= 0) break;
+        r->MoveEndpointByRange(TextPatternRangeEndpoint_Start, r, TextPatternRangeEndpoint_End);
+    }
+    r->Release();
+    return s;
+}
+static ITextRangeProvider* AskedCaret(ITextProvider* t, TextUnit u) {
+    SAFEARRAY* a = nullptr;
+    ITextRangeProvider* r = nullptr;
+    LONG i = 0;
+    if (SUCCEEDED(t->GetSelection(&a)) && a) { SafeArrayGetElement(a, &i, &r); SafeArrayDestroy(a); }
+    if (r) r->ExpandToEnclosingUnit(u);
+    return r;
+}
+static void TestAsked(const std::wstring& dir) {
+    Log(L"== What a screen reader is told that asks how the text looks");
+    auto is = [&](const std::wstring& got, const std::wstring& want, const wchar_t* what) { Check(got == want, std::wstring(what) + L": \"" + got + L"\"" + (got == want ? L"" : L", not \"" + want + L"\"")); };
+    Check(OpenPath(dir + L"\\reading.docx", true), L"the document opens");
+    ITextProvider* t = AskedBox(g_edit);
+    Check(t != nullptr, L"the page answers");
+    if (!t) return;
+    auto at = [&](const wchar_t* what, TextUnit u, int more = 0) {
+        SetCaret((LONG)EditorText().find(what) + more);
+        ITextRangeProvider* r = AskedCaret(t, u);
+        std::wstring s = AskedLooks(r);
+        r->Release();
+        return s;
+    };
+    is(at(L"First", TextUnit_Line), L"2:First head/", L"a heading");
+    is(at(L"Plain start", TextUnit_Line), L"Plain start, then |b:bold words| and |i:italic| and |u:under|./", L"bold, italic and underlined");
+    is(at(L"See ", TextUnit_Line), L"See |l:our site| for more./", L"a link");
+    is(at(L"our site", TextUnit_Word, 5), L"l:site| ", L"a word of a link");
+    is(at(L"then bold", TextUnit_Word), L"then ", L"a word");
+    is(at(L"bold words", TextUnit_Character), L"b:b", L"a letter");
+    is(at(L"Both", TextUnit_Paragraph), L"bi:Both/", L"a bold line has no other look at its end");
+    // through the text by letters, words, lines
+    SetCaret(0);
+    ITextRangeProvider *r = AskedCaret(t, TextUnit_Line), *c = nullptr;
+    int moved = 0;
+    r->Move(TextUnit_Line, 2, &moved);
+    Check(moved == 2 && AskedText(r).find(L"Plain start") == 0, L"two lines on: " + AskedText(r));
+    r->Move(TextUnit_Line, -1, &moved);
+    is(AskedText(r), L"Plain line/", L"and one back");
+    r->ExpandToEnclosingUnit(TextUnit_Character);
+    r->Move(TextUnit_Character, 10, &moved);
+    is(AskedText(r), L"/", L"ten letters on is the end of the line");
+    r->Move(TextUnit_Word, -1, &moved);
+    is(AskedText(r), L"line", L"the word before it");
+    r->Move(TextUnit_Character, -100, &moved);
+    Check(moved == -17 && AskedText(r) == L"F", L"back to the first letter: " + std::to_wstring(moved) + L" " + AskedText(r));
+    t->get_DocumentRange(&c);
+    Check(AskedText(c).size() == EditorText().size() && AskedValue(c, 40007) == -1, L"the whole page does not all look the same");
+    BSTR w = SysAllocString(L"OUR SITE");
+    ITextRangeProvider* f = nullptr;
+    c->FindText(w, FALSE, TRUE, &f);
+    SysFreeString(w);
+    is(f ? AskedText(f) : L"", L"our site", L"text that is looked for");
+    if (f) { f->Select(); CHARRANGE s; SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&s); Check(s.cpMax - s.cpMin == 8, L"and selected"); f->Release(); }
+    // the links are parts of the page
+    SAFEARRAY* a = nullptr;
+    LONG n = -1;
+    c->GetChildren(&a);
+    if (a) { SafeArrayGetUBound(a, 1, &n); }
+    std::wstring names;
+    for (LONG i = 0; i <= n; ++i) {
+        IUnknown* k = nullptr;
+        IRawElementProviderSimple* e = nullptr;
+        ITextRangeProvider* x = nullptr;
+        SafeArrayGetElement(a, &i, &k);
+        static const IID kSimple = {0xd6dd68d1, 0x86fd, 0x4332, {0x86, 0x66, 0x9a, 0xbe, 0xde, 0xa2, 0xd2, 0x4c}};
+        k->QueryInterface(kSimple, (void**)&e);
+        t->RangeFromChild(e, &x);
+        if (x) { names += AskedText(x) + L"."; x->Release(); }
+        if (e) e->Release();
+        k->Release();
+    }
+    if (a) SafeArrayDestroy(a);
+    is(names, L"our site.old link.", L"the links of the page");
+    c->Release();
+    r->Release();
+    // a table: the line at the cursor is the cell
+    ShowPage(1, -1, 0);
+    is(at(L"Head", TextUnit_Line), L"b:Head/", L"a cell");
+    is(at(L"See ", TextUnit_Line), L"See |l:site|/", L"the cell beside it");
+    // what the program itself says follows what was asked for
+    LooksKey(g_edit);
+    r = AskedCaret(t, TextUnit_Line);
+    AskedText(r);
+    AskedValue(r, 40034);
+    LooksKey(g_edit);
+    Check(!LooksWanted(g_edit).letters && LooksWanted(g_edit).headings, L"only headings were asked for");
+    AskedText(r);
+    AskedValue(r, 40007);
+    LooksKey(g_edit);
+    Check(LooksWanted(g_edit).letters && !LooksWanted(g_edit).headings, L"only bold was asked for");
+    r->Release();
+    // lists and letters of several signs
+    ResetDocument();
+    Type(L"\x0C95\x0CBE\x0CB2 \x0C95\x0CCD\x0CB7\x0CAE\x0CC6");
+    SetCaret(0);
+    r = AskedCaret(t, TextUnit_Character);
+    is(AskedText(r), L"\x0C95\x0CBE", L"a letter with its vowel sign");
+    r->Move(TextUnit_Character, 3, &moved);
+    is(AskedText(r), L"\x0C95\x0CCD\x0CB7", L"a letter of two consonants");
+    r->Release();
+    HandleCommand(IDM_FMT_BULLETS);
+    r = AskedCaret(t, TextUnit_Line);
+    Check(AskedText(r).find(L"\x2022 \x0C95") == 0, L"a list has its bullet: " + AskedText(r));
+    r->Release();
+    t->Release();
+    SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+    g_doc.modified = false;
+    ResetDocument();
 }
 
 static void TestReading(const std::wstring& dir) {
@@ -1758,6 +1921,7 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestSort();
     TestAnnouncements();
     TestReading(workDir);
+    TestAsked(workDir);
     TestApart(workDir);
     TestWorkbooks(workDir, Check);
     TestSlides(workDir, Check);

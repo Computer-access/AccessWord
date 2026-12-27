@@ -30,6 +30,7 @@
 #include "files.h"
 #include "guard.h"
 #include "looks.h"
+#include "textacc.h"
 #include "ownedit.h"
 #include "pdfexport.h"
 #include "pdfres.h"
@@ -690,6 +691,8 @@ void ShowPage(int page, LONG caret, int announce) {
     InvalidateRect(g_edit, nullptr, TRUE);
     SendMessageW(g_edit, EM_SETEVENTMASK, 0, g_eventMask);
     g_busy = false;
+    TextWasChanged(g_edit);
+    TextSelectionMoved(g_edit);
     UpdateStatus();
     UpdateTitle();
     std::wstring table = SyncTableState();
@@ -872,7 +875,7 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     }
     if (page >= g_doc.PageCount()) { page = 0; caret = 0; }
     ShowPage(page, caret, 0);
-    std::wstring first = ParagraphWords();
+    std::wstring first = WillReadLooks(g_edit) ? L"" : ParagraphWords();  // NVDA reads the line with its heading
     AddRecent(path);
     RefreshRecentMenu();
     if (!quiet) {
@@ -3101,11 +3104,19 @@ static int HeadingAtCaret() {
 // letter of a line at most. So Doc reads a line, paragraph, word or letter that has something to tell itself, with
 // the words where the look changes ("heading level 2  Second part", "See link our web site out of link for more"),
 // in place of the reading of NVDA. Text without anything special is left to NVDA.
+//
+// NVDA is the exception, when it reads this editor through textacc.cpp: it knows how the text looks, and reads headings,
+// links and bold letters itself, as its own Document Formatting settings say. Then Doc reads only what NVDA does not
+// read by itself (a cell of a table, a new page), with the same words that NVDA asks for.
+static bool SaysLetters() { return ReadsLooks(g_edit) ? LooksWanted(g_edit).letters : g_set.sayFormat; }
+static bool IsLinkLook(DWORD effects, COLORREF color) {
+    return (effects & CFE_UNDERLINE) && !(effects & CFE_AUTOCOLOR) && color == RGB((kLinkColor >> 16) & 0xFF, (kLinkColor >> 8) & 0xFF, kLinkColor & 0xFF);
+}
 static LetterLook LookFrom(DWORD effects, COLORREF color, bool heading) {
     LetterLook k;
     if (effects & CFE_PROTECTED) return k;  // the mark of a note or picture says what it is
-    k.link = (effects & CFE_UNDERLINE) && !(effects & CFE_AUTOCOLOR) && color == RGB((kLinkColor >> 16) & 0xFF, (kLinkColor >> 8) & 0xFF, kLinkColor & 0xFF);
-    if (!g_set.sayFormat) return k;
+    k.link = IsLinkLook(effects, color);
+    if (!SaysLetters()) return k;
     k.effects = effects & kSaidLooks;
     if (k.link) k.effects &= ~CFE_UNDERLINE;  // every link is
     if (heading) k.effects &= ~CFE_BOLD;
@@ -3154,18 +3165,10 @@ static std::wstring TextWithFormat(LONG a, LONG b, LetterLook k, bool heading, b
     }, any, only);
 }
 
-// "heading level 2", "bullet", "item 3" of the paragraph with the caret
-static std::wstring ParagraphWords(int* level) {
-    PARAFORMAT2 pf = GetParaFormat();
-    int h = pf.dySpaceBefore >= 241 && pf.dySpaceBefore <= 249 ? (int)pf.dySpaceBefore - 240 : 0;
-    if (level) *level = h;
-    if (h) return L"heading level " + std::to_wstring(h);
-    if (pf.wNumbering == PFN_BULLET) return L"bullet";
-    if (pf.wNumbering != PFN_ARABIC) return L"";
-    if (EditorModified()) return L"item";  // its number is known again when the page has been taken over
-    // its number: the paragraphs before it of the same list and level
-    int b = BlockAt(Layout(g_page), Caret()), n = 0;
-    if (b < 0 || b >= (int)g_doc.blocks.size() || g_doc.blocks[b].isTable || g_doc.blocks[b].p.list != LT_NUMBER) return L"item";
+// The number of a list item: the paragraphs before it of the same list and level. 0: not known.
+static int ItemNumber(LONG at) {
+    int b = BlockAt(Layout(g_page), at), n = 0;
+    if (b < 0 || b >= (int)g_doc.blocks.size() || g_doc.blocks[b].isTable || g_doc.blocks[b].p.list != LT_NUMBER) return 0;
     const Para& me = g_doc.blocks[b].p;
     for (; b >= 0; --b) {
         const Block& k = g_doc.blocks[b];
@@ -3173,7 +3176,19 @@ static std::wstring ParagraphWords(int* level) {
         if (list && k.p.listLevel == me.listLevel) ++n;
         else if (list ? k.p.listLevel < me.listLevel : me.numId <= 0) break;
     }
-    return L"item " + std::to_wstring(n);
+    return n;
+}
+// "heading level 2", "bullet", "item 3" of the paragraph with the caret
+static std::wstring ParagraphWords(int* level) {
+    PARAFORMAT2 pf = GetParaFormat();
+    int h = pf.dySpaceBefore >= 241 && pf.dySpaceBefore <= 249 ? (int)pf.dySpaceBefore - 240 : 0;
+    if (level) *level = h;
+    if (h) return ReadsLooks(g_edit) && !LooksWanted(g_edit).headings ? L"" : L"heading level " + std::to_wstring(h);
+    if (pf.wNumbering == PFN_BULLET) return L"bullet";
+    if (pf.wNumbering != PFN_ARABIC) return L"";
+    if (EditorModified()) return L"item";  // its number is known again when the page has been taken over
+    int n = ItemNumber(Caret());
+    return n ? L"item " + std::to_wstring(n) : L"item";
 }
 
 // The text from a to b, as it is to be heard; from: how the text before it looked, if it was just read.
@@ -3373,6 +3388,7 @@ static std::wstring CellText(const std::wstring& t, const TCell& c) {
 // The screen reader does not report tables in this editor, so AccessWord says
 // when the caret goes into a table, to another cell, or out of the table.
 static CellPos g_cell;
+static bool g_arrowKey = false;  // a key that makes NVDA read moves the caret
 static int g_cellPage = -1;
 
 // remember the table position without speaking; returns its words, if in a table
@@ -3429,7 +3445,7 @@ static void ReportTableMove() {
     if (p.table >= 0) {
         std::vector<TCell> cells = TableCells(t, p.table);
         int k = CellIndex(cells, Caret());
-        std::wstring text = k >= 0 ? L" " + CellText(t, cells[k]) : L"";
+        std::wstring text = k >= 0 && !(g_arrowKey && ReadsLooks(g_edit)) ? L" " + CellText(t, cells[k]) : L"";  // NVDA reads the cell an arrow goes to
         if (!samePage || p.table != g_cell.table) Speak(TableWords(p) + L". " + CellWords(p) + L"." + text, false);
         else if (!(p.g == g_cell.g)) Speak(CellWords(p) + L"." + text, false);
     } else if (samePage && g_cell.table >= 0) {
@@ -4732,6 +4748,129 @@ static LONG ParagraphStart() {
 
 static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l);
 
+// The page for a screen reader that asks how it looks (textacc.h). The marks of a table are spaces, and each cell is
+// a paragraph and has lines of its own, so that a line that is read is the cell and not the whole row.
+static struct DocText : TextSource {
+    std::wstring t;
+    const std::wstring& Text() override {
+        t = RawText(g_edit);
+        for (auto& c : t) if (c == 0xFFF9 || c == 0xFFFB || c == L'\v' || c == L'\f') c = L' '; else if (c == 7) c = L'\r';
+        return t;
+    }
+    void Selection(size_t& a, size_t& b) override {
+        CHARRANGE r{0, 0};
+        CallWindowProcW(g_editProc, g_edit, EM_EXGETSEL, 0, (LPARAM)&r);
+        a = r.cpMin;
+        b = r.cpMax;
+    }
+    void Select(size_t a, size_t b) override {
+        CHARRANGE r{(LONG)a, (LONG)b};
+        CallWindowProcW(g_editProc, g_edit, EM_EXSETSEL, 0, (LPARAM)&r);
+        CallWindowProcW(g_editProc, g_edit, EM_SCROLLCARET, 0, 0);
+    }
+    void Line(size_t at, size_t& a, size_t& b) override {
+        const std::wstring& s = Text();
+        LONG n = (LONG)SendMessageW(g_edit, EM_EXLINEFROMCHAR, 0, (LPARAM)at), x = (LONG)EditLineIndex(g_edit, n), y = (LONG)EditLineIndex(g_edit, n + 1);
+        a = x < 0 ? 0 : (size_t)x;
+        b = y <= x ? s.size() : (size_t)y;
+        size_t i = std::min(at, s.size());
+        while (i > a && s[i - 1] != L'\r') --i;
+        a = std::max(a, i);
+        for (i = std::min(at, s.size()); i < b && s[i] != L'\r';) ++i;
+        b = std::min(b, i + 1);
+    }
+    TextFace Face(size_t at, size_t to, size_t& end) override {
+        TextFace f;
+        DWORD fx = CFE_AUTOCOLOR;
+        COLORREF color = 0;
+        LONG before = 0;
+        end = to;
+        if (IsOwnEditor(g_edit)) {
+            CHARFORMAT2W c{};
+            PARAFORMAT2 p{};
+            end = (size_t)OwnLook(g_edit, (LONG)at, (LONG)to, fx, color);
+            OwnFormat(g_edit, (LONG)at, c, p);
+            f.font = c.szFaceName;
+            f.size = c.yHeight / 20.0;
+            before = p.dySpaceBefore;
+            f.align = p.wAlignment == PFA_CENTER ? 1 : p.wAlignment == PFA_RIGHT ? 2 : p.wAlignment == PFA_JUSTIFY ? 3 : 0;
+        } else {
+            ITextDocument* doc = Tom();
+            ITextRange* r = nullptr;
+            ITextFont* k = nullptr;
+            ITextPara* p = nullptr;
+            if (!doc || FAILED(doc->Range((LONG)at, (LONG)at + 1, &r)) || !r) return f;
+            LONG v = 0;
+            if (SUCCEEDED(r->GetPara(&p)) && p) {
+                float space = 0;
+                if (SUCCEEDED(p->GetSpaceBefore(&space))) before = (LONG)(space * 20 + 0.5f);
+                if (SUCCEEDED(p->GetAlignment(&v))) f.align = v == tomAlignCenter ? 1 : v == tomAlignRight ? 2 : v == tomAlignJustify ? 3 : 0;
+                p->Release();
+            }
+            if (SUCCEEDED(r->GetFont(&k)) && k) {
+                auto flag = [&](HRESULT hr, DWORD bit) { if (SUCCEEDED(hr) && v != tomUndefined && v) fx |= bit; };
+                flag(k->GetBold(&v), CFE_BOLD);
+                flag(k->GetItalic(&v), CFE_ITALIC);
+                flag(k->GetStrikeThrough(&v), CFE_STRIKEOUT);
+                flag(k->GetUnderline(&v), CFE_UNDERLINE);
+                flag(k->GetSuperscript(&v), CFE_SUPERSCRIPT);
+                flag(k->GetSubscript(&v), CFE_SUBSCRIPT);
+                flag(k->GetProtected(&v), CFE_PROTECTED);
+                if (SUCCEEDED(k->GetForeColor(&v)) && v >= 0) { fx &= ~CFE_AUTOCOLOR; color = (COLORREF)v; }
+                float size = 0;
+                if (SUCCEEDED(k->GetSize(&size)) && size > 0) f.size = size;
+                BSTR name = nullptr;
+                if (SUCCEEDED(k->GetName(&name)) && name) { f.font = name; SysFreeString(name); }
+                k->Release();
+            }
+            LONG moved = 0, e = (LONG)at + 1;
+            end = SUCCEEDED(r->Expand(tomCharFormat, &moved)) && SUCCEEDED(r->GetEnd(&e)) && e > (LONG)at ? std::min(to, (size_t)e) : std::min(to, at + 1);
+            r->Release();
+        }
+        f.heading = before >= 241 && before <= 249 ? (int)before - 240 : 0;
+        if (fx & CFE_PROTECTED) return f;  // the mark of a note or picture says what it is
+        f.link = IsLinkLook(fx, color);
+        f.effects = fx & kSaidLooks;
+        if (f.heading) f.effects &= ~CFE_BOLD;  // Doc shows every heading in bold letters
+        if (!(fx & CFE_AUTOCOLOR)) f.color = (LONG)color;
+        return f;
+    }
+    std::wstring Mark(size_t paragraph) override {
+        WORD kind = 0;
+        if (IsOwnEditor(g_edit)) {
+            CHARFORMAT2W c{};
+            PARAFORMAT2 p{};
+            OwnFormat(g_edit, (LONG)paragraph, c, p);
+            kind = p.wNumbering;
+        } else {
+            ITextDocument* doc = Tom();
+            ITextRange* r = nullptr;
+            ITextPara* p = nullptr;
+            LONG v = 0;
+            if (!doc || FAILED(doc->Range((LONG)paragraph, (LONG)paragraph + 1, &r)) || !r) return L"";
+            if (SUCCEEDED(r->GetPara(&p)) && p) {
+                if (SUCCEEDED(p->GetListType(&v)) && v != tomUndefined) kind = (v & 0xFFFF) == tomListBullet ? PFN_BULLET : (v & 0xFFFF) == tomListNumberAsArabic ? PFN_ARABIC : 0;
+                p->Release();
+            }
+            r->Release();
+        }
+        if (kind == PFN_BULLET) return L"\x2022 ";
+        if (kind != PFN_ARABIC) return L"";
+        int n = EditorModified() ? 0 : ItemNumber((LONG)paragraph);  // it is known again when the page has been taken over
+        return n ? std::to_wstring(n) + L". " : L"item ";
+    }
+    POINT Where(size_t at) override {
+        POINTL p{0, 0};
+        if (!IsOwnEditor(g_edit)) { SendMessageW(g_edit, EM_POSFROMCHAR, (WPARAM)&p, (LPARAM)at); return {p.x, p.y}; }
+        return OwnWhere(g_edit, (LONG)at);
+    }
+    size_t At(POINT q) override {
+        if (IsOwnEditor(g_edit)) return (size_t)OwnAt(g_edit, q);
+        POINTL p{q.x, q.y};
+        return (size_t)SendMessageW(g_edit, EM_CHARFROMPOS, 0, (LPARAM)&p);
+    }
+} g_docText;
+
 // To hear how a letter looks, NVDA selects it, asks for the format of the selection and selects again what was
 // selected before. It does so after each word that is typed. A letter that the user types in between would
 // take the place of the selected one, and the cursor would go back: "typed here" became "typer hee". So a
@@ -4830,6 +4969,7 @@ static KeyPlace PlaceBeforeKey() {
     return p;
 }
 static void ReadAfterKey(WPARAM w, const KeyPlace& was) {
+    if (ReadsLooks(g_edit)) return;  // NVDA tells how it looks
     bool ctrl = GetKeyState(VK_CONTROL) < 0;
     CHARRANGE cr;
     SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
@@ -4874,6 +5014,7 @@ static void ReadAfterKey(WPARAM w, const KeyPlace& was) {
 
 static LRESULT CALLBACK EditSubclass(HWND h, UINT m, WPARAM w, LPARAM l) {
     LRESULT looked;
+    if (TextMessage(h, m, w, l, looked)) return looked;
     if (LookMessage(h, m, w, l, looked)) return looked;
     if (g_all.on && AllPagesMessage(m, w)) return 0;
     if (m == WM_PASTE || (m == WM_KEYDOWN && (w == 'V' || w == VK_INSERT) && GetKeyState(VK_MENU) >= 0 &&
@@ -4888,7 +5029,10 @@ static LRESULT CALLBACK EditSubclass(HWND h, UINT m, WPARAM w, LPARAM l) {
     bool move = m == WM_KEYDOWN && w >= VK_PRIOR && w <= VK_DOWN && GetKeyState(VK_SHIFT) >= 0;
     if (!move) return EditMessage(h, m, w, l);
     KeyPlace was = PlaceBeforeKey();
+    LooksKey(h);
+    g_arrowKey = true;
     LRESULT r = EditMessage(h, m, w, l);
+    g_arrowKey = false;
     ReadAfterKey(w, was);
     return r;
 }
@@ -4902,7 +5046,7 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_tomHidden = true;
         return 0;
     }
-    if (m == WM_SETFOCUS && !g_autoTest && IsOwnEditor(h)) g_tomHidden = FindWindowW(L"wxWindowClassNR", L"NVDA") != nullptr;  // NVDA reads letters there itself
+    if (m == WM_SETFOCUS && !g_autoTest && (IsOwnEditor(h) || WillReadLooks(h))) g_tomHidden = FindWindowW(L"wxWindowClassNR", L"NVDA") != nullptr;  // NVDA reads letters there itself
     if (m == WM_TIMER && w == kBackspaceTimer) { FlushBackspace(); return 0; }
     if (g_bs.on && (m == WM_KEYDOWN || m == WM_SYSKEYDOWN || (m == WM_CHAR && w != VK_BACK) || m == WM_LBUTTONDOWN ||
                     m == WM_KILLFOCUS || m == EM_REPLACESEL || m == EM_UNDO || m == WM_UNDO || m == WM_CUT || m == WM_PASTE))
@@ -5144,7 +5288,7 @@ static void MakeEditors(bool again) {
     if (!own) {
         if (!g_autoTest) IniSet(L"Editor", L"Trying", L"1");
         SystemLibrary(L"Msftedit.dll");
-        g_edit = CreateWindowExW(0, MSFTEDIT_CLASS, L"",
+        g_edit = CreateWindowExW(0, TextClass(MSFTEDIT_CLASS), L"",
                                  WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_SAVESEL | WS_TABSTOP,
                                  0, 0, 900, 600, g_main, (HMENU)(UINT_PTR)IDC_EDIT, g_inst, nullptr);  // wide enough for the test page
         g_hidden = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | ES_MULTILINE, 0, 0, 600, 400, g_main,
@@ -5167,6 +5311,7 @@ static void MakeEditors(bool again) {
     SendMessageW(g_edit, EM_SETEVENTMASK, 0, g_eventMask);
     SendMessageW(g_edit, EM_SETTARGETDEVICE, 0, 0);
     g_editProc = (WNDPROC)SetWindowLongPtrW(g_edit, GWLP_WNDPROC, (LONG_PTR)EditSubclass);
+    SetTextSource(g_edit, &g_docText);
     g_tomHidden = false;
 }
 
@@ -5211,13 +5356,17 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_SETFOCUS: SetFocus(g_edit); return 0;
     case WM_ACTIVATE:
-        if (LOWORD(wp) != WA_INACTIVE) SetFocus(g_edit);
+        if (LOWORD(wp) != WA_INACTIVE) {
+            if (WantsTextClass(g_edit) && g_doc.PageCount() > 0) SwitchEditor();  // NVDA was started after this program
+            SetFocus(g_edit);
+        }
         return 0;
     case WM_COMMAND:
         if ((HWND)lp == g_edit) {
             if (HIWORD(wp) == EN_CHANGE && !g_busy) {
                 EndAllPages(false);
                 UpdateTitle();
+                TextWasChanged(g_edit);
             }
             return 0;
         }
@@ -5245,6 +5394,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             ReportTableMove();
             UpdateStatus();
+            TextSelectionMoved(g_edit);
         }
         return 0;
     }

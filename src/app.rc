@@ -439,7 +439,7 @@ BEGIN
     AUTOCHECKBOX    "&Down arrow on the last line opens the next page", IDC_PREF_ARROW, 7, 7, 246, 10
     AUTOCHECKBOX    "&Announce the page number", IDC_PREF_ANNOUNCE, 7, 21, 246, 10
     AUTOCHECKBOX    "&Open documents at the last read page", IDC_PREF_RESUME, 7, 35, 246, 10
-    AUTOCHECKBOX    "Say &bold, italic, underlined ... while reading", IDC_PREF_FORMAT, 7, 49, 246, 10
+    AUTOCHECKBOX    "Say &bold, italic ... while reading (NVDA has its own settings)", IDC_PREF_FORMAT, 7, 49, 246, 10
     AUTOCHECKBOX    "&Use Doc's own page editor instead of the one in Windows", IDC_PREF_OWN, 7, 63, 246, 10
     LTEXT           "Editor &font:", -1, 7, 84, 60, 10
     EDITTEXT        IDC_PREF_FONT, 70, 82, 120, 13, ES_AUTOHSCROLL

@@ -14,11 +14,15 @@
   - Page Down, Page Up, Left, Right and Ctrl with an arrow go on to the next or previous page at the edge of a page. Preferences can turn it off,
     together with the same for the up and down arrows.
   - Ctrl+Down and Ctrl+Up go by paragraphs also with the program's own page editor.
-- Reading: headings, links, list points, bold, italic, underlined, struck through, superscript and subscript text are said where they begin
-  and end, by line, paragraph, word and letter: "heading level 2  Second part", "See link  our web site out of link  for more". No setting of
-  NVDA is needed. Text without anything special is read by the screen reader itself, as before. Preferences can leave out bold and the like.
-  - Also when a document that begins with a heading opens, at a page turn, and in the whole text (F11), which NVDA+Down reads to the end.
-  - Slide says bold text and links in the text of an object, and "has a link" in the list of objects. PDF says where a link begins and ends.
+- Reading with NVDA: headings, links, bold, italic, underlined, struck through, superscript and subscript text, font, size, color and alignment
+  are read by NVDA itself in Doc, Slide and PDF, as its own settings say (NVDA menu, Preferences, Settings, Document Formatting). What is on is
+  said, what is off is not, and a change there works at once. As NVDA is installed, headings and links are on and bold and the like are off.
+  List points are read with their sign or number. NVDA+Down in the page reads them all too.
+  - What the program reads itself (a cell of a table with Tab or Ctrl+Alt with an arrow, a new page) follows the same settings.
+  - In a table NVDA reads the cell and no longer the whole row.
+- Reading with another screen reader: the program says where headings, links, list points, bold and italic text begin and end, by line,
+  paragraph, word and letter. Preferences can leave out bold and the like.
+- Slide says "has a link" in the list of objects. The whole text (F11) has the level of each heading and marks links.
 - PDF: Ctrl+Page Down on the last page goes to its end and Ctrl+Page Up on the first to its beginning. A page turn says the level of a heading.
   A large heading at the top of each page ("Chapter 2") is no longer taken for a header and left out.
 - Doc shows and reads the bold and italic text that a Word file has from its styles (Strong, Emphasis, Quote ...), the headings whose style is

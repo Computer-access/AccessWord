@@ -8,6 +8,7 @@
 #include <memory>
 #include <vector>
 
+#include "textacc.h"
 #include "xml.h"
 
 namespace {
@@ -1099,7 +1100,7 @@ LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }  // namespace
 
 HWND CreateOwnEditor(HWND parent, int id, bool visible, HINSTANCE inst) {
-    HWND h = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | (visible ? WS_VISIBLE | WS_VSCROLL | WS_TABSTOP : 0) | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_WANTRETURN,
+    HWND h = CreateWindowExW(0, visible ? TextClass(L"EDIT") : L"EDIT", L"", WS_CHILD | (visible ? WS_VISIBLE | WS_VSCROLL | WS_TABSTOP : 0) | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_WANTRETURN,
                              0, 0, 600, 400, parent, (HMENU)(UINT_PTR)id, inst, nullptr);
     if (!h) return nullptr;
     auto e = std::make_unique<Editor>();
@@ -1131,6 +1132,34 @@ LONG OwnLook(HWND h, LONG at, LONG end, DWORD& effects, COLORREF& color) {
     color = e->looks[k].color;
     while (at < end && e->t.look[at] == k) ++at;
     return at;
+}
+
+void OwnFormat(HWND h, LONG at, CHARFORMAT2W& f, PARAFORMAT2& p) {
+    Editor* e = Of(h);
+    if (!e) return;
+    at = std::max<LONG>(0, std::min(at, e->Size()));
+    const Look& k = e->looks[at < e->Size() ? e->t.look[at] : 0];
+    f.dwEffects = k.effects;
+    f.yHeight = k.height;
+    f.crTextColor = k.color;
+    wcsncpy(f.szFaceName, k.face.c_str(), LF_FACESIZE - 1);
+    LONG end = at;
+    while (end < e->Size() && e->t.s[end] != L'\r' && e->t.s[end] != kCell) ++end;
+    const Shape& s = e->shapes[e->t.shape[end]];
+    p.wNumbering = s.numbering;
+    p.wAlignment = s.align;
+    p.dySpaceBefore = s.before;
+}
+
+POINT OwnWhere(HWND h, LONG at) {
+    Editor* e = Of(h);
+    LRESULT p = e ? e->Base(EM_POSFROMCHAR, e->ToBox(at)) : -1;
+    if (p == -1 && e && at > 0) p = e->Base(EM_POSFROMCHAR, e->ToBox(at - 1));  // the end of the text
+    return p == -1 ? POINT{0, 0} : POINT{(short)LOWORD(p), (short)HIWORD(p)};
+}
+LONG OwnAt(HWND h, POINT p) {
+    Editor* e = Of(h);
+    return e ? e->FromBox(LOWORD(e->Base(EM_CHARFROMPOS, 0, MAKELPARAM(p.x, p.y)))) : 0;
 }
 
 void OwnGroup(HWND h, bool on) {

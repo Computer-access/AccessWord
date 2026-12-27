@@ -16,6 +16,7 @@
 
 #include "app.h"
 #include "looks.h"
+#include "textacc.h"
 #include "apps.h"
 #include "quick.h"
 #include "docx.h"
@@ -432,7 +433,7 @@ static void WhereAmI() {
 static void GoTo(size_t at, const std::wstring& say) { Put((LONG)std::min(at, g_view.text.size())); Say(say); }
 static std::wstring StartWords(size_t a) {  // the paragraph that begins there, a heading with its level
     std::wstring s = Short(ParagraphAt(a), 300);
-    for (auto& i : g_view.items) if (i.at == a && IsHeading(i)) return L"Heading level " + std::to_wstring(std::max(1, i.level)) + L"  " + s;
+    if (!ReadsLooks(g_pdfText) || LooksWanted(g_pdfText).headings) for (auto& i : g_view.items) if (i.at == a && IsHeading(i)) return L"Heading level " + std::to_wstring(std::max(1, i.level)) + L"  " + s;
     return s;
 }
 static void GoToPage(int p) {
@@ -802,7 +803,7 @@ static std::wstring OpenedWords() {
     std::wstring s = Many(g_facts.count, L"page", L"pages") + L".";
     if (g_whole) s += Warnings();
     else s += L" " + std::to_wstring(g_added) + L" are ready, the others follow.";
-    if (!g_view.items.empty() && g_view.items[0].at == 0 && IsHeading(g_view.items[0])) s = L"Heading level " + std::to_wstring(std::max(1, g_view.items[0].level)) + L". " + s;
+    if (!WillReadLooks(g_pdfText) && !g_view.items.empty() && g_view.items[0].at == 0 && IsHeading(g_view.items[0])) s = L"Heading level " + std::to_wstring(std::max(1, g_view.items[0].level)) + L". " + s;
     if (g_view.edges && g_whole) s += L" Headers and footers are left out.";
     return s;
 }
@@ -1026,12 +1027,14 @@ static void TellMove(size_t before, WPARAM w) {
     if ((w == VK_LEFT || w == VK_RIGHT || w == VK_HOME || w == VK_END) && !(ctrl && (w == VK_HOME || w == VK_END))) {
         auto links = LinksIn(std::min(before, now), std::max(before, now) + 1);
         LetterLook k = LookAt(links, before, before + 1), n = LookAt(links, now, now + 1);
+        if (ReadsLooks(g_pdfText)) { if (!s.empty()) Say(s, false); return; }
         if (heading.empty() && s.empty()) { if (now != before) SayPiece(g_view.text, now, ctrl, k, n, [](const std::wstring& t, bool first) { Say(t, first); }); return; }
         if (!(k == n)) s = LookChange(k, n) + (s.empty() ? L"" : L", ") + s;
         if (!heading.empty()) s = heading + (s.empty() ? L"" : L", ") + s;
         Say(s, false);
         return;
     }
+    if (ReadsLooks(g_pdfText)) { if (!s.empty()) Say(s, false); return; }  // NVDA reads the line with its heading and links
     if (now != before) {
         size_t from = now, to = a + line.size();
         if (!(ctrl && (w == VK_UP || w == VK_DOWN))) {
@@ -1051,12 +1054,63 @@ static void TellMove(size_t before, WPARAM w) {
         Say(read + (s.empty() ? L"" : L".  " + s), NvdaReads());
     } else if (!s.empty()) Say(s, false);
 }
+// The text for a screen reader that asks for headings and links itself (textacc.h)
+static struct PdfText : TextSource {
+    std::wstring other;
+    const std::wstring& Text() override {
+        if (!g_view.text.empty()) return g_view.text;
+        other.resize(GetWindowTextLengthW(g_pdfText) + 1);  // "No file is open"
+        other.resize(GetWindowTextW(g_pdfText, &other[0], (int)other.size()));
+        return other;
+    }
+    void Selection(size_t& a, size_t& b) override { CHARRANGE c = Sel(); a = c.cpMin; b = c.cpMax; }
+    void Select(size_t a, size_t b) override { Put((LONG)a, (LONG)b); }
+    void Line(size_t at, size_t& a, size_t& b) override {
+        LRESULT n = g_pdfPlainBox ? SendMessageW(g_pdfText, EM_LINEFROMCHAR, ToBox((LONG)at), 0) : SendMessageW(g_pdfText, EM_EXLINEFROMCHAR, 0, (LPARAM)at);
+        LONG x = (LONG)SendMessageW(g_pdfText, EM_LINEINDEX, n, 0), y = (LONG)SendMessageW(g_pdfText, EM_LINEINDEX, n + 1, 0);
+        if (g_pdfPlainBox) { x = FromBox(std::max<LONG>(0, x)); if (y > 0) y = FromBox(y); }
+        a = (size_t)std::max<LONG>(0, x);
+        b = y <= x ? Text().size() : (size_t)y;
+    }
+    TextFace Face(size_t at, size_t to, size_t& end) override {
+        TextFace f;
+        end = to;
+        f.font = g_opt.font;
+        f.size = g_opt.halfPts / 2.0;
+        for (auto& i : g_view.items) {
+            if (i.at >= to) break;
+            if (IsHeading(i) && i.at <= at && at < std::max(i.end, i.at + 1)) f.heading = std::min(9, std::max(1, i.level));
+            if (i.kind != 100 || i.end <= at) continue;
+            if (i.at <= at) { f.link = true; end = std::min(end, i.end); } else end = std::min(end, i.at);
+        }
+        return f;
+    }
+    std::vector<std::pair<size_t, size_t>> Links(size_t a, size_t b) override {
+        std::vector<std::pair<size_t, size_t>> v;
+        for (auto i : LinksIn(a ? a - 1 : 0, b + 1)) v.push_back({i->at, i->end});
+        return v;
+    }
+    bool ReadOnly() override { return true; }
+    POINT Where(size_t at) override {
+        POINTL p{0, 0};
+        if (g_pdfPlainBox) { LRESULT r = SendMessageW(g_pdfText, EM_POSFROMCHAR, ToBox((LONG)at), 0); return {(short)LOWORD(r), (short)HIWORD(r)}; }
+        SendMessageW(g_pdfText, EM_POSFROMCHAR, (WPARAM)&p, (LPARAM)at);
+        return {p.x, p.y};
+    }
+    size_t At(POINT q) override {
+        POINTL p{q.x, q.y};
+        return g_pdfPlainBox ? 0 : (size_t)SendMessageW(g_pdfText, EM_CHARFROMPOS, 0, (LPARAM)&p);
+    }
+} g_pdfSource;
 static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    LRESULT answer;
+    if (TextMessage(h, m, w, l, answer)) return answer;
     // As in the Word window: without this object model NVDA reads whole letters of Indian scripts
     if (m == WM_GETOBJECT && (LONG)(DWORD)l == OBJID_NATIVEOM && !g_autoTest && FindWindowW(L"wxWindowClassNR", L"NVDA")) return 0;
     if (m == WM_COPY && !g_facts.mayCopy) return 0;
     if (m == WM_KEYDOWN && w >= VK_PRIOR && w <= VK_DOWN && GetKeyState(VK_SHIFT) >= 0) {
         size_t c = (size_t)CaretAt();
+        LooksKey(h);
         LRESULT r = CallWindowProcW(g_textProc, h, m, w, l);
         TellMove(c, w);
         return r;
@@ -1078,34 +1132,55 @@ static void Layout() {
     RECT in{side, Scale(10), std::max<LONG>(side + 50, rc.right - side), h};
     SendMessageW(g_pdfText, EM_SETRECT, 0, (LPARAM)&in);
 }
+static bool MakeText() {
+    const DWORD style = WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | ES_NOHIDESEL;
+    g_pdfText = g_pdfPlainBox ? nullptr : CreateWindowExW(0, TextClass(MSFTEDIT_CLASS), L"", style | ES_SAVESEL, 0, 0, 0, 0, g_pdfWin, (HMENU)(UINT_PTR)901, g_inst, nullptr);
+    if (!g_pdfText) { g_pdfPlainBox = true; g_pdfText = CreateWindowExW(0, TextClass(L"EDIT"), L"", style, 0, 0, 0, 0, g_pdfWin, (HMENU)(UINT_PTR)901, g_inst, nullptr); }
+    if (!g_pdfText) return false;
+    SendMessageW(g_pdfText, EM_EXLIMITTEXT, 0, 0x7FFFFFF0);
+    SendMessageW(g_pdfText, EM_SETUNDOLIMIT, 0, 0);
+    SendMessageW(g_pdfText, EM_SETTEXTMODE, TM_PLAINTEXT, 0);
+    LRESULT lang = SendMessageW(g_pdfText, EM_GETLANGOPTIONS, 0, 0);
+    SendMessageW(g_pdfText, EM_SETLANGOPTIONS, 0, lang & ~(IMF_AUTOFONTSIZEADJUST | IMF_DUALFONT));
+    SendMessageW(g_pdfText, EM_SETTYPOGRAPHYOPTIONS, TO_ADVANCEDTYPOGRAPHY, TO_ADVANCEDTYPOGRAPHY);
+    SendMessageW(g_pdfText, EM_SETTARGETDEVICE, 0, 0);
+    SendMessageW(g_pdfText, EM_SETEVENTMASK, 0, ENM_SELCHANGE);
+    SendMessageW(g_pdfText, EM_SETBKGNDCOLOR, 1, 0);
+    g_textProc = (WNDPROC)SetWindowLongPtrW(g_pdfText, GWLP_WNDPROC, (LONG_PTR)TextProc);
+    SetTextSource(g_pdfText, &g_pdfSource);
+    return true;
+}
+// NVDA was started after the window: the text goes into a box that it reads with its headings and links
+static void NewText() {
+    CHARRANGE c = Sel();
+    std::wstring t = g_pdfSource.Text();
+    g_filling = true;
+    HWND old = g_pdfText;
+    g_pdfText = nullptr;
+    DestroyWindow(old);
+    if (!MakeText()) return;
+    if (g_zoom != 100) SendMessageW(g_pdfText, EM_SETZOOM, g_zoom, 100);
+    SetAll(t);
+    Layout();
+    Put(c.cpMin, c.cpMax);
+}
 static LRESULT CALLBACK PdfProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CREATE: {
         g_pdfWin = h;
-        const DWORD style = WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | ES_NOHIDESEL;
-        g_pdfText = g_pdfPlainBox ? nullptr : CreateWindowExW(0, MSFTEDIT_CLASS, L"", style | ES_SAVESEL, 0, 0, 0, 0, h, (HMENU)(UINT_PTR)901, g_inst, nullptr);
-        if (!g_pdfText) { g_pdfPlainBox = true; g_pdfText = CreateWindowExW(0, L"EDIT", L"", style, 0, 0, 0, 0, h, (HMENU)(UINT_PTR)901, g_inst, nullptr); }
-        if (!g_pdfText) return -1;
+        if (!MakeText()) return -1;
         g_bar = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0, 0, 0, h, nullptr, g_inst, nullptr);
-        SendMessageW(g_pdfText, EM_EXLIMITTEXT, 0, 0x7FFFFFF0);
-        SendMessageW(g_pdfText, EM_SETUNDOLIMIT, 0, 0);
-        SendMessageW(g_pdfText, EM_SETTEXTMODE, TM_PLAINTEXT, 0);
-        LRESULT lang = SendMessageW(g_pdfText, EM_GETLANGOPTIONS, 0, 0);
-        SendMessageW(g_pdfText, EM_SETLANGOPTIONS, 0, lang & ~(IMF_AUTOFONTSIZEADJUST | IMF_DUALFONT));
-        SendMessageW(g_pdfText, EM_SETTYPOGRAPHYOPTIONS, TO_ADVANCEDTYPOGRAPHY, TO_ADVANCEDTYPOGRAPHY);
-        SendMessageW(g_pdfText, EM_SETTARGETDEVICE, 0, 0);
-        SendMessageW(g_pdfText, EM_SETEVENTMASK, 0, ENM_SELCHANGE);
-        SendMessageW(g_pdfText, EM_SETBKGNDCOLOR, 1, 0);
-        g_textProc = (WNDPROC)SetWindowLongPtrW(g_pdfText, GWLP_WNDPROC, (LONG_PTR)TextProc);
         Layout();
         return 0;
     }
     case WM_SIZE: Layout(); return 0;
     case WM_DPICHANGED: { RECT* r = (RECT*)l; SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); Layout(); return 0; }
     case WM_SETFOCUS: SetFocus(g_pdfText); return 0;
-    case WM_ACTIVATE: if (LOWORD(w) != WA_INACTIVE) SetFocus(g_pdfText); return 0;
+    case WM_ACTIVATE:
+        if (LOWORD(w) != WA_INACTIVE) { if (WantsTextClass(g_pdfText) && !g_filling) NewText(); SetFocus(g_pdfText); }
+        return 0;
     case WM_TIMER: if (w == kLater) { KillTimer(h, kLater); std::wstring s; s.swap(g_later); if (!s.empty()) SendSpeech(s, false); } return 0;
-    case WM_NOTIFY: if (((NMHDR*)l)->hwndFrom == g_pdfText && ((NMHDR*)l)->code == EN_SELCHANGE && !g_filling) ShowPlace(); return 0;
+    case WM_NOTIFY: if (((NMHDR*)l)->hwndFrom == g_pdfText && ((NMHDR*)l)->code == EN_SELCHANGE && !g_filling) { ShowPlace(); TextSelectionMoved(g_pdfText); } return 0;
     case WM_COMMAND:
         if (l) return 0;
         g_fromMenu = HIWORD(w) == 0;

@@ -22,12 +22,17 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - The installer keeps the type names `AccessOffice.xlsx` ... of 3.0.0, so choices made in Windows go on working.
 
 ## Reading (3.1.0)
-- An edit control can tell a screen reader nothing about headings, and NVDA asks for the look of letters only when its user turned that on. So
-  `ReadAfterKey` (main.cpp) reads a line, paragraph, word or letter itself when it has a heading, link, list sign or format to tell: one message
-  that interrupts, which comes 7 to 30 ms after NVDA began and takes its place. Anything plain is left to NVDA. Another screen reader
-  gets only the special parts. `looks.*` has the words; `LookAt` finds the look (TOM for Rich Edit, `OwnLook` for the own editor).
-- NVDA+Down in the page reads only that page and without these words (NVDA takes the text itself); F11 is for reading on.
-- Slide: `TellMove` with `Deck::LookRuns`, letters that stand out from their paragraph. PDF: `TellMove`, headings and links.
+- NVDA must follow the user's own Document Formatting settings, so it has to know how the text looks: `textacc.*` is a UI Automation text
+  provider (letters, words, lines, format runs, heading styles, link elements ...) for the text boxes of Doc, Slide and PDF. Each has a small
+  `TextSource` (`DocText` in main.cpp, `SlideWords`, `PdfText`). NVDA uses UI Automation only for window classes it does not know as edit
+  boxes, so `TextClass` registers a copy of the Rich Edit or edit class under the name `AccessibleOfficeText`, only while NVDA runs; a box
+  made before NVDA was started is made again when the window is activated (`WantsTextClass`). Other screen readers get the usual classes.
+- `ReadsLooks` (NVDA reads the box in this way): `ReadAfterKey` and `TellMove` then leave everything to NVDA. For what the program reads
+  itself, `LooksWanted` says what NVDA asked for in its last reading: with bold switched off it does not ask for the weight of letters.
+- Without `ReadsLooks`, `ReadAfterKey` (main.cpp) reads a line, paragraph, word or letter itself when it has a heading, link, list sign or
+  format to tell. `looks.*` has the words; `LookAt` finds the look (TOM for Rich Edit, `OwnLook` for the own editor).
+- NVDA+Down in the page reads only that page; F11 is for reading on.
+- Slide: `Deck::LookRuns`, letters that stand out from their paragraph. PDF: headings and links.
 - `Document::styleLook`: bold, italic ... from the styles, resolved when a file is opened. An unchanged paragraph is still saved byte for byte; a
   changed one writes `w:val="0"` where it differs from its style (`LookOfPara`).
 - The keys at the edges of a page are at the top of the key handling in `EditMessage`.

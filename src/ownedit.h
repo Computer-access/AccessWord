@@ -6,6 +6,7 @@
 // text positions, so the rest of Doc is the same for both.
 #pragma once
 #include <windows.h>
+#include <richedit.h>
 #include <string>
 
 HWND CreateOwnEditor(HWND parent, int id, bool visible, HINSTANCE inst);
@@ -18,4 +19,8 @@ void OwnStreamIn(HWND h, const std::string& rtf, bool selection);
 std::string OwnStreamOut(HWND h);
 // The letters from at that look alike, at most up to end: their effects (CFE_...) and color. Returns where they stop.
 LONG OwnLook(HWND h, LONG at, LONG end, DWORD& effects, COLORREF& color);
+// The look of the letter and the paragraph at a place.
+void OwnFormat(HWND h, LONG at, CHARFORMAT2W& f, PARAFORMAT2& p);
+POINT OwnWhere(HWND h, LONG at);                // of the letter, in the window
+LONG OwnAt(HWND h, POINT p);
 void OwnGroup(HWND h, bool on);                 // several changes between on and off are one step of undo

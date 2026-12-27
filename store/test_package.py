@@ -453,7 +453,7 @@ def nvda(package):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "nvda.ini"), "w") as f:
         f.write("schemaVersion = 13\n[general]\n\tshowWelcomeDialogAtStartup = False\n\tsaveConfigurationOnExit = False\n[update]\n\taskedAllowUsageStats = True\n"
-                "\tautoCheck = False\n[speech]\n\tsynth = silence\n[keyboard]\n\tspeakTypedCharacters = 0\n")
+                "\tautoCheck = False\n[speech]\n\tsynth = silence\n[keyboard]\n\tspeakTypedCharacters = 0\n[documentFormatting]\n\tfontAttributeReporting = 1\n")
     log = os.path.join(folder, "nvda.log")
     subprocess.Popen([exe, "-m", "-c", folder, "--log-level=12", "--log-file=" + log, "--disable-addons"])
     time.sleep(12)
@@ -483,6 +483,8 @@ def nvda(package):
     key("ctrl+a", 1)
     key("ctrl+b", 1.5)
     said("Ctrl+B: the program speaks through NVDA", "Selected text is bold")
+    key("ctrl+home", 1)
+    said("NVDA says that the line is bold, as its setting asks", "'bold' 'one two")
     key("ctrl+end", 1)
     key("left", 1)
     said("left arrow: a whole letter", "ಯ")

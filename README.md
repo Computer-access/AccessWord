@@ -35,8 +35,9 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - Whole letters in Indian scripts: Left and Right move over ಕಾ, ರ್ಯ, क्ष as one letter, and Backspace says
   the sign it removed.
 - Ctrl+A asks: this page only, or all pages. Copy, delete, formats and sort then act on what was chosen.
-- Says headings, links, list points, bold, italic and the like where they begin and end, by line, word and letter, with NVDA as it is
-  installed. Says what a format key did ("Selected text is bold", "Font size 14").
+- NVDA reads headings, links, list points, bold, italic, font, color and the like in Doc, Slide and PDF as its own Document Formatting
+  settings say, as in Word. For other screen readers the program says headings, links, bold and italic itself. Says what a format key did
+  ("Selected text is bold", "Font size 14").
 - Sort paragraphs in alphabetical order for dictionaries and word lists (F9), in the order of the script's
   alphabet.
 - Jump by headings, notes, charts, tables and pictures; elements list (F7); find and replace in all pages.
