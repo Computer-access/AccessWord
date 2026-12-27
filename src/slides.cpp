@@ -1035,6 +1035,10 @@ std::wstring Deck::ObjWords(int s, const Obj& o, bool full) const {
     const Node* c = PropsOf(*o.node);
     if (c && c->On("hidden")) r += L", hidden";
     if (c && c->Kid("a:hlinkClick") && o.kind != OB_VIDEO && o.kind != OB_AUDIO) r += L", link";
+    else if (o.kind == OB_TEXT || o.kind == OB_TABLE) {
+        std::function<bool(const Node&)> has = [&](const Node& n) { for (auto& k : n.kids) if (k->Is("a:hlinkClick") || has(*k)) return true; return false; };
+        if (has(*o.node)) r += L", has a link";
+    }
     return r;
 }
 

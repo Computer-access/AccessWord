@@ -15,6 +15,7 @@
 #include <functional>
 
 #include "app.h"
+#include "apps.h"
 #include "quick.h"
 #include "oldopen.h"
 #include "gridacc.h"
@@ -1554,8 +1555,7 @@ static const wchar_t* kSheetKeys =
     L"\r\nFiles and finding\r\n"
     L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+F4 close the workbook\r\n"
     L"Ctrl+P print.  Open and Save As also take .csv files (values separated by commas)\r\n"
-    L"Ctrl+F find, F3 / Ctrl+F3 next / previous, Ctrl+H replace\r\n"
-    L"Ctrl+F6: the other windows\r\n";
+    L"Ctrl+F find, F3 / Ctrl+F3 next / previous, Ctrl+H replace\r\n";
 
 // ---------------------------------------------------------------- files
 static std::wstring Extension(const std::wstring& p) {
@@ -1587,8 +1587,7 @@ static bool AskBookPath(std::wstring& out, bool save) {
         o.lpstrFilter = g_wb.macros ? L"Excel Workbook with Macros (*.xlsm)\0*.xlsm\0Values of this sheet (*.csv)\0*.csv\0" : L"Excel Workbook (*.xlsx)\0*.xlsx\0Values of this sheet (*.csv)\0*.csv\0";
         o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     } else {
-        o.lpstrFilter = kOpenFilter;
-        o.nFilterIndex = 3;
+        o.lpstrFilter = OpenFilter();
         o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
     if (!FileDialog(&o, save)) return false;
@@ -2182,7 +2181,6 @@ void SheetCommand(int id) {
     case IDX_SAVE: SaveBook(false); break;
     case IDX_SAVEAS: SaveBook(true); break;
     case IDX_PDF: if (FinishEdit()) Say(SaveWorkbookAsPdf()); break;
-    case IDX_WORD: NextWindow(g_book); break;
     case IDX_CLOSE: PostMessageW(g_book, WM_CLOSE, 0, 0); break;
     case IDX_INFO: Information(); break;
     case IDX_PRINT: PrintSheet(); break;
@@ -2662,7 +2660,7 @@ bool SheetKeys(MSG* msg) {
     if (g_editing && msg->message == WM_KEYDOWN) {
         // the box has its own keys; only these act on the workbook
         bool ctrl = CtrlDown();
-        if (!(ctrl && (msg->wParam == 'S' || msg->wParam == VK_F6 || msg->wParam == VK_F4)) && msg->wParam != VK_F1 && !(ShiftDown() && msg->wParam == VK_F3)) return false;
+        if (!(ctrl && (msg->wParam == 'S' || msg->wParam == VK_F4)) && msg->wParam != VK_F1 && !(ShiftDown() && msg->wParam == VK_F3)) return false;
     } else if (g_editing) return false;
     return TranslateAcceleratorW(g_book, g_keys, msg) != 0;
 }

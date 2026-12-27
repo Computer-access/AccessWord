@@ -1,4 +1,4 @@
-"""Makes the Microsoft Store package from build/AccessWord.exe: build/AccessibleOffice-<version>.msix.
+"""Makes the Microsoft Store package from the four programs in build: build/AccessibleOffice-<version>.msix.
 
     python store/make_msix.py
 
@@ -28,7 +28,13 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import make_icon  # noqa: E402  the icon of the program, drawn in any size
 
 TEST_IDENTITY = ("ComputerAccess.AccessibleOffice.Test", "CN=AccessibleOfficeTest", "Computer Access group")
-FILES = [("build/AccessWord.exe", "AccessWord.exe"), ("build/nvdaControllerClient64.dll", "nvdaControllerClient64.dll"),
+# id in the package, the word after the name, program, icon, groups of store/filetypes.txt, words about it. Doc has the
+# id of the one program that version 3.0.0 was.
+APPS = [("App", "Doc", "AccessWord.exe", "app", ["word"], "Word documents for screen reader users"),
+        ("Sheet", "Sheet", "AccessibleSheet.exe", "sheet", ["sheet"], "Excel workbooks for screen reader users"),
+        ("Slide", "Slide", "AccessibleSlide.exe", "slide", ["slides"], "PowerPoint presentations for screen reader users"),
+        ("PDF", "PDF", "AccessiblePDF.exe", "pdf", ["pdf"], "PDF files as text for screen reader users")]
+FILES = [(f"build/{a[2]}", a[2]) for a in APPS] + [("build/nvdaControllerClient64.dll", "nvdaControllerClient64.dll"),
          ("Instruction.txt", "Instruction.txt"), ("LICENSE", "LICENSE.txt")]
 
 
@@ -76,24 +82,37 @@ def file_types():
 
 def manifest():
     (name, publisher, shown), _ = identity()
-    groups = []
+    groups = {}
     for group, words, ends in file_types():
+        icon = next(a[3] for a in APPS if group in a[4])
         types = "".join(f"\n              <uap:FileType>{escape(e)}</uap:FileType>" for e in ends)
-        groups.append(f"""        <uap:Extension Category="windows.fileTypeAssociation">
+        groups[group] = (f"""        <uap:Extension Category="windows.fileTypeAssociation">
           <uap:FileTypeAssociation Name="accessibleoffice.{group}">
             <uap:DisplayName>{escape(words)}</uap:DisplayName>
-            <uap:Logo>Assets\\Square44x44Logo.png</uap:Logo>
+            <uap:Logo>Assets\\{icon}\\Square44x44Logo.png</uap:Logo>
             <uap:SupportedFileTypes>{types}
             </uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>""")
+    apps = []
+    for ident, word, exe, icon, kinds, about in APPS:
+        extensions = "\n".join(groups[g] for g in kinds)
+        apps.append(f"""    <Application Id="{ident}" Executable="{exe}" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="{escape(display_name(), {'"': "&quot;"})} {word}" Description="{about}"
+        BackgroundColor="transparent" Square150x150Logo="Assets\\{icon}\\Square150x150Logo.png" Square44x44Logo="Assets\\{icon}\\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\\{icon}\\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+{extensions}
+      </Extensions>
+    </Application>""")
     with open(os.path.join(ROOT, "store", "AppxManifest.xml.in"), encoding="utf-8") as f:
         text = f.read()
     text = re.sub(r"<!--.*?-->\s*", "", text, count=1, flags=re.S)
     quote = {'"': "&quot;"}
     for key, value in (("{IDENTITY_NAME}", escape(name, quote)), ("{PUBLISHER}", escape(publisher, quote)),
                        ("{PUBLISHER_DISPLAY_NAME}", escape(shown, quote)), ("{DISPLAY_NAME}", escape(display_name(), quote)),
-                       ("{VERSION}", version()), ("{FILE_TYPES}", "\n".join(groups))):
+                       ("{VERSION}", version()), ("{APPLICATIONS}", "\n".join(apps))):
         text = text.replace(key, value)
     ElementTree.fromstring(text.encode("utf-8"))  # well formed, or stop here
     if re.search(r"\{[A-Z_]+\}", text):
@@ -128,8 +147,17 @@ def png(path, side, width=None, share=1.0):
 def assets(folder):
     os.makedirs(folder)
     for scale in (100, 200):
+        png(os.path.join(folder, f"StoreLogo.scale-{scale}.png"), 50 * scale // 100)
+    for app in APPS:
+        make_icon.KIND = app[3]
+        app_assets(os.path.join(folder, app[3]))
+    make_icon.KIND = "app"
+
+
+def app_assets(folder):
+    os.makedirs(folder)
+    for scale in (100, 200):
         k = scale // 100
-        png(os.path.join(folder, f"StoreLogo.scale-{scale}.png"), 50 * k)
         png(os.path.join(folder, f"Square44x44Logo.scale-{scale}.png"), 44 * k)
         png(os.path.join(folder, f"Square150x150Logo.scale-{scale}.png"), 150 * k, share=0.66)
         png(os.path.join(folder, f"Wide310x150Logo.scale-{scale}.png"), 150 * k, 310 * k, share=0.66)

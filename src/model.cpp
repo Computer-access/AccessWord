@@ -66,6 +66,13 @@ int Document::PageOfBlock(int b) const {
     return p < 0 ? 0 : p;
 }
 
+uint8_t Document::LookOfPara(const std::string& styleId) const {
+    const std::string& id = styleId.empty() ? normalStyle : styleId;
+    if (headingStyles.count(id)) return 0;
+    auto it = styleLook.find(id);
+    return it == styleLook.end() || it->second.character ? 0 : it->second.on;
+}
+
 int Document::FontIndex(const std::wstring& name) {
     for (size_t i = 0; i < fonts.size(); ++i)
         if (_wcsicmp(fonts[i].c_str(), name.c_str()) == 0) return (int)i;

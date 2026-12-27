@@ -1,5 +1,6 @@
 @echo off
-rem Builds build\AccessWord.exe with GCC (MinGW-w64, for example MSYS2).
+rem Builds the four programs in build\ with GCC (MinGW-w64, for example MSYS2): AccessWord.exe (Doc), AccessibleSheet.exe,
+rem AccessibleSlide.exe and AccessiblePDF.exe. They have the same code and other resources.
 setlocal EnableExtensions
 cd /d "%~dp0"
 
@@ -27,11 +28,13 @@ if not exist build mkdir build
 if not exist build\obj mkdir build\obj
 
 echo [2/4] Compiling resources...
-windres -i src\app.rc -o build\obj\app_res.o
-if errorlevel 1 goto :fail
+for %%K in (0 1 2 3) do (
+    windres -DAPP_KIND=%%K -i src\app.rc -o build\obj\app%%K_res.o
+    if errorlevel 1 goto :fail
+)
 
 echo [3/4] Compiling source files...
-set "OBJS=build\obj\app_res.o"
+set "OBJS="
 for %%F in (src\*.cpp) do (
     echo     %%~nxF
     g++ -std=c++17 -O2 -Wall -municode -DUNICODE -D_UNICODE -c "%%F" -o "build\obj\%%~nF.o"
@@ -40,12 +43,23 @@ for %%F in (src\*.cpp) do (
 )
 
 echo [4/4] Linking...
-g++ -municode -mwindows -static -o build\AccessWord.exe %OBJS% -lcomctl32 -lcomdlg32 -lshell32 -lgdi32 -luser32 -lkernel32 -lole32 -loleaut32 -loleacc -luuid -lgdiplus -lversion -lwinspool
+call :link 0 AccessWord
+if errorlevel 1 goto :fail
+call :link 1 AccessibleSheet
+if errorlevel 1 goto :fail
+call :link 2 AccessibleSlide
+if errorlevel 1 goto :fail
+call :link 3 AccessiblePDF
 if errorlevel 1 goto :fail
 if exist lib\nvdaControllerClient64.dll copy /y lib\nvdaControllerClient64.dll build\ >nul
 
-echo [OK] Build succeeded: %~dp0build\AccessWord.exe
+echo [OK] Build succeeded: %~dp0build
 endlocal & exit /b 0
+
+:link
+echo     %2.exe
+g++ -municode -mwindows -static -s -o build\%2.exe build\obj\app%1_res.o %OBJS% -lcomctl32 -lcomdlg32 -lshell32 -lgdi32 -luser32 -lkernel32 -lole32 -loleaut32 -loleacc -luuid -lgdiplus -lversion -lwinspool
+exit /b %errorlevel%
 
 :fail
 echo [ERROR] Build failed. See the messages above.

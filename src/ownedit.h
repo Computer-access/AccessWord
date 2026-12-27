@@ -16,4 +16,6 @@ LRESULT EditLineIndex(HWND h, LONG line);       // where a line begins
 LRESULT EditLineLength(HWND h, LONG pos);       // length of the line that begins at pos
 void OwnStreamIn(HWND h, const std::string& rtf, bool selection);
 std::string OwnStreamOut(HWND h);
+// The letters from at that look alike, at most up to end: their effects (CFE_...) and color. Returns where they stop.
+LONG OwnLook(HWND h, LONG at, LONG end, DWORD& effects, COLORREF& color);
 void OwnGroup(HWND h, bool on);                 // several changes between on and off are one step of undo

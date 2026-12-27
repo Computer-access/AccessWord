@@ -1,11 +1,12 @@
 #ifndef RESOURCE_H
 #define RESOURCE_H
 
-#define APP_VERSION_STR  "3.0.0"
-#define APP_VERSION_W    L"3.0.0"
-#define APP_VERSION_NUM  3,0,0,0
+#define APP_VERSION_STR  "3.1.0"
+#define APP_VERSION_W    L"3.1.0"
+#define APP_VERSION_NUM  3,1,0,0
 
 #define IDI_APP          1
+#define IDR_APPKIND      2   /* which of the four programs this is, see apps.h */
 #define IDR_MAINMENU     100
 #define IDR_ACCEL        101
 
@@ -60,6 +61,7 @@
 #define IDC_PREF_FONT    274
 #define IDC_PREF_SIZE    275
 #define IDC_PREF_OWN     279
+#define IDC_PREF_FORMAT  278
 #define IDC_TEXT_BODY    281
 #define IDD_SORT         290
 #define IDC_SORT_WHAT    291

@@ -1,4 +1,4 @@
-# Builds AccessWord and its installer on Windows.
+# Builds the programs of Accessible Office and their installer on Windows.
 # Code signing (optional, free for open source): SignPath Foundation, see docs/SIGNING.md.
 # It runs only when the repository variable SIGNPATH_ORGANIZATION_ID is set.
 # Publishing a release with a tag v* (for example v3.0.0) attaches the installer to it.
@@ -70,14 +70,18 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "Some self-tests ($editor) failed, see FAIL above." }
           }
 
-      - name: Upload unsigned program
+      - name: Upload unsigned programs
         id: binaries
         uses: actions/upload-artifact@v4
         with:
           name: binaries
-          path: build/AccessWord.exe
+          path: |
+            build/AccessWord.exe
+            build/AccessibleSheet.exe
+            build/AccessibleSlide.exe
+            build/AccessiblePDF.exe
 
-      - name: Sign program (SignPath)
+      - name: Sign programs (SignPath)
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: signpath/github-action-submit-signing-request@v1
         with:

@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "app.h"
+#include "apps.h"
 #include "docx.h"
 #include "files.h"
 #include "ownedit.h"
@@ -72,7 +73,7 @@ LONG WINAPI Crashed(EXCEPTION_POINTERS* e) {
     swprintf(line, 600, L"The program stopped: %08lx in %ls", e->ExceptionRecord->ExceptionCode, where);
     Note(line);
     // when the page editor of Windows is to blame, the next start uses the own one
-    if (_wcsnicmp(where, L"msftedit", 8) == 0) WritePrivateProfileStringW(L"Editor", L"Trying", L"1", (AppFolder() + L"\\settings.ini").c_str());
+    if (_wcsnicmp(where, L"msftedit", 8) == 0) WritePrivateProfileStringW(L"Editor", L"Trying", L"1", SettingsFile().c_str());
     return EXCEPTION_CONTINUE_SEARCH;  // Windows Error Reporting, and the restart that was asked for
 }
 
@@ -229,8 +230,14 @@ void GuardSaved(int kind) {
     g_lastCopy[kind] = GetTickCount64();
 }
 
+static bool Ours(const Kept& k) { return ThisApp() == (k.kind == KEPT_SHEET ? APP_SHEET : k.kind == KEPT_SLIDES ? APP_SLIDE : APP_DOC); }
+bool GuardHasOffer() {
+    for (auto& k : KeptFound()) if (Ours(k)) return true;
+    return false;
+}
 void GuardOffer() {
     for (auto& k : KeptFound()) {
+        if (!Ours(k)) continue;
         size_t cut = k.path.find_last_of(L"\\/");
         static const wchar_t* what[] = {L"a new document", L"a new workbook", L"a new presentation"};
         std::wstring name = k.path.empty() ? what[k.kind] : k.path.substr(cut == std::wstring::npos ? 0 : cut + 1);
@@ -259,7 +266,8 @@ std::wstring GuardReport() {
     o.dwOSVersionInfoSize = sizeof(o);
     if (Ver v = (Ver)(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")) v(&o);
     s += std::wstring(L"Windows ") + (o.dwMajorVersion == 10 && o.dwBuildNumber >= 22000 ? L"11" : std::to_wstring(o.dwMajorVersion)) + L", build " + std::to_wstring(o.dwBuildNumber) + L"\r\n\r\n";
-    if (!IsOwnEditor(g_edit)) s += L"Page editor of Doc: the one in Windows (Rich Edit " + FileVersion(L"msftedit.dll") + L"). It was tried at the start and works as it should.\r\n";
+    if (ThisApp() != APP_DOC) {}
+    else if (!IsOwnEditor(g_edit)) s += L"Page editor of Doc: the one in Windows (Rich Edit " + FileVersion(L"msftedit.dll") + L"). It was tried at the start and works as it should.\r\n";
     else if (g_editorWhy.empty()) s += L"Page editor of Doc: its own, as chosen in Preferences.\r\n";
     else s += L"Page editor of Doc: its own, because the one in Windows did not pass the trial (" + g_editorWhy + L").\r\n";
     s += SpeechState() + L"\r\n";

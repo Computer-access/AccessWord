@@ -11,6 +11,7 @@ extern HWND g_pdfWin, g_pdfText;
 bool IsPdfPath(const std::wstring& path);
 bool OpenPdf(const std::wstring& path, bool quiet);  // false: could not be opened, or cancelled
 void AskPdf();                     // Open PDF File...
+void EmptyPdf();                   // the window without a file
 bool PdfOpen();
 void ShowPdf();                    // brings its window to the front
 bool PdfKeys(MSG* msg);            // the message loop: shortcuts of this window

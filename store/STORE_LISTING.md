@@ -8,7 +8,7 @@ the Store refuses a page that promises what the program does not do.
 
 Accessible Office is a simple and very fast way to open Word documents and Excel workbooks. Choose a file, and you can read or write at once. Even a book of 1,000 to 2,000 pages opens without a long wait, because one page at a time is on the screen.
 
-PowerPoint presentations and PDF files open in the same small app. So do older files (.doc, .xls, .ppt) and files with a password.
+PowerPoint presentations and PDF files open too. You get four small programs, Doc, Sheet, Slide and PDF, and each opens its own kind of file. So do older files (.doc, .xls, .ppt) and files with a password.
 
 FIND WHAT YOU NEED QUICKLY
 - Type what you want to do, in English or Kannada, and press Enter: the app finds the command.
@@ -61,7 +61,7 @@ Accessible Office has simple, accessible features and is built especially to be 
 
 Accessible Office ಸರಳವಾಗಿ, ಅತ್ಯಂತ ವೇಗವಾಗಿ Word ಡಾಕ್ಯುಮೆಂಟ್‌ಗಳನ್ನು ಮತ್ತು Excel ವರ್ಕ್‌ಬುಕ್‌ಗಳನ್ನು ತೆರೆಯಲು ಅನುಕೂಲವಾಗುವ ಆ್ಯಪ್. ಫೈಲ್ ಆರಿಸಿದ ತಕ್ಷಣ ಓದಲು, ಬರೆಯಲು ಶುರು ಮಾಡಬಹುದು. ಒಂದು ಬಾರಿಗೆ ಒಂದೇ ಪುಟ ಪರದೆಯಲ್ಲಿ ಇರುವುದರಿಂದ 1,000 ದಿಂದ 2,000 ಪುಟಗಳ ಪುಸ್ತಕಕ್ಕೂ ಹೆಚ್ಚು ಕಾಯಬೇಕಿಲ್ಲ.
 
-PowerPoint ಪ್ರೆಸೆಂಟೇಶನ್ ಮತ್ತು PDF ಫೈಲ್‌ಗಳೂ ಇದೇ ಚಿಕ್ಕ ಆ್ಯಪ್‌ನಲ್ಲಿ ತೆರೆಯುತ್ತವೆ. ಹಳೆಯ ಫೈಲ್‌ಗಳು (.doc, .xls, .ppt) ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ಇರುವ ಫೈಲ್‌ಗಳೂ ತೆರೆಯುತ್ತವೆ.
+PowerPoint ಪ್ರೆಸೆಂಟೇಶನ್ ಮತ್ತು PDF ಫೈಲ್‌ಗಳೂ ತೆರೆಯುತ್ತವೆ. ಇದರಲ್ಲಿ Doc, Sheet, Slide, PDF ಎಂಬ ನಾಲ್ಕು ಚಿಕ್ಕ ಆ್ಯಪ್‌ಗಳಿವೆ; ಪ್ರತಿಯೊಂದೂ ತನ್ನ ಬಗೆಯ ಫೈಲ್‌ಗಳನ್ನು ತೆರೆಯುತ್ತದೆ. ಹಳೆಯ ಫೈಲ್‌ಗಳು (.doc, .xls, .ppt) ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ಇರುವ ಫೈಲ್‌ಗಳೂ ತೆರೆಯುತ್ತವೆ.
 
 ಬೇಕಾದುದನ್ನು ಬೇಗ ಹುಡುಕಿ
 - ಏನು ಮಾಡಬೇಕೋ ಅದನ್ನು ಕನ್ನಡ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ Enter ಒತ್ತಿ, ಆ್ಯಪ್ ಆ ಆಜ್ಞೆಯನ್ನು ಹುಡುಕಿಕೊಡುತ್ತದೆ.
@@ -125,7 +125,7 @@ Kannada:
 English:
 
 - Opens Word documents and Excel workbooks quickly, even very large books
-- PowerPoint presentations and PDF files in the same app
+- Four small programs in one: Doc, Sheet, Slide and PDF
 - Opens older files (.doc, .xls, .ppt) and files with a password
 - Finds a command by what you want to do, in English or Kannada
 - Every command from the keyboard
@@ -139,7 +139,7 @@ English:
 Kannada:
 
 - Word ಡಾಕ್ಯುಮೆಂಟ್, Excel ವರ್ಕ್‌ಬುಕ್‌ಗಳನ್ನು ಬೇಗ ತೆರೆಯುತ್ತದೆ, ತುಂಬಾ ದೊಡ್ಡ ಪುಸ್ತಕಗಳನ್ನೂ
-- PowerPoint ಪ್ರೆಸೆಂಟೇಶನ್ ಮತ್ತು PDF ಫೈಲ್‌ಗಳೂ ಇದೇ ಆ್ಯಪ್‌ನಲ್ಲಿ
+- ಒಂದರಲ್ಲೇ ನಾಲ್ಕು ಚಿಕ್ಕ ಆ್ಯಪ್‌ಗಳು: Doc, Sheet, Slide ಮತ್ತು PDF
 - ಹಳೆಯ ಫೈಲ್‌ಗಳು (.doc, .xls, .ppt) ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ಇರುವ ಫೈಲ್‌ಗಳೂ ತೆರೆಯುತ್ತವೆ
 - ಏನು ಮಾಡಬೇಕೋ ಅದನ್ನು ಕನ್ನಡ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಬರೆದು ಆಜ್ಞೆ ಹುಡುಕಬಹುದು
 - ಎಲ್ಲ ಆಜ್ಞೆಗಳೂ ಕೀಬೋರ್ಡ್‌ನಿಂದ
@@ -202,8 +202,8 @@ Accessible Office is a classic desktop program (Win32, C++) packaged as MSIX. ru
 Accessible Office opens and edits Word (.docx, .doc), Excel (.xlsx, .xlsm, .xls, .csv) and PowerPoint (.pptx, .ppt) files and reads PDF files. It is made for screen reader users: everything works from the keyboard, and the windows are plain on purpose.
 
 How to test:
-1. Start the app and type a text. Ctrl+S saves it. F1 lists all keys.
-2. Ctrl+O opens a file of any kind, each in its own window. In an Excel workbook Shift+F3 chooses a formula. Alt+Q finds a command.
+1. The package has four programs in the Start menu: Doc, Sheet, Slide and PDF. Start Doc and type a text. Ctrl+S saves it. F1 lists all keys.
+2. Ctrl+O opens a file; a file of another kind starts the program that is made for it. In an Excel workbook Shift+F3 chooses a formula. Alt+Q finds a command.
 3. Open a PowerPoint presentation, then F5 for the slide show and Escape to end it.
 4. PDF files open in the same way. File > Save As PDF makes one.
 5. A document can also be opened from File Explorer with Open with.

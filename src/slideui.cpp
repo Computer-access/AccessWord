@@ -18,6 +18,8 @@
 #include <functional>
 
 #include "app.h"
+#include "looks.h"
+#include "apps.h"
 #include "quick.h"
 #include "oldopen.h"
 #include "chart.h"
@@ -1540,7 +1542,7 @@ static const wchar_t* kSlideKeys =
     L"F11: all slides as one text; Enter there goes to the place.  Alt+F7: spelling\r\n"
     L"F12: save as.  File menu, Lock with a Password: the file opens only with its password\r\n"
     L"\r\nFiles\r\n"
-    L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+P print, Ctrl+F4 close.  Ctrl+F6: the other windows\r\n"
+    L"Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+P print, Ctrl+F4 close\r\n"
     L"Ctrl+Z / Ctrl+Y: undo / redo.  Ctrl+F find, F3 / Shift+F3 next / previous, Ctrl+H replace\r\n";
 
 // ---------------------------------------------------------------- find and replace
@@ -1741,8 +1743,7 @@ static bool AskDeckPath(std::wstring& out, bool save) {
         o.lpstrFilter = g_deck.macros ? L"PowerPoint Presentation with Macros (*.pptm)\0*.pptm\0" : L"PowerPoint Presentation (*.pptx)\0*.pptx\0";
         o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     } else {
-        o.lpstrFilter = kOpenFilter;
-        o.nFilterIndex = 4;
+        o.lpstrFilter = OpenFilter();
         o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     }
     g_afterDialog = true;
@@ -2074,7 +2075,6 @@ void SlideCommand(int id) {
     case IDP_SAVEAS: SaveDeck(true); break;
     case IDP_PDF: Say(SaveDeckAsPdf()); break;
     case IDP_INFO: Information(); break;
-    case IDP_SWITCH: NextWindow(g_slideWin); break;
     case IDP_PRINT: PrintDeck(); break;
     case IDP_COMMENT: NewComment(); break;
     case IDP_COMMENTS: CommentsList(); break;
@@ -2252,6 +2252,50 @@ static void TellParagraph(int before, size_t was) {
     if (l[now].level != l[before].level) SendSpeech(L"Level " + std::to_wstring(l[now].level + 1), false);
     else if (l[now].bullet != l[before].bullet) SendSpeech(BulletWords(l[now]), false);
 }
+// The key w moved the caret. NVDA reads the text there; where letters stand out (bold, a link ...) the program reads it in
+// its place and says so.
+static LetterLook LookOfRun(const std::vector<pp::Deck::LookRun>& runs, size_t at, size_t to, size_t* end = nullptr) {
+    LetterLook k;
+    if (end) *end = to;
+    for (auto& r : runs) {
+        if (r.to <= at) continue;
+        if (r.from > at) { if (end) *end = std::min(to, r.from); break; }
+        k.link = r.link;
+        if (SaysFormat()) k.effects = (r.b ? CFE_BOLD : 0) | (r.i ? CFE_ITALIC : 0) | (r.u && !r.link ? CFE_UNDERLINE : 0);
+        if (end) *end = std::min(to, r.to);
+        break;
+    }
+    return k;
+}
+static void TellMove(WPARAM w, bool ctrl, int before, size_t was) {
+    size_t a, b;
+    Selection(a, b);
+    auto runs = g_deck.LookRuns(Here());
+    if (runs.empty() || a != b || b == was || (b < g_model.size() && g_model[b] == L'\xFFFC')) { TellParagraph(before, was); return; }
+    bool updown = w == VK_UP || w == VK_DOWN;
+    if ((!ctrl && (updown || w == VK_PRIOR || w == VK_NEXT)) || (ctrl && (updown || w == VK_HOME || w == VK_END))) {
+        size_t from, to;
+        if (updown && ctrl) { from = b; to = std::min(g_model.find(L'\n', b), g_model.size()); }
+        else {
+            DWORD x = 0, y = 0;
+            SendMessageW(g_slideText, EM_GETSEL, (WPARAM)&x, (LPARAM)&y);
+            LRESULT start = SendMessageW(g_slideText, EM_LINEINDEX, SendMessageW(g_slideText, EM_LINEFROMCHAR, y, 0), 0);
+            from = FromBox(g_shown, start);
+            to = FromBox(g_shown, start + SendMessageW(g_slideText, EM_LINELENGTH, start, 0));
+        }
+        bool any = false;
+        std::wstring only, s = TextWithLooks(g_model.substr(from, to - from), from, LetterLook(), [&](size_t at, size_t end, size_t& stop) { return LookOfRun(runs, at, end, &stop); }, any, &only);
+        if (!any) { TellParagraph(before, was); return; }
+        std::wstring p;
+        int now = ParaNumber(b);
+        auto l = g_deck.ParaLooks(Here());
+        if (now != before && now < (int)l.size() && before < (int)l.size()) p = l[now].level != l[before].level ? L"Level " + std::to_wstring(l[now].level + 1) : l[now].bullet != l[before].bullet ? BulletWords(l[now]) : L"";
+        if (NvdaReads()) Say(p.empty() ? s : p + L"  " + s); else Say(p.empty() ? only : p + L". " + only, false);
+        return;
+    }
+    if (LookOfRun(runs, was, was + 1) == LookOfRun(runs, b, b + 1)) { TellParagraph(before, was); return; }
+    SayPiece(g_model, b, ctrl, LookOfRun(runs, was, was + 1), LookOfRun(runs, b, b + 1), [](const std::wstring& s, bool now) { Say(s, now); });
+}
 static void WordBack() {  // Ctrl+Backspace
     size_t a, b;
     Selection(a, b);
@@ -2314,7 +2358,7 @@ static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 else { p = b ? g_model.rfind(L'\n', b - 1) : std::wstring::npos; p = p == std::wstring::npos ? 0 : p + 1; if (p == b && p) { p = p > 1 ? g_model.rfind(L'\n', p - 2) : std::wstring::npos; p = p == std::wstring::npos ? 0 : p + 1; } }
                 Select(p, p);
                 EndTyping();
-                TellParagraph(before, b);
+                TellMove(w, true, before, b);
                 return 0;
             }
             DWORD x = 0, y = 0;
@@ -2326,7 +2370,7 @@ static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             LRESULT r = CallWindowProcW(g_textProc, h, m, w, l);
             g_next.on = false;
-            if (!shift) TellParagraph(before, b);
+            if (!shift) TellMove(w, ctrl, before, b);
             size_t c, d;
             Selection(c, d);
             if (d != b) EndTyping();

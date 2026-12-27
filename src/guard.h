@@ -11,7 +11,8 @@ void GuardKey();                      // the user did something
 void GuardKeepAll();                  // now, before Windows ends the program
 void GuardWordKept(WPARAM generation, LPARAM ok);  // the copy of a document was written by the other thread
 void GuardSaved(int kind);            // saved or closed (KeptKind)
-void GuardOffer();                    // unsaved work of the last time
+bool GuardHasOffer();
+void GuardOffer();                    // unsaved work of the last time, of this program
 void GuardEnd();
 std::wstring GuardReport();           // Help > Check Accessible Office on This Computer
 const UINT WM_WORDKEPT = WM_APP + 0x31;

@@ -162,11 +162,22 @@ static void TestOwn() {
     Says(IDV_CELLDOWN, L"blank. Row 3", L"an empty cell");
     Says(IDV_CELLDOWN, L"Last row", L"the last row");
     Says(IDV_WHERE, L"In a table with 3 rows. Under the heading The points", L"where am I");
-    Says(IDV_NEXTPAGE, L"Page 2. On a new page", L"Ctrl+Page Down");
+    Says(IDV_NEXTPAGE, L"Page 2. Heading level 2  On a new page", L"Ctrl+Page Down");
     Check(Has(Said(IDV_LIST, L"1 1"), L"The points"), L"the list of headings: " + g_lastSpoken);
     Check(Has(Said(IDV_LIST, L"0 2"), L"On a new page"), L"the list of bookmarks: " + g_lastSpoken);
     Check(Has(Said(IDV_FIND, L"\x0C95\x0CC3\x0CB7\x0CCD\x0CA3"), L"\x0C95\x0CC3\x0CB7\x0CCD\x0CA3"), L"find a Kannada word: " + g_lastSpoken.substr(0, 80));
     Says(IDV_INFO, L"Made for screen readers: yes", L"about this file");
+    // reading: a heading and a link by the arrows
+    auto key = [](WPARAM k) { g_lastSpoken.clear(); SendMessageW(g_pdfText, WM_KEYDOWN, k, 0); return g_lastSpoken; };
+    PdfCommand(IDV_FIRSTPAGE);
+    PdfCommand(IDV_NEXTHEAD);
+    std::wstring s = key(VK_UP);
+    for (int i = 0; i < 5 && !Has(s, L"link  A link out of link"); ++i) s = key(VK_UP);
+    Check(Has(s, L"link  A link out of link  and bold"), L"a line with a link: " + s);
+    PdfCommand(IDV_NEXTHEAD);
+    key(VK_UP);
+    s = key(VK_DOWN);
+    Check(s == L"Heading level 2  The points", L"Down to a heading: " + s);
     // the text as a document
     std::wstring dx = g_dir + L"from_pdf.docx", tx = g_dir + L"from_pdf.txt";
     Check(SavePdfTextTo(dx) && SavePdfTextTo(tx), L"the text of a PDF file as .docx and .txt");

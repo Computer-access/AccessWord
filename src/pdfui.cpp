@@ -15,6 +15,8 @@
 #include <memory>
 
 #include "app.h"
+#include "looks.h"
+#include "apps.h"
 #include "quick.h"
 #include "docx.h"
 #include "pdfres.h"
@@ -428,11 +430,22 @@ static void WhereAmI() {
 
 // ---------------------------------------------------------------- going to places
 static void GoTo(size_t at, const std::wstring& say) { Put((LONG)std::min(at, g_view.text.size())); Say(say); }
+static std::wstring StartWords(size_t a) {  // the paragraph that begins there, a heading with its level
+    std::wstring s = Short(ParagraphAt(a), 300);
+    for (auto& i : g_view.items) if (i.at == a && IsHeading(i)) return L"Heading level " + std::to_wstring(std::max(1, i.level)) + L"  " + s;
+    return s;
+}
 static void GoToPage(int p) {
+    if (p >= (int)g_view.pageStart.size() && g_whole && !g_view.pageStart.empty()) {
+        size_t e = g_view.text.size();
+        while (e > 0 && g_view.text[e - 1] == L'\r') --e;
+        GoTo(e, L"Last page, the end of the file. " + Short(ParagraphAt(e), 300));
+        return;
+    }
     if (p >= (int)g_view.pageStart.size()) { Say(g_whole ? L"Last page" : L"That page is not read yet. " + std::to_wstring(g_view.pageStart.size()) + L" pages are ready."); return; }
-    if (p < 0) { Say(L"First page"); return; }
+    if (p < 0) { GoTo(0, L"First page, the beginning of the file. " + StartWords(0)); return; }
     size_t a = g_view.pageStart[p];
-    GoTo(a, PageWord(p) + L". " + Short(ParagraphAt(a), 300));
+    GoTo(a, PageWord(p) + L". " + StartWords(a));
 }
 // where on the page: the first paragraph under this height
 static size_t PlaceOnPage(int p, double y) {
@@ -748,7 +761,14 @@ static void EditInWord() {
     if (!MayTake()) return;
     Document d;
     DocumentFromPdf(g_pages, d);
-    TakeDocument(std::move(d), L"The text of " + FileName(g_path) + L" as a new document. The PDF file itself stays as it is.");
+    std::wstring say = L"The text of " + FileName(g_path) + L" as a new document. The PDF file itself stays as it is.";
+    if (g_autoTest && !g_testApart) { TakeDocument(std::move(d), say); return; }
+    // Doc is a program of its own: it gets the text as a file, which it takes away again
+    wchar_t dir[MAX_PATH + 1];
+    if (!GetTempPathW(MAX_PATH + 1, dir)) return;
+    std::wstring file = std::wstring(dir) + L"AccessibleOffice-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()) + L".docx", err;
+    if (!SaveDocx(d, file, err)) { Ask(L"The text could not be given to Doc.\n" + err, MB_ICONERROR); return; }
+    if (!StartApp(APP_DOC, L"--new-from \"" + file + L"\" \"" + say + L"\"")) DeleteFileW(file.c_str());
 }
 
 // ---------------------------------------------------------------- opening
@@ -782,6 +802,7 @@ static std::wstring OpenedWords() {
     std::wstring s = Many(g_facts.count, L"page", L"pages") + L".";
     if (g_whole) s += Warnings();
     else s += L" " + std::to_wstring(g_added) + L" are ready, the others follow.";
+    if (!g_view.items.empty() && g_view.items[0].at == 0 && IsHeading(g_view.items[0])) s = L"Heading level " + std::to_wstring(std::max(1, g_view.items[0].level)) + L". " + s;
     if (g_view.edges && g_whole) s += L" Headers and footers are left out.";
     return s;
 }
@@ -846,6 +867,14 @@ bool OpenPdf(const std::wstring& path, bool quiet) {
     if (!quiet) SayAfter(s); else g_lastSpoken = s;
     return true;
 }
+// The window without a file, when the program is started by itself.
+void EmptyPdf() {
+    if (!MakeWindow()) return;
+    SetWindowTextW(g_pdfText, L"No file is open. Ctrl+O opens a PDF file. Ctrl+Shift+O lists the files you had before.");
+    SetWindowTextW(g_pdfWin, L"PDF");
+    ShowPdf();
+    SetFocus(g_pdfText);
+}
 void AskPdf() {
     wchar_t buf[MAX_PATH * 4] = {0};
     if (g_autoTest) return;
@@ -854,10 +883,10 @@ void AskPdf() {
     o.hwndOwner = g_pdfWin ? g_pdfWin : g_main;
     o.lpstrFile = buf;
     o.nMaxFile = MAX_PATH * 4;
-    o.lpstrFilter = L"PDF Files (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0";
+    o.lpstrFilter = OpenFilter();
     o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
     g_afterDialog = true;
-    if (FileDialog(&o, false)) { std::wstring p = buf; if (IsPdfPath(p)) OpenPath(p, false); else OpenPdf(p, false); }
+    if (FileDialog(&o, false)) OpenPdf(buf, false);
     g_afterDialog = false;
 }
 
@@ -883,7 +912,7 @@ static const wchar_t* kPdfKeys =
     L"Ctrl+Plus, Ctrl+Minus, Ctrl+0: larger, smaller, normal letters\r\n\r\n"
     L"Files\r\n"
     L"Alt+Q: find a command by what it does.  Ctrl+Shift+O: recent files\r\n"
-    L"Ctrl+O: open a file.  Ctrl+F6: next window.  Ctrl+F4: close\r\n\r\n"
+    L"Ctrl+O: open a file.  Ctrl+F4: close\r\n\r\n"
     L"To make a PDF file, open the document, workbook or presentation and choose File, Save As PDF.\r\n";
 
 static void Zoom(int z) {
@@ -898,6 +927,7 @@ static void Checks() {
 }
 void PdfCommand(int id) {
     if (!g_pdfWin || QuickCommand(QW_PDF, g_pdfWin, id)) return;
+    if (g_path.empty() && id != IDV_OPEN && id != IDV_CLOSE && id != IDV_KEYS && id != IDV_ABOUT && id != IDV_COPY && id != IDV_SELALL) { Say(L"No file is open. Ctrl+O opens a PDF file."); return; }
     auto heading = [](const View::Item& i, int level) { return IsHeading(i) && (!level || std::max(1, i.level) == level); };
     auto kind = [](const View::Item& i, int k) { return i.kind == k; };
     auto field = [](const View::Item& i, int) { return i.kind == K_FIELD || i.kind == K_COMMENT; };
@@ -912,7 +942,6 @@ void PdfCommand(int id) {
     case IDV_OUTSIDE:  // from the Store this program can be the one of Windows for PDF files: then Windows asks which other one
         if ((INT_PTR)ShellExecuteW(g_pdfWin, FromStore() ? L"openas" : L"open", g_path.c_str(), nullptr, nullptr, SW_SHOWNORMAL) <= 32) Say(L"No other program for PDF files was found.");
         break;
-    case IDV_SWITCH: NextWindow(g_pdfWin); break;
     case IDV_CLOSE: ClosePdfWindow(); return;
     case IDV_COPY:
         if (!g_facts.mayCopy) { Say(L"The maker of this file does not allow copying."); break; }
@@ -962,22 +991,65 @@ void PdfCommand(int id) {
 }
 
 // ---------------------------------------------------------------- the window
-// The screen reader reads the line the arrows go to. The app adds what it cannot know: a new page, a heading, a link.
-static void TellMove(size_t before) {
+// The screen reader reads the line the arrows go to. The app knows more: a new page, a heading, where a link begins and
+// ends. A line with a heading or a link is read by the app in its place.
+static std::vector<const View::Item*> LinksIn(size_t a, size_t b) {
+    std::vector<const View::Item*> v;
+    for (auto& i : g_view.items) if (i.kind == 100 && i.at < b && i.end > a) v.push_back(&i);
+    return v;
+}
+static LetterLook LookAt(const std::vector<const View::Item*>& links, size_t at, size_t to, size_t* end = nullptr) {
+    LetterLook k;
+    if (end) *end = to;
+    for (auto i : links) {
+        if (i->end <= at) continue;
+        if (i->at <= at) { k.link = true; if (end) *end = std::min(to, i->end); return k; }
+        if (end) *end = std::min(*end, i->at);
+    }
+    return k;
+}
+static void TellMove(size_t before, WPARAM w) {
     size_t now = (size_t)CaretAt(), a, b;
     int page = PageAt(now);
-    std::wstring s, line = ParagraphAt(now, &a);
+    std::wstring s, heading, line = ParagraphAt(now, &a);
     ParagraphAt(before, &b);
     if (a != b) {
         for (auto& i : g_view.items) if (i.at == a && IsHeading(i)) s = L"Heading level " + std::to_wstring(std::max(1, i.level));
-        int links = 0;
-        for (auto& i : g_view.items) if (i.kind == 100 && i.at >= a && i.at < a + line.size()) ++links;
-        if (links) s += (s.empty() ? L"" : L", ") + (links == 1 ? std::wstring(L"link") : std::to_wstring(links) + L" links");
+        heading = s;
+        s.clear();
         const View::Item *t = ItemAt(now, K_ROW), *u = ItemAt(before, K_ROW);
         if (t != u) s += (s.empty() ? L"" : L", ") + (t ? L"table with " + Many(t->level, L"row", L"rows") : std::wstring(L"out of the table"));
     }
     if (page != PageAt(before)) s += (s.empty() ? L"" : L". ") + PageWord(page);
-    if (!s.empty()) Say(s, false);
+    bool ctrl = GetKeyState(VK_CONTROL) < 0, any = false;
+    std::wstring read, only;
+    if ((w == VK_LEFT || w == VK_RIGHT || w == VK_HOME || w == VK_END) && !(ctrl && (w == VK_HOME || w == VK_END))) {
+        auto links = LinksIn(std::min(before, now), std::max(before, now) + 1);
+        LetterLook k = LookAt(links, before, before + 1), n = LookAt(links, now, now + 1);
+        if (heading.empty() && s.empty()) { if (now != before) SayPiece(g_view.text, now, ctrl, k, n, [](const std::wstring& t, bool first) { Say(t, first); }); return; }
+        if (!(k == n)) s = LookChange(k, n) + (s.empty() ? L"" : L", ") + s;
+        if (!heading.empty()) s = heading + (s.empty() ? L"" : L", ") + s;
+        Say(s, false);
+        return;
+    }
+    if (now != before) {
+        size_t from = now, to = a + line.size();
+        if (!(ctrl && (w == VK_UP || w == VK_DOWN))) {
+            LRESULT n = SendMessageW(g_pdfText, EM_EXLINEFROMCHAR, 0, (LPARAM)now), start = 0;
+            if (g_pdfPlainBox) n = SendMessageW(g_pdfText, EM_LINEFROMCHAR, (WPARAM)-1, 0);
+            start = std::max<LRESULT>(0, SendMessageW(g_pdfText, EM_LINEINDEX, n, 0));
+            LRESULT end = start + SendMessageW(g_pdfText, EM_LINELENGTH, start, 0);
+            from = g_pdfPlainBox ? (size_t)FromBox((LONG)start) : (size_t)start;
+            to = std::min(to, g_pdfPlainBox ? (size_t)FromBox((LONG)end) : (size_t)end);
+        }
+        auto links = LinksIn(from, to);
+        if (to > from) read = TextWithLooks(g_view.text.substr(from, to - from), from, LetterLook(), [&](size_t at, size_t end, size_t& stop) { return LookAt(links, at, end, &stop); }, any, &only);
+    }
+    if (any || !heading.empty()) {
+        if (!NvdaReads()) read = only;
+        read = heading + (heading.empty() || read.empty() ? L"" : L"  ") + read;
+        Say(read + (s.empty() ? L"" : L".  " + s), NvdaReads());
+    } else if (!s.empty()) Say(s, false);
 }
 static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     // As in the Word window: without this object model NVDA reads whole letters of Indian scripts
@@ -986,7 +1058,7 @@ static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_KEYDOWN && w >= VK_PRIOR && w <= VK_DOWN && GetKeyState(VK_SHIFT) >= 0) {
         size_t c = (size_t)CaretAt();
         LRESULT r = CallWindowProcW(g_textProc, h, m, w, l);
-        TellMove(c);
+        TellMove(c, w);
         return r;
     }
     if (m == WM_CHAR && w >= 32) return 0;  // nothing can be typed, and it does not beep

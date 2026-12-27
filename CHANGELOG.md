@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.1.0
+- Doc, Sheet, Slide and PDF are four programs of their own, each with its own window, its own place on the taskbar and in the Start
+  menu ("Accessible Office Doc" and so on), its own icon and its own settings and recent files. Before, one program opened everything.
+  - Each opens only its own files. A file of another kind goes to the program that is made for it, which says so, and never into the
+    window that is open. In File Explorer each program is offered for its own files only.
+  - One installer puts all four on the computer. It takes the place of an earlier version: settings are kept, and Sheet, Slide and PDF
+    begin with a copy of them. A choice of Accessible Office in Windows Settings, Default apps stays, with the right program behind it.
+  - Edit the Text in Doc (Ctrl+E in PDF) opens the text in Doc.
+- Doc: the keys go through the whole document, not only the page that is in the editor.
+  - Ctrl+Home and Ctrl+End go to the beginning and the end of the document. Before, they stayed on the page.
+  - Ctrl+Page Down and Ctrl+Page Up go to the next and previous page as before; on the last page now to its end, on the first to its beginning.
+  - Page Down, Page Up, Left, Right and Ctrl with an arrow go on to the next or previous page at the edge of a page. Preferences can turn it off,
+    together with the same for the up and down arrows.
+  - Ctrl+Down and Ctrl+Up go by paragraphs also with the program's own page editor.
+- Reading: headings, links, list points, bold, italic, underlined, struck through, superscript and subscript text are said where they begin
+  and end, by line, paragraph, word and letter: "heading level 2  Second part", "See link  our web site out of link  for more". No setting of
+  NVDA is needed. Text without anything special is read by the screen reader itself, as before. Preferences can leave out bold and the like.
+  - Also when a document that begins with a heading opens, at a page turn, and in the whole text (F11), which NVDA+Down reads to the end.
+  - Slide says bold text and links in the text of an object, and "has a link" in the list of objects. PDF says where a link begins and ends.
+- PDF: Ctrl+Page Down on the last page goes to its end and Ctrl+Page Up on the first to its beginning. A page turn says the level of a heading.
+  A large heading at the top of each page ("Chapter 2") is no longer taken for a header and left out.
+- Doc shows and reads the bold and italic text that a Word file has from its styles (Strong, Emphasis, Quote ...), the headings whose style is
+  based on another heading style, and links written as fields. An edited paragraph keeps them.
+
 ## 3.0.0
 - Old Office files: .doc, .xls and .ppt (also .dot, .xlt, .pot, .pps) open in Doc, Sheet and Slide. The old file is never
   changed; Save makes a new one (.docx, .xlsx, .pptx). When something of the old file cannot come along, such as macros, animations or

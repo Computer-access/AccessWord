@@ -16,7 +16,6 @@ BEGIN
         MENUITEM "&Print...\tCtrl+P",                IDP_PRINT
         MENUITEM "Presentation &Information...",     IDP_INFO
         MENUITEM "&Recent Files...\tCtrl+Shift+O",   IDG_RECENT
-        MENUITEM "Next &Window\tCtrl+F6",            IDP_SWITCH
         MENUITEM SEPARATOR
         MENUITEM "&Close Presentation\tCtrl+F4",     IDP_CLOSE
     END
@@ -147,7 +146,6 @@ BEGIN
     VK_F8,      IDP_CHARTDATA,   VIRTKEY, CONTROL, SHIFT
     "A",        IDP_APPEAR,      VIRTKEY, CONTROL, SHIFT
     "S",        IDP_SAVEAS,      VIRTKEY, CONTROL, SHIFT
-    VK_F6,      IDP_SWITCH,      VIRTKEY, CONTROL
     VK_F4,      IDP_CLOSE,       VIRTKEY, CONTROL
     "W",        IDP_CLOSE,       VIRTKEY, CONTROL
     "Z",        IDP_UNDO,        VIRTKEY, CONTROL

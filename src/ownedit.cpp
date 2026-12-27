@@ -1029,6 +1029,17 @@ LRESULT Editor::Message(UINT m, WPARAM w, LPARAM l) {
             TellSel();
             return 0;
         }
+        if ((w == VK_DOWN || w == VK_UP) && ctrl && !shift) {  // by paragraphs, which an ordinary edit box does not know
+            LONG a, c;
+            Sel(a, c);
+            if (w == VK_DOWN) { while (c < Size() && t.s[c] != L'\r') ++c; if (c < Size()) ++c; }
+            else { if (c > 0) --c; while (c > 0 && t.s[c - 1] != L'\r') --c; }
+            c = Place(c, w == VK_UP);
+            SetSel(c, c);
+            Base(EM_SCROLLCARET);
+            TellSel();
+            return 0;
+        }
         if (w == VK_TAB && !ctrl) { dropTab = TabKey(shift); if (dropTab) { TellSel(); return 0; } break; }
         if ((ctrl && !shift && (w == 'C' || w == VK_INSERT))) { Copy(); return 0; }
         if ((ctrl && !shift && w == 'X') || (shift && !ctrl && w == VK_DELETE)) return Message(WM_CUT, 0, 0);
@@ -1107,6 +1118,20 @@ bool IsOwnEditor(HWND h) { return Of(h) != nullptr; }
 
 LRESULT EditLineIndex(HWND h, LONG line) { return SendMessageW(h, Of(h) ? kLineIndex : EM_LINEINDEX, line, 0); }
 LRESULT EditLineLength(HWND h, LONG pos) { return SendMessageW(h, Of(h) ? kLineLength : EM_LINELENGTH, pos, 0); }
+
+LONG OwnLook(HWND h, LONG at, LONG end, DWORD& effects, COLORREF& color) {
+    effects = CFE_AUTOCOLOR;
+    color = 0;
+    Editor* e = Of(h);
+    if (!e) return end;
+    end = std::min(end, e->Size());
+    if (at < 0 || at >= end) return end;
+    uint16_t k = e->t.look[at];
+    effects = e->looks[k].effects;
+    color = e->looks[k].color;
+    while (at < end && e->t.look[at] == k) ++at;
+    return at;
+}
 
 void OwnGroup(HWND h, bool on) {
     if (Editor* e = Of(h)) { e->group = on; e->grouped = false; }
