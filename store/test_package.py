@@ -334,9 +334,13 @@ def use(package):
     print(control(p.window("on This Computer"), ids("IDC_TEXT_BODY")))
     key("esc")
 
+    front(main)  # the text window may take a while to go
     write(first)
     key("enter")
-    write(second, 75)  # a copy of unsaved work is made after a minute
+    write(second, 1)
+    typed = control(main, edit)
+    check(first in typed and second in typed, f"both lines are written: {typed!r}")
+    time.sleep(75)  # a copy of unsaved work is made after a minute
     copies = glob.glob(os.path.join(package.kept, "Recovery", "*"))
     check(any(c.endswith(".docx") for c in copies), f"a copy of unsaved work is kept: {[os.path.basename(c) for c in copies]}")
     p.kill()
@@ -350,7 +354,7 @@ def use(package):
     time.sleep(2)
     front(main)
     text = control(main, edit)
-    check(first in text and second in text, "the copy has the words that were not saved")
+    check(first in text and second in text, f"the copy has the words that were not saved: {text!r}")
     key("ctrl+s", 2)
     write(path)
     key("enter", 2)
