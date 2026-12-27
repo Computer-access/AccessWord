@@ -39,7 +39,7 @@ body.append(p('Numbers', ppr='<w:pPr><w:pStyle w:val="Heading2"/></w:pPr>'))
 body.append('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4508"/><w:gridCol w:w="4508"/></w:tblGrid>'
             + ''.join('<w:tr w:rsidR="00A1">' + ''.join(f'<w:tc><w:tcPr><w:tcW w:w="4508" w:type="dxa"/></w:tcPr>{p(v)}</w:tc>' for v in row) + '</w:tr>'
                       for row in (('Month', 'Sales'), ('January', '5'))) + '</w:tbl>')
-# merged cells, shading, a highlighted word and an internal link: AccessWord shows none of these,
+# merged cells, shading, a highlighted word and an internal link: Doc shows none of these,
 # and they must stay when the whole document gets a new format
 body.append(p('Another table'))
 body.append('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4508"/><w:gridCol w:w="4508"/></w:tblGrid>'

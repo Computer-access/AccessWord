@@ -49,7 +49,7 @@ struct Compiled {
     std::shared_ptr<Node> root;
     std::vector<Ref> refs;     // everything it reads
     std::wstring problem;      // syntax error; root is empty
-    std::wstring cannot;       // what AccessWord cannot calculate, "" when it can
+    std::wstring cannot;       // what Sheet cannot calculate, "" when it can
     bool isVolatile = false;   // TODAY, NOW, RAND ...
     bool dynamic = false;      // OFFSET, INDIRECT, A1:INDEX(...): what it reads is only known when it is calculated
     bool random = false;       // RAND, RANDBETWEEN

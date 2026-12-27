@@ -1,4 +1,4 @@
-// Self-test: AccessWord.exe --selftest <log file> <work folder>
+// Self-test: AccessibleDoc.exe --selftest <log file> <work folder>
 // Runs the real window and commands without showing dialogs, and writes the results to the log.
 
 #include <windows.h>
@@ -123,7 +123,7 @@ static int RoundTripPage(int pg, std::wstring& detail) {
 static void TestZip() {
     Log(L"== ZIP");
     std::string in;
-    for (int i = 0; i < 200000; ++i) in += "AccessWord " + std::to_string(i % 977) + (i % 3 ? " text\n" : " ");
+    for (int i = 0; i < 200000; ++i) in += "Accessible " + std::to_string(i % 977) + (i % 3 ? " text\n" : " ");
     std::string z = zipx::Deflate(in), out;
     bool ok = zipx::Inflate((const uint8_t*)z.data(), z.size(), out, in.size());
     Check(ok && out == in, L"deflate and inflate give back the same " + std::to_wstring(in.size()) + L" bytes (packed " +
@@ -475,7 +475,7 @@ static void TestSelectAll(const std::wstring& dir) {
     HandleCommand(IDM_EDIT_UNDO);
     CommitPage();
     Check(!DifferentBlocks(before, g_doc.blocks, first) && g_doc.PageCount() == 4, L"Ctrl+Z: " + g_lastSpoken + L" " + first);
-    // from another AccessWord window
+    // from another window of Doc
     ForgetCopied();
     ResetDocument();
     HandleCommand(IDM_EDIT_PASTE);
@@ -652,7 +652,7 @@ static void TestSelectAll(const std::wstring& dir) {
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
     g_doc.modified = false;
 
-    // a file made by Word: what AccessWord does not show must stay
+    // a file made by Word: what Doc does not show must stay
     std::wstring word = dir + L"\\word_sample.docx", word2 = dir + L"\\word_sample_all.docx";
     if (OpenPath(word, true)) {
         SelectAllAs(L"all");
@@ -848,6 +848,43 @@ static void TestApart(const std::wstring& dir) {
     Check(wrong.empty(), L"a file of another kind goes to the program that is made for it" + wrong);
     g_testApart = false;
     SetThisApp(real);
+}
+
+// The folder with the settings had the name AccessWord up to version 3.0
+static void TestOldFolder(const std::wstring& dir) {
+    auto put = [](const std::wstring& path, const char* text) { std::string s = text; WriteWhole(path, {&s}); };
+    auto text = [](const std::wstring& path) { std::string s; return ReadWhole(path, s) ? s : std::string("-"); };
+    std::wstring old = dir + L"\\old name", now = dir + L"\\new name";
+    auto fresh = [&](bool both) {
+        for (auto& d : {old, now}) {
+            for (auto f : {L"\\settings.ini", L"\\problems.txt", L"\\Recovery\\1-word.ini", L"\\Recovery\\1.lock"}) DeleteFileW((d + f).c_str());
+            RemoveDirectoryW((d + L"\\Recovery").c_str());
+            RemoveDirectoryW(d.c_str());
+        }
+        CreateDirectoryW(old.c_str(), nullptr);
+        CreateDirectoryW((old + L"\\Recovery").c_str(), nullptr);
+        put(old + L"\\settings.ini", "old");
+        put(old + L"\\problems.txt", "old");
+        put(old + L"\\Recovery\\1-word.ini", "copy");
+        if (both) { CreateDirectoryW(now.c_str(), nullptr); put(now + L"\\settings.ini", "new"); }
+    };
+    auto gone = [&] { return GetFileAttributesW(old.c_str()) == INVALID_FILE_ATTRIBUTES; };
+    fresh(false);
+    TakeOverFolder(old, now, false);
+    Check(gone() && text(now + L"\\settings.ini") == "old" && text(now + L"\\Recovery\\1-word.ini") == "copy", L"the settings folder of an old version gets the new name");
+    fresh(true);
+    TakeOverFolder(old, now, false);
+    Check(gone() && text(now + L"\\settings.ini") == "new" && text(now + L"\\problems.txt") == "old" && text(now + L"\\Recovery\\1-word.ini") == "copy", L"settings that are there already stay, the rest comes along");
+    fresh(true);
+    HANDLE lock = CreateFileW((old + L"\\Recovery\\1.lock").c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    TakeOverFolder(old, now, false);
+    Check(text(old + L"\\Recovery\\1-word.ini") == "copy" && text(now + L"\\Recovery\\1-word.ini") == "-", L"copies of unsaved work stay with an old version that still runs");
+    CloseHandle(lock);
+    TakeOverFolder(old, now, false);
+    Check(gone() && text(now + L"\\Recovery\\1-word.ini") == "copy", L"and come along when it has ended");
+    fresh(false);
+    TakeOverFolder(old, now, true);
+    Check(!gone() && text(now + L"\\settings.ini") == "old" && text(now + L"\\Recovery\\1-word.ini") == "copy", L"in a Store package they are copied");
 }
 
 // What a screen reader is told that asks how the text looks (textacc.cpp)
@@ -1835,8 +1872,8 @@ static void TestWordSample(const std::wstring& dir) {
     }
     Check(bad == 0, L"all pages of the Word document read back unchanged " + first);
     ShowPage(0, 0, 0);
-    Type(L"Added by AccessWord. ");
-    g_testInputs = {L"A footnote added by AccessWord."};
+    Type(L"Added by Accessible Office. ");
+    g_testInputs = {L"A footnote added by Accessible Office."};
     HandleCommand(IDM_INS_FOOTNOTE);
     Check(SaveTo(dir + L"\\word_sample_saved.docx"), L"saved the Word document with a new footnote");
 }
@@ -1923,6 +1960,7 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestReading(workDir);
     TestAsked(workDir);
     TestApart(workDir);
+    TestOldFolder(workDir);
     TestWorkbooks(workDir, Check);
     TestSlides(workDir, Check);
     TestPdf(workDir, Check);

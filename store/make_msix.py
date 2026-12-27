@@ -30,7 +30,7 @@ import make_icon  # noqa: E402  the icon of the program, drawn in any size
 TEST_IDENTITY = ("ComputerAccess.AccessibleOffice.Test", "CN=AccessibleOfficeTest", "Computer Access group")
 # id in the package, the word after the name, program, icon, groups of store/filetypes.txt, words about it. Doc has the
 # id of the one program that version 3.0.0 was.
-APPS = [("App", "Doc", "AccessWord.exe", "app", ["word"], "Word documents for screen reader users"),
+APPS = [("App", "Doc", "AccessibleDoc.exe", "app", ["word"], "Word documents for screen reader users"),
         ("Sheet", "Sheet", "AccessibleSheet.exe", "sheet", ["sheet"], "Excel workbooks for screen reader users"),
         ("Slide", "Slide", "AccessibleSlide.exe", "slide", ["slides"], "PowerPoint presentations for screen reader users"),
         ("PDF", "PDF", "AccessiblePDF.exe", "pdf", ["pdf"], "PDF files as text for screen reader users")]

@@ -9,7 +9,7 @@ when the files are built from the public source by GitHub Actions. This reposito
 (`.github/workflows/build.yml`).
 
 Conditions (met in this repository): an OSI-approved licence (GPL-3.0, `LICENSE`); the README's
-"Code signing policy" section; every signed file has the product name `AccessWord` and the version from
+"Code signing policy" section; every signed file has the product name `Accessible Office` and the version from
 `src/resource.h`; files are built only by GitHub Actions from this public source.
 For the team: two-factor sign-in for everyone with write access; each release signing request is approved by
 hand in SignPath by an owner of the Computer-access organization; nothing is signed that is not built here.
@@ -17,8 +17,8 @@ hand in SignPath by an owner of the Computer-access organization; nothing is sig
 Steps (done once by the project owner):
 1. Apply at https://signpath.org/apply and link this repository.
 2. In SignPath, create two artifact configurations for the project:
-   - `binaries`: the zip contains `AccessWord.exe`, `AccessibleSheet.exe`, `AccessibleSlide.exe` and `AccessiblePDF.exe`; sign all four
-     (Authenticode), product name `AccessWord`.
+   - `binaries`: the zip contains `AccessibleDoc.exe`, `AccessibleSheet.exe`, `AccessibleSlide.exe` and `AccessiblePDF.exe`; sign all four
+     (Authenticode), product name `Accessible Office`.
    - `installer`: the zip contains `AccessibleOffice-Setup-*.exe`; sign it.
 3. Link SignPath to the GitHub repository (Trusted Build System: GitHub.com) and create an API token.
 4. In GitHub, repository Settings, Secrets and variables, Actions:

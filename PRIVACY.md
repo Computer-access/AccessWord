@@ -13,7 +13,7 @@ does not connect to the internet. There is no account, no advertising and no cou
 - Words that you add while checking the spelling go into your own dictionary of Windows, which other programs use too.
 - A short list of problems (`problems.txt`), for you to read. It is not sent to anyone.
 
-These are in the folder `AccessWord` of your application data (`%APPDATA%`). When Accessible Office was installed from the Microsoft Store,
+These are in the folder `Accessible Office` of your application data (`%APPDATA%`). When Accessible Office was installed from the Microsoft Store,
 Windows keeps them with the app and deletes them when you remove the app. Your documents stay where you saved them.
 
 ## When something leaves Accessible Office
@@ -41,7 +41,7 @@ Accessible Office ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ 
 - ಕಾಗುಣಿತ ಪರಿಶೀಲಿಸುವಾಗ ನೀವು ಸೇರಿಸುವ ಪದಗಳು Windows ನ ನಿಮ್ಮ ನಿಘಂಟಿಗೆ ಹೋಗುತ್ತವೆ. ಇತರ ಆ್ಯಪ್‌ಗಳೂ ಅದನ್ನು ಬಳಸುತ್ತವೆ.
 - ತೊಂದರೆಗಳ ಚಿಕ್ಕ ಪಟ್ಟಿ (`problems.txt`), ನೀವು ಓದಲು. ಅದನ್ನು ಯಾರಿಗೂ ಕಳುಹಿಸುವುದಿಲ್ಲ.
 
-ಇವು `%APPDATA%` ನ `AccessWord` ಫೋಲ್ಡರ್‌ನಲ್ಲಿವೆ. Microsoft Store ನಿಂದ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿದ್ದರೆ Windows ಅವನ್ನು ಆ್ಯಪ್ ಜೊತೆಗೆ ಇಟ್ಟು, ಆ್ಯಪ್ ತೆಗೆದಾಗ
+ಇವು `%APPDATA%` ನ `Accessible Office` ಫೋಲ್ಡರ್‌ನಲ್ಲಿವೆ. Microsoft Store ನಿಂದ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿದ್ದರೆ Windows ಅವನ್ನು ಆ್ಯಪ್ ಜೊತೆಗೆ ಇಟ್ಟು, ಆ್ಯಪ್ ತೆಗೆದಾಗ
 ಅಳಿಸುತ್ತದೆ. ನಿಮ್ಮ ಡಾಕ್ಯುಮೆಂಟ್‌ಗಳು ನೀವು ಉಳಿಸಿದಲ್ಲೇ ಇರುತ್ತವೆ.
 
 ## Accessible Office ನಿಂದ ಹೊರಗೆ ಹೋಗುವುದು

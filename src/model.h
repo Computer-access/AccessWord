@@ -1,4 +1,4 @@
-// AccessWord document model: blocks (paragraphs and tables) split into pages, footnotes,
+// Document model of Accessible Office: blocks (paragraphs and tables) split into pages, footnotes,
 // endnotes and objects (charts, pictures, equations). Paragraphs read from a .docx keep
 // their original XML ("raw") until they are edited, so untouched parts are saved unchanged.
 #pragma once
@@ -42,7 +42,7 @@ struct Para {
     // .docx details used when the paragraph is written again
     std::string styleId;
     int numId = 0;
-    std::string extra;         // pPr children AccessWord does not edit
+    std::string extra;         // pPr children Doc does not edit
     std::string sectPr;        // section properties when this paragraph ends a section
     bool sectNewPage = false;  // that section break starts a new page
     bool brBefore = false, brAfter = false;  // hard page break before / after the text
@@ -88,7 +88,7 @@ struct Block {
     std::string raw;   // original XML, valid while !dirty
     bool dirty = true;
     // Format given to the whole document at once, not yet in raw. It is put into the original
-    // XML on saving, so merged cells, bookmarks and all that AccessWord does not show stay.
+    // XML on saving, so merged cells, bookmarks and all that Doc does not show stay.
     std::vector<RunChange> runChanges;
     bool paraChanged = false;
     const Para& First() const;  // first paragraph (of the first cell for a table)
@@ -119,7 +119,7 @@ struct Obj {
     std::string chartPart;     // e.g. word/charts/chart1.xml
     std::string rid;           // relationship id of the chart
     bool dirty = false;        // chart data or description changed
-    bool isNew = false;        // created in AccessWord, not saved yet
+    bool isNew = false;        // created in Doc, not saved yet
     std::string data, ext;     // a new picture: its file and "png", "jpeg" ...
     long long cx = 0, cy = 0;  // its size in EMU
     int comment = -1;          // number of the comment in the file; alt is who wrote it, text what

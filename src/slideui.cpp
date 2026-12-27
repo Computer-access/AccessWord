@@ -201,7 +201,7 @@ static void Title() {
     static std::wstring shown;
     static HWND of;
     std::wstring name = g_deck.path.empty() ? L"New presentation" : g_deck.path.substr(g_deck.path.find_last_of(L"\\/") + 1);
-    std::wstring t = name + (g_deck.Modified() ? L" *" : L"") + L" - " + SlideOf(g_s) + L" - Slide";
+    std::wstring t = name + (g_deck.Modified() ? L" *" : L"") + L" - " + SlideOf(g_s) + L" - " + AppTitle(APP_SLIDE);
     if (t != shown || of != g_slideWin) { shown = t; of = g_slideWin; SetWindowTextW(g_slideWin, t.c_str()); }
     std::wstring s = SlideOf(g_s) + L"   " + g_deck.LayoutName(g_s);
     static std::wstring bar;
@@ -1999,7 +1999,7 @@ static void StartShow(int s) {
         wc.cbSize = sizeof(wc);
         wc.lpfnWndProc = ShowProc;
         wc.hInstance = g_inst;
-        wc.lpszClassName = L"AccessWordShow";
+        wc.lpszClassName = L"AccessibleOfficeShow";
         RegisterClassExW(&wc);
     }
     while (s < g_deck.Count() && g_deck.Hidden(s) && s != g_s) ++s;
@@ -2010,7 +2010,7 @@ static void StartShow(int s) {
     EnumDisplayMonitors(nullptr, nullptr, EachScreen, (LPARAM)&v);
     RECT r = v.two ? v.other : v.main;  // a projector is the second screen
     g_at = s;
-    g_show = CreateWindowExW(WS_EX_TOPMOST, L"AccessWordShow", L"Slide show", WS_POPUP, r.left, r.top, r.right - r.left, r.bottom - r.top, g_slideWin, nullptr, g_inst, nullptr);
+    g_show = CreateWindowExW(WS_EX_TOPMOST, L"AccessibleOfficeShow", L"Slide show", WS_POPUP, r.left, r.top, r.right - r.left, r.bottom - r.top, g_slideWin, nullptr, g_inst, nullptr);
     if (!g_show) return;
     IAccPropServices* acc = nullptr;  // a picture for the screen reader, or it would read the drawn letters too
     if (SUCCEEDED(CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_IAccPropServices, (void**)&acc)) && acc) {
@@ -2528,7 +2528,7 @@ static LRESULT CALLBACK DeckProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_objList = make(L"LISTBOX", L"", WS_EX_CLIENTEDGE, WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, kIds[1]);
         g_label[2] = make(L"STATIC", L"Text", 0, SS_NOPREFIX, 0);
         MakeText();
-        g_view = make(L"AccessWordSlide", L"", 0, 0, 0);
+        g_view = make(L"AccessibleOfficeSlide", L"", 0, 0, 0);
         g_bar = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0, 0, 0, h, nullptr, g_inst, nullptr);
         g_listProc = (WNDPROC)SetWindowLongPtrW(g_slideList, GWLP_WNDPROC, (LONG_PTR)ListProc);
         SetWindowLongPtrW(g_objList, GWLP_WNDPROC, (LONG_PTR)ListProc);
@@ -2607,18 +2607,18 @@ static bool MakeWindow() {
         wc.hIcon = (HICON)GetClassLongPtrW(g_main, GCLP_HICON);
         wc.hIconSm = (HICON)GetClassLongPtrW(g_main, GCLP_HICONSM);
         wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
-        wc.lpszClassName = L"AccessWordSlides";
+        wc.lpszClassName = L"AccessibleOfficeSlides";
         wc.lpszMenuName = MAKEINTRESOURCEW(IDR_SLIDEMENU);
         RegisterClassExW(&wc);
         wc.lpfnWndProc = ViewProc;
         wc.style = CS_DBLCLKS;
         wc.hbrBackground = nullptr;
-        wc.lpszClassName = L"AccessWordSlide";
+        wc.lpszClassName = L"AccessibleOfficeSlide";
         wc.lpszMenuName = nullptr;
         RegisterClassExW(&wc);
         g_keys = LoadAcceleratorsW(g_inst, MAKEINTRESOURCEW(IDR_SLIDEACCEL));
     }
-    CreateWindowExW(0, L"AccessWordSlides", L"Slide", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1120, 780, nullptr, nullptr, g_inst, nullptr);
+    CreateWindowExW(0, L"AccessibleOfficeSlides", AppTitle(APP_SLIDE).c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1120, 780, nullptr, nullptr, g_inst, nullptr);
     return g_slideWin != nullptr;
 }
 void ShowDeck() {

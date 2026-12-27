@@ -15,7 +15,7 @@
 #include "slideui.h"
 #include "xml.h"
 
-std::wstring AppFolder();                             // main.cpp: the folder AccessWord in %APPDATA%
+std::wstring AppFolder();                             // main.cpp: the folder Accessible Office in %APPDATA%
 bool OpenKept(const Kept& k);
 void SpeakNow(const std::wstring& s);                 // from any thread
 std::wstring SpeechState();

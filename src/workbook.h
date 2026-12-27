@@ -1,4 +1,4 @@
-// An Excel workbook (.xlsx, .xlsm). Everything AccessWord does not know stays in the file byte
+// An Excel workbook (.xlsx, .xlsm). Everything Sheet does not know stays in the file byte
 // for byte: other parts are copied, and in a changed sheet only the changed cells are written again.
 #pragma once
 #include <deque>

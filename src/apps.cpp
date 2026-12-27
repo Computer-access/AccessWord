@@ -3,6 +3,8 @@
 #include <windows.h>
 #include <objbase.h>
 
+#include <vector>
+
 #include "app.h"
 #include "files.h"
 #include "pdfui.h"
@@ -16,8 +18,7 @@ std::wstring g_started;
 bool g_testApart = false;
 
 static const struct { const wchar_t *name, *exe, *settings; } kApps[] = {
-    // the program for documents keeps the file names of the time when it was the only one: an update takes their place
-    {L"Doc", L"AccessWord.exe", L"settings.ini"},
+    {L"Doc", L"AccessibleDoc.exe", L"settings.ini"},
     {L"Sheet", L"AccessibleSheet.exe", L"sheet.ini"},
     {L"Slide", L"AccessibleSlide.exe", L"slide.ini"},
     {L"PDF", L"AccessiblePDF.exe", L"pdf.ini"},
@@ -36,6 +37,7 @@ App ThisApp() {
 }
 void SetThisApp(App a) { g_this = a; }
 const wchar_t* AppName(App a) { return kApps[a].name; }
+std::wstring AppTitle(App a) { return std::wstring(L"Accessible Office ") + kApps[a].name; }
 
 std::wstring AppExe(App a) {
     wchar_t exe[MAX_PATH * 4];
@@ -78,7 +80,7 @@ bool StartApp(App a, const std::wstring& arguments) {
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(exe.c_str(), &line[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
-        Msg(std::wstring(L"The program ") + AppName(a) + L" could not be started. It belongs in the same folder as this one:\n" + exe + L"\n\nInstalling Accessible Office again brings it back.", MB_ICONERROR);
+        Msg(L"The program " + AppTitle(a) + L" could not be started. It belongs in the same folder as this one:\n" + exe + L"\n\nInstalling Accessible Office again brings it back.", MB_ICONERROR);
         return false;
     }
     AllowSetForegroundWindow(pi.dwProcessId);  // its window comes to the front
@@ -91,8 +93,39 @@ bool OpenElsewhere(const std::wstring& path) {
     if (OwnFile(path)) return false;
     App a = AppFor(path);
     size_t cut = path.find_last_of(L"\\/");
-    if (StartApp(a, L"\"" + path + L"\"")) SendSpeech(path.substr(cut == std::wstring::npos ? 0 : cut + 1) + L" opens in " + AppName(a) + L".", true);
+    if (StartApp(a, L"\"" + path + L"\"")) SendSpeech(path.substr(cut == std::wstring::npos ? 0 : cut + 1) + L" opens in " + AppTitle(a) + L".", true);
     return true;
+}
+
+static bool There(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
+static std::vector<std::wstring> FilesIn(const std::wstring& dir) {
+    std::vector<std::wstring> v;
+    WIN32_FIND_DATAW f;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE) return v;
+    do if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) v.push_back(f.cFileName);
+    while (FindNextFileW(h, &f));
+    FindClose(h);
+    return v;
+}
+
+void TakeOverFolder(const std::wstring& old, const std::wstring& now, bool copy) {
+    if (!There(old)) return;
+    if (copy ? There(now) : MoveFileExW(old.c_str(), now.c_str(), 0) != 0) return;
+    // the folder is in use, perhaps by the old version that still runs, or was so the last time: one file after the other
+    CreateDirectoryW(now.c_str(), nullptr);
+    for (auto& f : FilesIn(old)) CopyFileW((old + L"\\" + f).c_str(), (now + L"\\" + f).c_str(), TRUE);
+    std::wstring from = old + L"\\Recovery", to = now + L"\\Recovery";
+    CreateDirectoryW(to.c_str(), nullptr);
+    std::vector<std::wstring> kept = FilesIn(from);
+    for (auto& f : kept)  // a program that runs holds its .lock, see recover.cpp; its copies stay with it
+        if (f.size() > 5 && f.compare(f.size() - 5, 5, L".lock") == 0 && !DeleteFileW((from + L"\\" + f).c_str())) return;
+    for (auto& f : FilesIn(from)) CopyFileW((from + L"\\" + f).c_str(), (to + L"\\" + f).c_str(), TRUE);
+    if (copy) return;
+    for (auto& f : FilesIn(from)) if (There(to + L"\\" + f)) DeleteFileW((from + L"\\" + f).c_str());
+    for (auto& f : FilesIn(old)) if (There(now + L"\\" + f)) DeleteFileW((old + L"\\" + f).c_str());
+    RemoveDirectoryW(from.c_str());
+    RemoveDirectoryW(old.c_str());
 }
 
 // Each program has settings of its own, also the recent files and the places in them. The first time they begin with

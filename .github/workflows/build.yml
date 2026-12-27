@@ -61,7 +61,7 @@ jobs:
           python tests\make_pdf_like.py $dir
           # once with the page editor of Windows and once with the program's own
           foreach ($editor in 'windows', 'own') {
-            $p = Start-Process "$PWD\build\AccessWord.exe" -ArgumentList '--editor', $editor, '--selftest', "$dir\selftest_$editor.txt", $dir -PassThru
+            $p = Start-Process "$PWD\build\AccessibleDoc.exe" -ArgumentList '--editor', $editor, '--selftest', "$dir\selftest_$editor.txt", $dir -PassThru
             $null = $p.Handle
             $done = $p.WaitForExit(300000)
             if (-not $done) { $p.Kill() }
@@ -76,7 +76,7 @@ jobs:
         with:
           name: binaries
           path: |
-            build/AccessWord.exe
+            build/AccessibleDoc.exe
             build/AccessibleSheet.exe
             build/AccessibleSlide.exe
             build/AccessiblePDF.exe

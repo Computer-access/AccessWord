@@ -55,7 +55,7 @@ GitHub ನ Actions ನಲ್ಲಿ `store` ಕೆಲಸದ ಇತ್ತೀಚಿ
 ## Notes for developers
 - `store/make_msix.py` makes the package from the four programs in `build`, each an application of the package with its own name, icon and file types; `.github/workflows/store.yml` runs it, installs the package on
   Windows and uses it (`store/test_package.py`).
-- Inside a package Windows puts `%APPDATA%\AccessWord` into the package's own folder; settings of the setup version are read the first time.
+- Inside a package Windows puts `%APPDATA%\Accessible Office` into the package's own folder; settings of the setup version are read the first time.
 - Smart App Control: Windows' own copy of its policy (`C:\Windows\schemas\CodeIntegrity\ExamplePolicies\SmartAppControl.xml`) trusts the
   signature of the Microsoft Store. The package gets that signature only from the Store.
 - `runFullTrust` has to be explained in the submission; Microsoft decides about it during certification.

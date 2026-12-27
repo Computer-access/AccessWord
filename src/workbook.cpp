@@ -2542,7 +2542,7 @@ bool Workbook::Save(const std::wstring& to, std::wstring& err, bool copy) {
                 std::string pre = Prefix(t.name), in, rp = "r:";
                 size_t b = t.end, e = q.SkipElement(t);
                 std::string old = x.substr(b, e - b);
-                std::map<std::string, std::string> tags;  // the old entries keep what AccessWord does not know
+                std::map<std::string, std::string> tags;  // the old entries keep what Sheet does not know
                 XmlReader z(old);
                 XTok k;
                 while (z.Next(k)) if (k.type == XTok::START && Local(k.name) == "sheet") {

@@ -29,7 +29,7 @@ void SayFormat(bool on);  // bold, italic ... while reading (Preferences)
 void ResetDocument();
 LONG Caret();
 bool AllPagesSelected();
-void ForgetCopied();  // self-test: paste as if copied in another AccessWord window
+void ForgetCopied();  // self-test: paste as if copied in another window of Doc
 void ApplyFont(const CHARFORMAT2W& nf);
 extern bool g_tomHidden;
 bool BackspaceWaiting();

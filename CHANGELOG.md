@@ -8,6 +8,13 @@
   - One installer puts all four on the computer. It takes the place of an earlier version: settings are kept, and Sheet, Slide and PDF
     begin with a copy of them. A choice of Accessible Office in Windows Settings, Default apps stays, with the right program behind it.
   - Edit the Text in Doc (Ctrl+E in PDF) opens the text in Doc.
+- The name Accessible Office is everywhere now. Up to 3.0.0 some places still had the first name, AccessWord.
+  - The program file of Doc is AccessibleDoc.exe, the programs are in the folder Accessible Office, and Windows shows Accessible Office as
+    the product.
+  - The title of each window ends with the whole name, "Accessible Office Doc" and so on, and so do messages.
+  - An update takes the old files, folder and Start menu entries away. The settings, recent files, last places and copies of unsaved
+    work move to the new folder when a program is started for the first time.
+  - A shortcut that you made yourself to the old program file has to be made again.
 - Doc: the keys go through the whole document, not only the page that is in the editor.
   - Ctrl+Home and Ctrl+End go to the beginning and the end of the document. Before, they stayed on the page.
   - Ctrl+Page Down and Ctrl+Page Up go to the next and previous page as before; on the last page now to its end, on the first to its beginning.
@@ -115,7 +122,7 @@
   delete, paste, typing, bold and the other formats, font, headings, alignment, lists and sort act on every page.
   Ctrl+Z brings the document back, one step for each command.
 - All pages copied in Doc can be pasted in another document with their footnotes, charts and pages.
-- A format given to all pages keeps what AccessWord does not show in a Word file: merged cells, bookmarks, links.
+- A format given to all pages keeps what the program does not show in a Word file: merged cells, bookmarks, links.
 - Merge Table Cells (Ctrl+Shift+J, Format menu): merge the cell at the cursor with the ones to its right, the ones
   below, or both. The dialog lists the columns and the rows. The text of all the cells stays in the merged cell.
   Split Merged Cell makes cells of it again, and Ctrl+Z undoes both.
