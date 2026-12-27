@@ -1,13 +1,15 @@
 # Accessible Office
 
-Office programs for screen reader users, in one small program (`AccessWord.exe`: the program was called AccessWord before):
-- **Doc**: Word documents (.docx, .doc), made for very large books of 1000 to 2000 pages.
-- **Sheet**: Excel workbooks (.xlsx, .xls, .csv), with more than 200 formulas to choose from a list.
-- **Slide**: PowerPoint presentations (.pptx, .ppt), made, read, checked and shown with the keyboard.
-- **PDF**: files read as text, page after page. The three editors save as PDF too.
+Four small office programs for screen reader users. Each is a program of its own, with its own window, Start menu entry and files:
+- **Doc** (`AccessWord.exe`, the first name of the program): Word documents (.docx, .doc), made for very large books of 1000 to 2000 pages.
+- **Sheet** (`AccessibleSheet.exe`): Excel workbooks (.xlsx, .xls, .csv), with more than 200 formulas to choose from a list.
+- **Slide** (`AccessibleSlide.exe`): PowerPoint presentations (.pptx, .ppt), made, read, checked and shown with the keyboard.
+- **PDF** (`AccessiblePDF.exe`): files read as text, page after page. The three editors save as PDF too.
 
-## Quick in every window
-- Alt+Q finds a command by what it does, in English or Kannada. Ctrl+O opens every kind of file, Ctrl+Shift+O the recent ones.
+A file of another kind opens in the program that is made for it, not in the window that is open.
+
+## Quick in every program
+- Alt+Q finds a command by what it does, in English or Kannada. Ctrl+O opens a file, Ctrl+Shift+O the recent ones.
 - F11 reads the whole document, sheet or presentation as one text; Enter goes to the place. Alt+F7 checks the spelling.
 - Files with a password open, and can be locked with one.
 - Old files (.doc, .xls, .ppt) are read as they are and saved in the new kind. What cannot come along (macros, animations, the inside of
@@ -23,7 +25,7 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 ## What it does
 - Opens and saves .docx; also opens .doc, .rtf and .txt.
 - Header and footer texts, tracked changes (list, accept, reject), letters from an Excel list, a check of the document.
-- Page by page: Ctrl+Page Down / Ctrl+Page Up, or the arrows at the end of a page. A page turn says only
+- Page by page: Ctrl+Page Down / Ctrl+Page Up, or the arrows at the end of a page. Ctrl+Home / Ctrl+End: the whole document. A page turn says only
   "Page 2"; the title has "Page 2 of 10".
 - Prints (Ctrl+P). Comments (Shift+F2) and pictures with a description (Ctrl+Shift+P).
 - Footnotes, endnotes and charts: insert (Ctrl+Shift+F / E / C), read (F8), edit (Shift+F8), list (Ctrl+F8).
@@ -33,7 +35,8 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - Whole letters in Indian scripts: Left and Right move over ಕಾ, ರ್ಯ, क्ष as one letter, and Backspace says
   the sign it removed.
 - Ctrl+A asks: this page only, or all pages. Copy, delete, formats and sort then act on what was chosen.
-- Says what a format key did ("Selected text is bold", "Font size 14") and the level of a heading on the arrows.
+- Says headings, links, list points, bold, italic and the like where they begin and end, by line, word and letter, with NVDA as it is
+  installed. Says what a format key did ("Selected text is bold", "Font size 14").
 - Sort paragraphs in alphabetical order for dictionaries and word lists (F9), in the order of the script's
   alphabet.
 - Jump by headings, notes, charts, tables and pictures; elements list (F7); find and replace in all pages.
@@ -41,7 +44,7 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - F1 lists every shortcut. The full guide (in Kannada) is [Instruction.txt](Instruction.txt).
 
 ## Sheet
-A workbook opens in a window of its own; F1 there lists its keys.
+F1 lists its keys.
 - Says the heading of a column or row when you come to it. A row as a form (Ctrl+Shift+F) to read or fill a list quickly.
 - Totals for each group, repeated rows, one column into several, and a check for errors.
 - The arrows read the cell and then its name: "₹ 625.00  D2, formula". Comments, links, lists and merged cells are told.
@@ -52,7 +55,7 @@ A workbook opens in a window of its own; F1 there lists its keys.
 - Pictures, pivot tables, macros and everything else it does not show stay in the file.
 
 ## Slide
-File > New or Open PowerPoint Presentation, in a window of its own; F1 there lists its keys.
+F1 lists its keys.
 - Three parts: the slides, the objects of the slide in reading order, and the text of the object. F6, Enter and Escape
   go between them. Each is an ordinary list or text box, so the screen reader reads it by itself.
 - Type a presentation without leaving the keys: Ctrl+M a new slide, Ctrl+Enter the next box or slide, Tab a lower level.
@@ -71,7 +74,7 @@ File > New or Open PowerPoint Presentation, in a window of its own; F1 there lis
 - The same self-test runs on several versions of Windows, also once a week.
 
 ## PDF
-File > Open PDF File, or open a .pdf from any Open window; F1 there lists its keys.
+F1 lists its keys.
 - The whole file is one text, so the screen reader reads on from page to page. Lines are joined to paragraphs, columns are
   read one after the other, and headers and footers are left out until you ask for them.
 - H, 1 to 6, K, T, G and F go to the next heading, link, table, picture and form field; Shift goes back. Ctrl+Page Down the next page.
@@ -87,7 +90,7 @@ Windows 10 or 11, 64-bit.
 
 ## Build from the source
 - Install [MSYS2](https://www.msys2.org) and its GCC: `pacman -S mingw-w64-x86_64-gcc`.
-- `build.cmd` builds `build\AccessWord.exe`.
+- `build.cmd` builds the four programs in `build`. They have the same code and other resources (`src/apps.cpp`).
 - `test.cmd` builds and runs the self-test; the results are in `test_output.txt`.
 - `installer.cmd` builds the installer with [NSIS](https://nsis.sourceforge.io).
 - `sign.cmd` signs the build with your own certificate (optional, see [docs/SIGNING.md](docs/SIGNING.md)).
@@ -95,7 +98,7 @@ Windows 10 or 11, 64-bit.
 ## A new release
 The version is in `src/resource.h` (`APP_VERSION_STR`, `APP_VERSION_W`, `APP_VERSION_NUM`) and in
 `installer.nsi` / `installer.cmd`. Change all of them, add a section to [CHANGELOG.md](CHANGELOG.md), push,
-then publish a release with the tag `v<version>` (for example `v3.0.0`). GitHub builds the installer and
+then publish a release with the tag `v<version>` (for example `v3.1.0`). GitHub builds the installer and
 attaches it to the release, with that version's changelog section as the release notes.
 
 ## Code signing policy
@@ -105,12 +108,12 @@ Committers and reviewers: members of the [Computer-access](https://github.com/Co
 Approvers: owners of the organization.
 
 ## Microsoft Store
-`python store/make_msix.py` makes the package for the Microsoft Store from `build\AccessWord.exe`; GitHub does it too (`.github/workflows/store.yml`),
+`python store/make_msix.py` makes the package for the Microsoft Store from the four programs; GitHub does it too (`.github/workflows/store.yml`),
 installs it on Windows and uses it. The steps in Partner Center are in [docs/STORE.md](docs/STORE.md) (Kannada).
 
 ## Privacy
 The full text is in [PRIVACY.md](PRIVACY.md). Accessible Office sends nothing over the network. It keeps its settings and the last read page of each document in
-`%APPDATA%\AccessWord\settings.ini` on your computer, and copies of unsaved work in `%APPDATA%\AccessWord\Recovery` until you save.
+`%APPDATA%\AccessWord` (`settings.ini` of Doc, `sheet.ini`, `slide.ini`, `pdf.ini`) on your computer, and copies of unsaved work in `%APPDATA%\AccessWord\Recovery` until you save.
 
 ## Licence
 GNU General Public License 3.0, see [LICENSE](LICENSE).

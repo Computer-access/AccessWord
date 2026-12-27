@@ -53,7 +53,7 @@ GitHub ನ Actions ನಲ್ಲಿ `store` ಕೆಲಸದ ಇತ್ತೀಚಿ
 ಬಳಕೆದಾರರಿಗೆ ಅದು ತಾನಾಗಿ ತಲುಪುತ್ತದೆ. ಹೊಸ ಬಗೆಯ ಫೈಲ್ ತೆರೆಯುವಂತಾದರೆ `store/filetypes.txt` ಮತ್ತು STORE_LISTING.md ಬದಲಿಸಿ.
 
 ## Notes for developers
-- `store/make_msix.py` makes the package from `build/AccessWord.exe`; `.github/workflows/store.yml` runs it, installs the package on
+- `store/make_msix.py` makes the package from the four programs in `build`, each an application of the package with its own name, icon and file types; `.github/workflows/store.yml` runs it, installs the package on
   Windows and uses it (`store/test_package.py`).
 - Inside a package Windows puts `%APPDATA%\AccessWord` into the package's own folder; settings of the setup version are read the first time.
 - Smart App Control: Windows' own copy of its policy (`C:\Windows\schemas\CodeIntegrity\ExamplePolicies\SmartAppControl.xml`) trusts the

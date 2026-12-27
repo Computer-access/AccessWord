@@ -134,6 +134,8 @@ struct Ctx {
     const std::map<std::string, std::string>* rels;
     int rendered = 0;
     std::vector<int> fields;  // 0 = in field code, 1 = in field result
+    std::vector<std::wstring> codes;  // of the same fields: first the code, then where a HYPERLINK leads
+    uint8_t under = 0;        // the letter formats that the style of the paragraph gives
     Ctx(Document& doc, const std::string& s, std::map<int, int>* ni, const std::map<std::string, std::string>* rl)
         : d(doc), src(s), r(s), noteIndex(ni), rels(rl) {}
 };
@@ -147,6 +149,26 @@ void AppendRun(Para& p, Run r) {
     p.runs.push_back(std::move(r));
 }
 
+// HYPERLINK "address" \l "place", as older files write a link
+std::wstring FieldLink(const std::wstring& code) {
+    size_t p = code.find_first_not_of(L" \t");
+    if (p == std::wstring::npos || _wcsnicmp(code.c_str() + p, L"HYPERLINK", 9) != 0) return L"";
+    p += 9;
+    std::wstring url, place;
+    bool local = false;
+    while (p < code.size()) {
+        if (code[p] == L' ' || code[p] == L'\t') { ++p; continue; }
+        if (code[p] == L'\\' && p + 1 < code.size() && code[p + 1] != L'"') { local = code[p + 1] == L'l' || code[p + 1] == L'L'; p += 2; continue; }
+        std::wstring v;
+        if (code[p] == L'"') { size_t e = code.find(L'"', p + 1); if (e == std::wstring::npos) e = code.size(); v = code.substr(p + 1, e - p - 1); p = e + 1; }
+        else { size_t e = code.find(L' ', p); if (e == std::wstring::npos) e = code.size(); v = code.substr(p, e - p); p = e; }
+        if (local) place = v; else if (url.empty()) url = v;
+        local = false;
+    }
+    if (url.empty()) return place.empty() ? L"" : L"#" + place;
+    return place.empty() ? url : url + L"#" + place;
+}
+
 void ParseRPr(Ctx& c, const XTok& start, Run& r) {
     if (start.selfClose) return;
     XTok t;
@@ -156,7 +178,15 @@ void ParseRPr(Ctx& c, const XTok& start, Run& r) {
         std::string_view n = t.name, v = t.Attr("w:val");
         bool on = v.empty() || !(v == "0" || v == "false" || v == "off" || v == "none");
         auto set = [&](uint8_t f) { if (on) r.flags |= f; else r.flags &= (uint8_t)~f; };
-        if (n == "w:b") set(RF_BOLD);
+        if (n == "w:rStyle") {
+            auto s = c.d.styleLook.find(XmlUnescape(v));
+            if (s != c.d.styleLook.end() && s->second.character) {
+                uint8_t on = s->second.on;
+                if (!r.link.empty()) on &= (uint8_t)~RF_UNDERLINE;  // every link is shown underlined
+                const uint8_t both = RF_BOLD | RF_ITALIC | RF_STRIKE;  // in the paragraph's style and in this one: neither
+                r.flags = (uint8_t)((r.flags ^ (on & both)) | (on & ~both));
+            }
+        } else if (n == "w:b") set(RF_BOLD);
         else if (n == "w:i") set(RF_ITALIC);
         else if (n == "w:u") set(RF_UNDERLINE);
         else if (n == "w:strike" || n == "w:dstrike") set(RF_STRIKE);
@@ -222,6 +252,7 @@ void ParseRun(Ctx& c, const XTok& start, Para& p, const std::wstring& link, bool
     if (start.selfClose) return;
     Run base;
     base.link = link;
+    base.flags = c.under;
     std::wstring text;
     bool hasObj = false;
     Obj obj;
@@ -229,6 +260,7 @@ void ParseRun(Ctx& c, const XTok& start, Para& p, const std::wstring& link, bool
         if (text.empty()) return;
         if (!c.fields.empty() && c.fields.back() == 0) { text.clear(); return; }
         Run r = base;
+        for (size_t i = c.codes.size(); i-- > 0 && r.link.empty();) if (c.fields[i] == 1) r.link = c.codes[i];
         r.text = text;
         AppendRun(p, r);
         text.clear();
@@ -310,13 +342,21 @@ void ParseRun(Ctx& c, const XTok& start, Para& p, const std::wstring& link, bool
         if (n == "w:fldChar") {
             std::string_view ty = t.Attr("w:fldCharType");
             flush();
-            if (ty == "begin") c.fields.push_back(0);
-            else if (ty == "separate") { if (!c.fields.empty()) c.fields.back() = 1; }
-            else if (ty == "end") { if (!c.fields.empty()) c.fields.pop_back(); }
+            if (ty == "begin") { c.fields.push_back(0); c.codes.emplace_back(); }
+            else if (ty == "separate") { if (!c.fields.empty()) { c.fields.back() = 1; c.codes.back() = FieldLink(c.codes.back()); } }
+            else if (ty == "end") { if (!c.fields.empty()) { c.fields.pop_back(); c.codes.pop_back(); } }
             c.r.SkipElement(t);
             continue;
         }
-        c.r.SkipElement(t);  // instrText, delText, footnoteRef, separator, ...
+        if (n == "w:instrText" && !t.selfClose && !c.fields.empty() && c.fields.back() == 0) {
+            XTok x;
+            while (c.r.Next(x)) {
+                if (x.type == XTok::TEXT) c.codes.back() += Utf8ToWide(XmlUnescape(x.text));
+                else if (x.type == XTok::END) break;
+            }
+            continue;
+        }
+        c.r.SkipElement(t);  // delText, footnoteRef, separator, ...
     }
     if (hasObj) {
         obj.raw = c.src.substr(start.begin, t.end - start.begin);
@@ -394,7 +434,7 @@ void ParseInline(Ctx& c, std::string_view endName, Para& p, const std::wstring& 
         if (t.type == XTok::END) { if (t.name == endName) return; continue; }
         if (t.type != XTok::START) continue;
         std::string_view n = t.name;
-        if (n == "w:pPr") { ParsePPr(c, t, p, numZero); continue; }
+        if (n == "w:pPr") { ParsePPr(c, t, p, numZero); c.under = p.heading ? 0 : c.d.LookOfPara(p.styleId); continue; }
         if (n == "w:r") { ParseRun(c, t, p, link, sawText); continue; }
         if (n == "w:hyperlink") {
             if (t.selfClose) continue;
@@ -410,7 +450,7 @@ void ParseInline(Ctx& c, std::string_view endName, Para& p, const std::wstring& 
         }
         if (n == "w:smartTag" || n == "w:customXml" || n == "w:sdt" || n == "w:sdtContent" || n == "w:ins" ||
             n == "w:moveTo" || n == "w:fldSimple" || n == "w:dir" || n == "w:bdo") {
-            if (!t.selfClose) { std::string name(n); ParseInline(c, name, p, link, sawText, numZero); }
+            if (!t.selfClose) { std::string name(n); std::wstring to = n == "w:fldSimple" ? FieldLink(Utf8ToWide(XmlUnescape(t.Attr("w:instr")))) : L""; ParseInline(c, name, p, to.empty() ? link : to, sawText, numZero); }
             continue;
         }
         if (n == "m:oMathPara" || n == "m:oMath") {
@@ -445,6 +485,7 @@ void FinishPara(Document& d, Para& p, bool numZero) {
 
 void ParsePara(Ctx& c, const XTok& start, Para& p) {
     bool sawText = false, numZero = false;
+    c.under = c.d.LookOfPara("");
     if (!start.selfClose) ParseInline(c, "w:p", p, L"", sawText, numZero);
     FinishPara(c.d, p, numZero);
 }
@@ -637,11 +678,24 @@ void ParseStyles(Document& d, const std::string& xml) {
     XTok t;
     std::string id, type, name;
     int outline = -1, numId = -1;
-    bool in = false;
+    bool in = false, normal = false;
+    std::string base;
+    Document::StyleLook look;
+    std::map<std::string, std::string> basedOn;
+    std::map<std::string, Document::StyleLook> own;
     while (r.Next(t)) {
         if (t.type == XTok::START) {
+            auto flag = [&](uint8_t f) {
+                std::string_view v = t.Attr("w:val");
+                bool on = v.empty() || !(v == "0" || v == "false" || v == "off" || v == "none");
+                (on ? look.on : look.off) |= f;
+            };
             if (t.name == "w:style") {
                 in = true;
+                base.clear();
+                look = Document::StyleLook();
+                std::string_view def = t.Attr("w:default");
+                normal = !def.empty() && def != "0" && def != "false";
                 id = XmlUnescape(t.Attr("w:styleId"));
                 type = std::string(t.Attr("w:type"));
                 name.clear();
@@ -650,11 +704,24 @@ void ParseStyles(Document& d, const std::string& xml) {
             } else if (in && t.name == "w:name") {
                 name = XmlUnescape(t.Attr("w:val"));
                 for (auto& ch : name) ch = (char)tolower((unsigned char)ch);
+            } else if (in && t.name == "w:basedOn") base = XmlUnescape(t.Attr("w:val"));
+            else if (in && t.name == "w:tblStylePr") r.SkipElement(t);
+            else if (in && t.name == "w:b") flag(RF_BOLD);
+            else if (in && t.name == "w:i") flag(RF_ITALIC);
+            else if (in && t.name == "w:u") flag(RF_UNDERLINE);
+            else if (in && (t.name == "w:strike" || t.name == "w:dstrike")) flag(RF_STRIKE);
+            else if (in && t.name == "w:vertAlign") {
+                std::string_view v = t.Attr("w:val");
+                if (v == "superscript") look.on |= RF_SUPER; else if (v == "subscript") look.on |= RF_SUB; else look.off |= RF_SUPER | RF_SUB;
             } else if (in && t.name == "w:outlineLvl") outline = ToInt(t.Attr("w:val"), -1);
             else if (in && t.name == "w:numId") numId = ToInt(t.Attr("w:val"), -1);
         } else if (t.type == XTok::END && t.name == "w:style") {
             in = false;
+            look.character = type == "character";
+            if (type == "paragraph" || type == "character") { own[id] = look; basedOn[id] = base; }
             if (type != "paragraph") continue;
+            if (normal) d.normalStyle = id;
+            if (outline == 9) d.headingStyles[id] = 0;  // looks like the heading it is based on, but is text
             int level = 0;
             if (name.rfind("heading ", 0) == 0 && name.size() == 9 && name[8] >= '1' && name[8] <= '9') level = name[8] - '0';
             else if (name == "title") level = 1;
@@ -666,6 +733,25 @@ void ParseStyles(Document& d, const std::string& xml) {
             }
         }
     }
+    // what a style takes from the one it is based on
+    for (auto& k : own) {
+        Document::StyleLook l = k.second;
+        std::string at = k.first;
+        for (int i = 0; i < 12; ++i) {
+            if (!l.character && !d.headingStyles.count(k.first) && d.headingStyles.count(at)) d.headingStyles[k.first] = d.headingStyles[at];
+            auto b = basedOn.find(at);
+            if (b == basedOn.end() || b->second.empty()) break;
+            at = b->second;
+            auto o = own.find(at);
+            if (o == own.end()) break;
+            uint8_t known = l.on | l.off;
+            if (known & (RF_SUPER | RF_SUB)) known |= RF_SUPER | RF_SUB;
+            l.on |= o->second.on & ~known;
+            l.off |= o->second.off & ~known;
+        }
+        d.styleLook[k.first] = l;
+    }
+    for (auto it = d.headingStyles.begin(); it != d.headingStyles.end();) if (it->second == 0) it = d.headingStyles.erase(it); else ++it;
 }
 
 void ReadSectPr(Document& d) {
@@ -939,25 +1025,27 @@ std::string PatchSectPr(SaveCtx& s, const std::string& raw) {
     return x + "</w:sectPr>";
 }
 
-std::string TextRunXml(SaveCtx& s, const Run& r) {
+// under: what the style of the paragraph gives; a run without it has to say so
+std::string TextRunXml(SaveCtx& s, const Run& r, uint8_t under) {
     std::string rpr;
     if (!r.link.empty() && s.d.styleIds.count("Hyperlink")) rpr += "<w:rStyle w:val=\"Hyperlink\"/>";
     if (r.font >= 0 && r.font < (int)s.d.fonts.size()) {
         std::string f = XmlEscapeW(s.d.fonts[r.font], true);
         rpr += "<w:rFonts w:ascii=\"" + f + "\" w:hAnsi=\"" + f + "\" w:cs=\"" + f + "\"/>";
     }
-    if (r.flags & RF_BOLD) rpr += "<w:b/><w:bCs/>";
-    if (r.flags & RF_ITALIC) rpr += "<w:i/><w:iCs/>";
-    if (r.flags & RF_STRIKE) rpr += "<w:strike/>";
+    if (r.flags & RF_BOLD) rpr += "<w:b/><w:bCs/>"; else if (under & RF_BOLD) rpr += "<w:b w:val=\"0\"/><w:bCs w:val=\"0\"/>";
+    if (r.flags & RF_ITALIC) rpr += "<w:i/><w:iCs/>"; else if (under & RF_ITALIC) rpr += "<w:i w:val=\"0\"/><w:iCs w:val=\"0\"/>";
+    if (r.flags & RF_STRIKE) rpr += "<w:strike/>"; else if (under & RF_STRIKE) rpr += "<w:strike w:val=\"0\"/>";
     if (r.color != kAutoColor) {
         char buf[16];
         snprintf(buf, sizeof buf, "%06X", r.color & 0xFFFFFF);
         rpr += std::string("<w:color w:val=\"") + buf + "\"/>";
     }
     if (r.halfPts) rpr += "<w:sz w:val=\"" + std::to_string(r.halfPts) + "\"/><w:szCs w:val=\"" + std::to_string(r.halfPts) + "\"/>";
-    if (r.flags & RF_UNDERLINE) rpr += "<w:u w:val=\"single\"/>";
+    if (r.flags & RF_UNDERLINE) rpr += "<w:u w:val=\"single\"/>"; else if (under & RF_UNDERLINE && r.link.empty()) rpr += "<w:u w:val=\"none\"/>";
     if (r.flags & RF_SUPER) rpr += "<w:vertAlign w:val=\"superscript\"/>";
     else if (r.flags & RF_SUB) rpr += "<w:vertAlign w:val=\"subscript\"/>";
+    else if (under & (RF_SUPER | RF_SUB)) rpr += "<w:vertAlign w:val=\"baseline\"/>";
     std::string x = "<w:r>";
     if (!rpr.empty()) x += "<w:rPr>" + rpr + "</w:rPr>";
     std::wstring seg;
@@ -1082,7 +1170,7 @@ std::string NoteRefXml(SaveCtx& s, int ref) {
            std::to_string(id) + "\"/></w:r>";
 }
 
-std::string RunsXml(SaveCtx& s, const std::vector<Run>& runs) {
+std::string RunsXml(SaveCtx& s, const std::vector<Run>& runs, uint8_t under = 0) {
     std::string x;
     size_t i = 0;
     while (i < runs.size()) {
@@ -1090,7 +1178,7 @@ std::string RunsXml(SaveCtx& s, const std::vector<Run>& runs) {
         if (r.kind == RK_TEXT && !r.link.empty()) {
             size_t j = i;
             std::string inner;
-            while (j < runs.size() && runs[j].kind == RK_TEXT && runs[j].link == r.link) inner += TextRunXml(s, runs[j++]);
+            while (j < runs.size() && runs[j].kind == RK_TEXT && runs[j].link == r.link) inner += TextRunXml(s, runs[j++], under);
             if (r.link[0] == L'#')
                 x += "<w:hyperlink w:anchor=\"" + XmlEscapeW(r.link.substr(1), true) + "\" w:history=\"1\">" + inner + "</w:hyperlink>";
             else
@@ -1098,7 +1186,7 @@ std::string RunsXml(SaveCtx& s, const std::vector<Run>& runs) {
             i = j;
             continue;
         }
-        if (r.kind == RK_TEXT) x += TextRunXml(s, r);
+        if (r.kind == RK_TEXT) x += TextRunXml(s, r, under);
         else if (r.kind == RK_NOTE && r.ref >= 0 && r.ref < (int)s.d.notes.size()) x += NoteRefXml(s, r.ref);
         else if (r.kind == RK_OBJECT && r.ref >= 0 && r.ref < (int)s.d.objs.size()) x += ObjXml(s, r.ref);
         ++i;
@@ -1180,7 +1268,7 @@ std::string ParaXml(SaveCtx& s, const Para& p, bool pageStart) {
         size_t j = i;
         while (j < p.runs.size() && !(p.runs[j].kind == RK_OBJECT && p.runs[j].ref >= 0 &&
                                       p.runs[j].ref < (int)d.objs.size() && d.objs[p.runs[j].ref].paraLevel)) ++j;
-        x += RunsXml(s, std::vector<Run>(p.runs.begin() + i, p.runs.begin() + j));
+        x += RunsXml(s, std::vector<Run>(p.runs.begin() + i, p.runs.begin() + j), p.heading ? 0 : s.d.LookOfPara(p.styleId));
         i = j;
     }
     if (p.brAfter) x += "<w:r><w:br w:type=\"page\"/></w:r>";
@@ -1225,7 +1313,7 @@ int RPrOrder(const std::string& n) {
 }
 
 // The original XML of one run with the format changes put into its w:rPr.
-std::string ChangedRun(const std::string& run, const std::vector<RunChange>& changes, int heading) {
+std::string ChangedRun(const Document& d, const std::string& run, const std::vector<RunChange>& changes, int heading, uint8_t under) {
     std::string start;
     auto kids = SplitElement(run, start);
     bool text = false, note = false;
@@ -1248,22 +1336,30 @@ std::string ChangedRun(const std::string& run, const std::vector<RunChange>& cha
     auto add = [&](const char* name, const std::string& attr) {
         props.push_back({name, std::string("<") + name + attr + "/>"});
     };
+    for (auto& k : props) if (k.first == "w:rStyle") {
+        auto s = d.styleLook.find(AttrOf(k.second, "w:val"));
+        if (s != d.styleLook.end()) under |= s->second.on;
+    }
     for (const RunChange& c : changes) {
         if (c.mask & RF_BOLD) {
             drop({"w:b", "w:bCs"});
             if ((c.flags & RF_BOLD) && !heading) { add("w:b", ""); add("w:bCs", ""); }
+            else if ((under & RF_BOLD) && !heading) { add("w:b", " w:val=\"0\""); add("w:bCs", " w:val=\"0\""); }
         }
         if (c.mask & RF_ITALIC) {
             drop({"w:i", "w:iCs"});
             if (c.flags & RF_ITALIC) { add("w:i", ""); add("w:iCs", ""); }
+            else if (under & RF_ITALIC) { add("w:i", " w:val=\"0\""); add("w:iCs", " w:val=\"0\""); }
         }
         if (c.mask & RF_UNDERLINE) {
             drop({"w:u"});
             if (c.flags & RF_UNDERLINE) add("w:u", " w:val=\"single\"");
+            else if (under & RF_UNDERLINE) add("w:u", " w:val=\"none\"");
         }
         if (c.mask & RF_STRIKE) {
             drop({"w:strike", "w:dstrike"});
             if (c.flags & RF_STRIKE) add("w:strike", "");
+            else if (under & RF_STRIKE) add("w:strike", " w:val=\"0\"");
         }
         if ((c.mask & (RF_SUPER | RF_SUB)) && !note) {
             drop({"w:vertAlign"});
@@ -1359,7 +1455,7 @@ std::string ChangedXml(SaveCtx& s, const Block& b) {
         if (n == "w:r") {
             size_t b0 = t.begin, e = r.SkipElement(t);
             if (t.selfClose || b.runChanges.empty()) continue;
-            std::string run = src.substr(b0, e - b0), nr = ChangedRun(run, b.runChanges, p->heading);
+            std::string run = src.substr(b0, e - b0), nr = ChangedRun(s.d, run, b.runChanges, p->heading, p->heading ? 0 : s.d.LookOfPara(p->styleId));
             if (nr == run) continue;
             copyTo(b0);
             x += nr;

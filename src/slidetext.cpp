@@ -496,6 +496,28 @@ std::vector<ParaLook> Deck::ParaLooks(const TextAt& a) const {
 }
 CharLook Deck::RunLook(const ParaLook& p, int s, const Node* rPr) const { CharLook c = p.chars; ApplyChars(c, rPr, s); return c; }
 
+std::vector<Deck::LookRun> Deck::LookRuns(const TextAt& a) const {
+    std::vector<LookRun> out;
+    const Node* tx = Body(a);
+    if (!tx) return out;
+    auto looks = ParaLooks(a);
+    size_t at = 0, n = 0;
+    for (auto& p : ReadBody(*tx)) {
+        for (auto& i : p.items) {
+            size_t e = at + i.text.size();
+            if (i.look && n < looks.size()) {
+                const CharLook &base = looks[n].chars, c = RunLook(looks[n], a.slide, i.look.get());
+                LookRun r{at, e, c.b && !base.b, c.i && !base.i, c.u && !base.u, i.look->Kid("a:hlinkClick") != nullptr};
+                if (r.b || r.i || r.u || r.link) out.push_back(r);
+            }
+            at = e;
+        }
+        ++at;
+        ++n;
+    }
+    return out;
+}
+
 CharLook Deck::LookAt(const TextAt& a, size_t pos) const {
     const Node* tx = Body(a);
     CharLook c;

@@ -13,8 +13,10 @@
 #include "sheetui.h"
 #include "slideui.h"
 #include "app.h"
+#include "apps.h"
 #include "chart.h"
 #include "docx.h"
+#include "files.h"
 #include "ownedit.h"
 
 #include "render.h"
@@ -769,19 +771,19 @@ static void TestAnnouncements() {
     auto key = [](WPARAM k) { g_lastSpoken.clear(); SendMessageW(g_edit, WM_KEYDOWN, k, 0); return g_lastSpoken; };
     SetCaret(0);
     std::wstring s = key(VK_DOWN);
-    Check(s == L"Heading level 1", L"Down to a heading: " + s);
+    Check(s == L"heading level 1  Chapter one", L"Down to a heading: " + s);
     s = key(VK_RIGHT);
     Check(s.empty(), L"moving inside the heading says nothing more " + s);
     s = key(VK_DOWN);
     Check(s.empty(), L"Down to normal text says nothing " + s);
     s = key(VK_DOWN);
-    Check(s == L"Heading level 3", L"Down to the next heading: " + s);
+    Check(s == L"heading level 3  Section", L"Down to the next heading: " + s);
     key(VK_DOWN);
     s = key(VK_UP);
-    Check(s == L"Heading level 3", L"Up to a heading: " + s);
+    Check(s == L"heading level 3  Section", L"Up to a heading: " + s);
     SetCaret(chapter - 1);
     s = key(VK_RIGHT);
-    Check(s == L"Heading level 1", L"Right into a heading: " + s);
+    Check(s == L"heading level 1  C", L"Right into a heading: " + s);
     // a page that starts with a heading
     CaretToEnd();
     HandleCommand(IDM_INS_PAGEBREAK);
@@ -789,7 +791,184 @@ static void TestAnnouncements() {
     HandleCommand(IDM_FMT_H1 + 1);
     HandleCommand(IDM_NAV_PREVPAGE);
     HandleCommand(IDM_NAV_NEXTPAGE);
-    Check(g_lastSpoken == L"Page 2. Heading level 2. Next chapter", L"a page turn to a heading: " + g_lastSpoken);
+    Check(g_lastSpoken == L"Page 2. Heading level 2  Next chapter", L"a page turn to a heading: " + g_lastSpoken);
+    SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+    g_doc.modified = false;
+}
+
+// ---------------------------------------------------------------- headings, links and bold text while reading, and the keys through the document
+static std::string TestDocx(const std::string& body) {
+    const std::string head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n", ct = "application/vnd.openxmlformats-officedocument.wordprocessingml.",
+                      rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", w = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"" + rel + "\"";
+    auto style = [](const char* type, const char* id, const char* name, const std::string& in, bool def = false) {
+        return std::string("<w:style w:type=\"") + type + "\"" + (def ? " w:default=\"1\"" : "") + " w:styleId=\"" + id + "\"><w:name w:val=\"" + name + "\"/>" + in + "</w:style>";
+    };
+    zipx::Writer z;
+    z.Add("[Content_Types].xml", head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+          "<Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"" + ct + "document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"" + ct + "styles+xml\"/></Types>");
+    z.Add("_rels/.rels", head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"" + rel + "/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
+    z.Add("word/_rels/document.xml.rels", head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"" + rel + "/styles\" Target=\"styles.xml\"/>"
+          "<Relationship Id=\"rId2\" Type=\"" + rel + "/hyperlink\" Target=\"https://example.org/\" TargetMode=\"External\"/></Relationships>");
+    z.Add("word/styles.xml", head + "<w:styles " + w + ">" + style("paragraph", "Normal", "Normal", "", true) +
+          style("paragraph", "Heading2", "heading 2", "<w:basedOn w:val=\"Normal\"/><w:pPr><w:outlineLvl w:val=\"1\"/></w:pPr><w:rPr><w:b/></w:rPr>") +
+          style("paragraph", "MyHead", "My Head", "<w:basedOn w:val=\"Heading2\"/>") +
+          style("paragraph", "TOCHead", "TOC Heading", "<w:basedOn w:val=\"Heading2\"/><w:pPr><w:outlineLvl w:val=\"9\"/></w:pPr>") +
+          style("paragraph", "Quote", "Quote", "<w:basedOn w:val=\"Normal\"/><w:rPr><w:i/></w:rPr>") + style("paragraph", "Quote2", "Quote 2", "<w:basedOn w:val=\"Quote\"/><w:rPr><w:b/></w:rPr>") +
+          style("character", "Strong", "Strong", "<w:rPr><w:b/></w:rPr>") + style("character", "Emphasis", "Emphasis", "<w:rPr><w:i/></w:rPr>") +
+          style("character", "Hyperlink", "Hyperlink", "<w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr>") + "</w:styles>");
+    z.Add("word/document.xml", head + "<w:document " + w + "><w:body>" + body + "<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/></w:sectPr></w:body></w:document>");
+    return z.Bytes();
+}
+
+// Each of the four programs opens only its own files.
+static void TestApart(const std::wstring& dir) {
+    Log(L"== Four programs");
+    SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+    g_doc.modified = false;
+    App real = ThisApp();
+    static const wchar_t* files[] = {L"word_sample.docx", L"excel_sample.xlsx", L"powerpoint_sample.pptx", L"pdf_journal.pdf"};
+    std::wstring wrong;
+    g_testApart = true;
+    for (int a = APP_DOC; a <= APP_PDF; ++a) {
+        SetThisApp((App)a);
+        for (int f = APP_DOC; f <= APP_PDF; ++f) {
+            std::wstring path = dir + L"\\" + files[f], want = std::wstring(AppName((App)f)) + L" \"" + path + L"\"";
+            g_started.clear();
+            if (a == f) { if (!OwnFile(path) || OpenElsewhere(path)) wrong += std::wstring(L" own file of ") + AppName((App)a); continue; }
+            if (!OpenPath(path, false) && g_started.empty()) wrong += std::wstring(L" ") + AppName((App)a) + L" with " + files[f] + L": nothing";
+            else if (g_started != want) wrong += std::wstring(L" ") + AppName((App)a) + L": " + g_started;
+        }
+        if (DeckOpen() || PdfOpen() || WorkbookOpen()) wrong += std::wstring(L" a window in ") + AppName((App)a);
+    }
+    SetThisApp(APP_DOC);
+    Check(wrong.empty(), L"a file of another kind goes to the program that is made for it" + wrong);
+    g_testApart = false;
+    SetThisApp(real);
+}
+
+static void TestReading(const std::wstring& dir) {
+    Log(L"== Headings, links and bold text while reading");
+    auto run = [](const std::string& t, const std::string& pr = "") { return "<w:r>" + (pr.empty() ? "" : "<w:rPr>" + pr + "</w:rPr>") + "<w:t xml:space=\"preserve\">" + t + "</w:t></w:r>"; };
+    auto para = [](const std::string& runs, const std::string& style = "") { return "<w:p>" + (style.empty() ? "" : "<w:pPr><w:pStyle w:val=\"" + style + "\"/></w:pPr>") + runs + "</w:p>"; };
+    const std::string brk = "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>";
+    auto field = [&](const std::string& code, const std::string& text) {
+        return "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\">" + code + "</w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>" + run(text) + "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
+    };
+    std::string data = TestDocx(
+        para(run("First head"), "MyHead") + para(run("Plain line")) +
+        para(run("Plain start, then ") + run("bold words", "<w:b/>") + run(" and ") + run("italic", "<w:i/>") + run(" and ") + run("under", "<w:u w:val=\"single\"/>") + run(".")) +
+        para(run("See ") + "<w:hyperlink r:id=\"rId2\">" + run("our site", "<w:rStyle w:val=\"Hyperlink\"/>") + "</w:hyperlink>" + run(" for more.")) +
+        para(run("Go to ") + field(" HYPERLINK &quot;https://example.org/old&quot; ", "old link") + run(" now")) +
+        para(run("Quoted ") + run("strong", "<w:rStyle w:val=\"Strong\"/>") + run(" not", "<w:i w:val=\"0\"/>"), "Quote") + para(run("Both"), "Quote2") + para(run("Contents"), "TOCHead") + brk +
+        para(run("Second page")) + "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"2000\"/><w:gridCol w:w=\"2000\"/></w:tblGrid><w:tr><w:tc>" + para(run("Head", "<w:b/>")) + "</w:tc><w:tc>" +
+        para(run("See ") + "<w:hyperlink r:id=\"rId2\">" + run("site") + "</w:hyperlink>") + "</w:tc></w:tr></w:tbl>" + para(run("Second page end")) + brk + para(run("Third page")) + para(run("Third ") + run("end", "<w:rStyle w:val=\"Strong\"/>")));
+    std::wstring file = dir + L"\\reading.docx", saved = dir + L"\\reading_saved.docx";
+    WriteWhole(file, {&data});
+    SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+    SayFormat(true);
+    Check(OpenPath(file, false), L"the document opens");
+    Check(g_lastSpoken.find(L"Heading level 2") != std::wstring::npos, L"opening a document that begins with a heading: " + g_lastSpoken);
+    auto key = [](WPARAM k, bool ctrl = false) {
+        g_lastSpoken.clear();
+        BYTE was[256], now[256];
+        GetKeyboardState(was);
+        memcpy(now, was, sizeof now);
+        if (ctrl) now[VK_CONTROL] = now[VK_LCONTROL] = 0x80;
+        SetKeyboardState(now);
+        SendMessageW(g_edit, WM_KEYDOWN, k, 0);
+        SetKeyboardState(was);
+        return g_lastSpoken;
+    };
+    auto is = [&](const std::wstring& got, const std::wstring& want, const wchar_t* what) { Check(got == want, std::wstring(what) + L": \"" + got + L"\"" + (got == want ? L"" : L", not \"" + want + L"\"")); };
+    // by lines
+    SetCaret(0);
+    is(key(VK_DOWN), L"", L"a plain line is left to the screen reader");
+    is(key(VK_DOWN), L"Plain start, then bold  bold words not bold  and italic  italic not italic  and underlined  under not underlined  .", L"bold, italic and underlined");
+    is(key(VK_DOWN), L"See link  our site out of link  for more.", L"a link");
+    is(key(VK_DOWN), L"Go to link  old link out of link  now", L"a link written as a field");
+    is(key(VK_DOWN), L"italic  Quoted bold  strong not bold not italic  not", L"letters that get their look from styles");
+    is(key(VK_DOWN), L"bold italic  Both", L"a style based on another");
+    is(key(VK_DOWN), L"bold  Contents", L"the heading of a list of contents is no heading");
+    is(key(VK_UP), L"bold italic  Both", L"and up again");
+    SetCaret((LONG)EditorText().find(L"Plain line"));
+    is(key(VK_UP), L"heading level 2  First head", L"a heading whose style is based on that of another");
+    // by words and letters
+    LONG at = (LONG)EditorText().find(L"then bold");
+    SetCaret(at);
+    is(key(VK_RIGHT, true), L"bold  bold", L"Ctrl+Right to a bold word");
+    is(key(VK_RIGHT, true), L"", L"Ctrl+Right to the next bold word");
+    is(key(VK_RIGHT, true), L"not bold  and", L"Ctrl+Right out of the bold words");
+    SetCaret((LONG)EditorText().find(L"our site") - 1);
+    is(key(VK_RIGHT), L"link  o", L"Right into a link");
+    is(key(VK_RIGHT), L"", L"Right inside the link");
+    SetCaret((LONG)EditorText().find(L" for more"));
+    is(key(VK_LEFT), L"link  e", L"Left into a link");
+    SetCaret(0);
+    is(key(VK_DOWN, true), L"", L"Ctrl+Down to a plain paragraph");
+    Check(Caret() == (LONG)EditorText().find(L"Plain line"), L"Ctrl+Down goes to the beginning of the next paragraph");
+    key(VK_DOWN, true);
+    Check(Caret() == (LONG)EditorText().find(L"Plain start") && g_lastSpoken.find(L"bold  bold words") != std::wstring::npos, L"Ctrl+Down says how the paragraph looks: " + g_lastSpoken);
+    // without the formats, headings and links stay
+    SayFormat(false);
+    SetCaret((LONG)EditorText().find(L"Plain line"));
+    is(key(VK_DOWN), L"", L"bold words, with the formats switched off in Preferences");
+    is(key(VK_DOWN), L"See link  our site out of link  for more.", L"a link, with the formats switched off");
+    SayFormat(true);
+    // the keys through the document
+    Check(g_doc.PageCount() == 3, L"three pages");
+    is(key(VK_END, true), L"Page 3. Third bold  end", L"Ctrl+End");
+    Check(g_page == 2 && Caret() == (LONG)EditorText().size(), L"Ctrl+End goes to the end of the document");
+    key(VK_HOME, true);
+    Check(g_page == 0 && Caret() == 0 && g_lastSpoken == L"Page 1. Heading level 2  First head", L"Ctrl+Home goes to the beginning of the document: " + g_lastSpoken);
+    HandleCommand(IDM_NAV_NEXTPAGE);
+    HandleCommand(IDM_NAV_NEXTPAGE);
+    Check(g_page == 2 && Caret() == 0, L"Ctrl+Page Down goes from page to page: " + g_lastSpoken);
+    HandleCommand(IDM_NAV_NEXTPAGE);
+    Check(g_page == 2 && Caret() == (LONG)EditorText().size() && g_lastSpoken.find(L"the end of the document") != std::wstring::npos, L"Ctrl+Page Down on the last page goes to its end: " + g_lastSpoken);
+    HandleCommand(IDM_NAV_PREVPAGE);
+    HandleCommand(IDM_NAV_PREVPAGE);
+    SetCaret(5);
+    HandleCommand(IDM_NAV_PREVPAGE);
+    Check(g_page == 0 && Caret() == 0 && g_lastSpoken.find(L"the beginning of the document") != std::wstring::npos, L"Ctrl+Page Up on the first page goes to its beginning: " + g_lastSpoken);
+    auto end = [] { SetCaret((LONG)EditorText().size()); };
+    auto on = [&](int page, bool atEnd, const wchar_t* what) { Check(g_page == page && Caret() == (atEnd ? (LONG)EditorText().size() : 0), std::wstring(what) + L": page " + std::to_wstring(g_page + 1) + L", " + std::to_wstring(Caret())); };
+    end(); key(VK_RIGHT); on(1, false, L"Right at the end of a page");
+    key(VK_LEFT); on(0, true, L"Left at the beginning of a page");
+    key(VK_RIGHT, true); on(1, false, L"Ctrl+Right at the end of a page");
+    key(VK_LEFT, true); on(0, true, L"Ctrl+Left at the beginning of a page");
+    key(VK_NEXT); on(1, false, L"Page Down on the last line");
+    key(VK_PRIOR); Check(g_page == 0 && Caret() > 0, L"Page Up on the first line");
+    end(); key(VK_DOWN, true); on(1, false, L"Ctrl+Down in the last paragraph of a page");
+    key(VK_UP, true); Check(g_page == 0 && Caret() > 0, L"Ctrl+Up at the beginning of a page: " + std::to_wstring(Caret()));
+    key(VK_END, true); key(VK_RIGHT); on(2, true, L"the end of the document is the end");
+    key(VK_HOME, true); key(VK_LEFT); on(0, false, L"the beginning is the beginning");
+    // in a table
+    HandleCommand(IDM_NAV_NEXTPAGE);
+    HandleCommand(IDM_NAV_NEXTTABLE);
+    HandleCommand(IDM_NAV_CELLRIGHT);
+    Check(g_lastSpoken.find(L"See link  site out of link") != std::wstring::npos, L"a link in a cell: " + g_lastSpoken);
+    HandleCommand(IDM_NAV_CELLLEFT);
+    Check(g_lastSpoken.find(L"bold  Head") != std::wstring::npos, L"a bold cell: " + g_lastSpoken);
+    ShowPage(0, 0, 0);
+    // the looks from styles are not written into the file
+    auto xml = [&] { std::string x; zipx::Reader z; return SaveTo(saved) && z.Open(saved) && z.Read("word/document.xml", x) ? x : std::string(); };
+    std::string before, x = xml();
+    { zipx::Reader z; if (z.Open(file)) z.Read("word/document.xml", before); }
+    auto body = [](std::string s) {
+        const std::string mark = "<w:r><w:lastRenderedPageBreak/></w:r>";  // where the pages begin, for the next opening
+        for (size_t m; (m = s.find(mark)) != std::string::npos;) s.erase(m, mark.size());
+        size_t a = s.find("<w:body>"), b = s.find("<w:sectPr"); return a == std::string::npos || b == std::string::npos ? s : s.substr(a, b - a);
+    };
+    Check(!x.empty() && body(x) == body(before), L"saved without a change, the text of the file is the same");
+    SetCaret((LONG)EditorText().find(L"Quoted "));
+    Type(L"X");
+    x = xml();
+    size_t p = x.find("XQuoted"), e = x.find("</w:p>", p == std::string::npos ? 0 : p);
+    std::string q = p == std::string::npos ? "" : x.substr(p, e - p);
+    Check(q.find("<w:b/>") != std::string::npos && q.find("<w:i w:val=\"0\"/>") != std::string::npos && x.rfind("Quote\"", p) != std::string::npos, L"an edited paragraph keeps what differs from its style: " + Utf8ToWide(q));
+    OpenPath(saved, true);
+    SetCaret((LONG)EditorText().find(L"now"));
+    is(key(VK_DOWN), L"italic  XQuoted bold  strong not bold not italic  not", L"and reads the same when it is opened again");
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
     g_doc.modified = false;
 }
@@ -1578,6 +1757,8 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestLetters();
     TestSort();
     TestAnnouncements();
+    TestReading(workDir);
+    TestApart(workDir);
     TestWorkbooks(workDir, Check);
     TestSlides(workDir, Check);
     TestPdf(workDir, Check);

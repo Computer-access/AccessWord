@@ -31,7 +31,7 @@ jobs:
         with:
           name: program
           path: |
-            build/AccessWord.exe
+            build/*.exe
             build/nvdaControllerClient64.dll
           retention-days: 1
 

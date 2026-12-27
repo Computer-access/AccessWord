@@ -106,7 +106,7 @@ class Package:
         self.data = os.path.join(os.environ["LOCALAPPDATA"], "Packages", self.family)
         self.kept = os.path.join(self.data, "LocalCache", "Roaming", "AccessWord")
 
-    def start(self, arguments="", wait=True):
+    def start(self, arguments="", wait=True, app="App"):
         """As the Start menu does it. Gives the process."""
         send(0x87, 0, 0)  # F24: whoever had the last key may bring a program to the front
         send(0x87, 0, 2)
@@ -115,7 +115,7 @@ class Package:
         o, pid = P(), w.DWORD()
         ctypes.windll.ole32.CoCreateInstance(guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"), None, 4, guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), ctypes.byref(o))
         ctypes.windll.ole32.CoAllowSetForegroundWindow(o, None)
-        r = Com(o).call(3, self.family + "!App", arguments, 0, ctypes.byref(pid), types=(w.LPCWSTR, w.LPCWSTR, ctypes.c_int, P))
+        r = Com(o).call(3, self.family + "!" + app, arguments, 0, ctypes.byref(pid), types=(w.LPCWSTR, w.LPCWSTR, ctypes.c_int, P))
         if r:
             raise SystemExit(f"FAIL  the program does not start: {r & 0xffffffff:08x}")
         p = Program(pid.value)
@@ -125,10 +125,10 @@ class Package:
 
     def ours(self):
         """The processes of this package."""
-        out = powershell("(Get-Process AccessWord -ErrorAction SilentlyContinue).Id -join ' '")
+        out = powershell("(Get-Process AccessWord, AccessibleSheet, AccessibleSlide, AccessiblePDF -ErrorAction SilentlyContinue).Id -join ' '")
         return [p for p in (Program(int(x)) for x in out.split()) if p.package() == self.full]
 
-    def open_with(self, path):
+    def open_with(self, path, app):
         """Open with this program, as from the menu of File Explorer. "" when Windows took it."""
         ending, classes = os.path.splitext(path)[1], r"Software\Classes"
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"{classes}\{ending}\OpenWithProgids") as x:
@@ -136,7 +136,7 @@ class Package:
         for name in names:
             try:
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"{classes}\{name}\Application") as x:
-                    if winreg.QueryValueEx(x, "AppUserModelID")[0] != self.family + "!App":
+                    if winreg.QueryValueEx(x, "AppUserModelID")[0] != self.family + "!" + app:
                         continue
             except OSError:
                 continue
@@ -206,6 +206,18 @@ class Program:
     def kill(self):
         k.TerminateProcess(self.h, 1)
         self.wait(5)
+
+
+def app_id(p):
+    n, b = w.UINT(300), ctypes.create_unicode_buffer(300)
+    k.GetApplicationUserModelId.argtypes = [P, ctypes.POINTER(w.UINT), w.LPWSTR]
+    return b.value if k.GetApplicationUserModelId(p.h, ctypes.byref(n), b) == 0 else ""
+
+
+def image(p):
+    n, b = w.DWORD(1000), ctypes.create_unicode_buffer(1000)
+    k.QueryFullProcessImageNameW.argtypes = [P, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    return os.path.basename(b.value) if k.QueryFullProcessImageNameW(p.h, 0, b, ctypes.byref(n)) else ""
 
 
 def front(h):
@@ -384,6 +396,7 @@ def files(package):
     plain = {".rtf": r"{\rtf1\ansi A short text.\par}", ".txt": "A short text.", ".md": "# A short text", ".csv": "Name,Marks\nAsha,81\n", ".tsv": "Name\tMarks\nAsha\t81\n"}
     like = {"word": "word_sample.docx", "sheet": "excel_sample.xlsx", "slides": "powerpoint_sample.pptx", "pdf": "pdf_journal.pdf",
             ".doc": "sample.doc", ".dot": "sample.doc", ".xls": "sample.xls", ".xlt": "sample.xls", ".ppt": "sample.ppt", ".pps": "sample.ppt", ".pot": "sample.ppt"}
+    apps = {g: (a[0], f"{package.title} {a[1]}", a[2]) for a in make_msix.APPS for g in a[4]}
     editor = {"word": " - Doc", "sheet": " - Sheet", "slides": " - Slide", "pdf": " - PDF"}
     for group, _, endings in make_msix.file_types():
         for e in endings:
@@ -394,19 +407,34 @@ def files(package):
             else:
                 shutil.copy(os.path.join(WORK, like.get(e) or like[group]), path)
             offered = package.handlers(e)
-            if not check(package.title in [n for n, _ in offered], f"{e}: File Explorer offers {package.title} (all: {[n for n, _ in offered]})"):
+            if not check(not [n for n, _ in offered if n.startswith(package.title) and n != apps[group][1]], f"{e}: and none of the other three"):
                 continue
-            r = package.open_with(path)
-            end, got = time.time() + 10, ""
+            if not check(apps[group][1] in [n for n, _ in offered], f"{e}: File Explorer offers {apps[group][1]} (all: {[n for n, _ in offered]})"):
+                continue
+            r = package.open_with(path, apps[group][0])
+            end, got, running = time.time() + 10, "", []
             while time.time() < end and not (os.path.basename(path) in got and editor[group] in got):
                 time.sleep(0.5)
-                got = " | ".join(t for p in package.ours() for _, t in p.windows())
+                running = package.ours()
+                got = " | ".join(t for p in running for _, t in p.windows())
             check(os.path.basename(path) in got and editor[group] in got, f"{e}: opens from File Explorer: {got} ({r})")
+            check([image(p) for p in running] == [apps[group][2]], f"{e}: in a program of its own: {[image(p) for p in running]}")
             if not got:
                 print("      ", powershell("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.Name + ': ' + $_.MainWindowTitle }) -join ' / '; (Get-Process AccessWord -ErrorAction SilentlyContinue).Count"))
             for p in package.ours():
                 p.kill()
             time.sleep(3)  # Windows closes the package first
+    # a file of another kind goes to the program that is made for it
+    path = os.path.join(documents(), "ಕಡತ sample.xlsx")
+    package.start(f'"{path}"', wait=False)
+    end = time.time() + 15
+    while time.time() < end and [image(p) for p in package.ours()] != ["AccessibleSheet.exe"]:
+        time.sleep(0.5)
+    got = [(image(p), app_id(p), [t for _, t in p.windows()]) for p in package.ours()]
+    check([g[:2] for g in got] == [("AccessibleSheet.exe", package.family + "!Sheet")], f"a workbook given to Doc opens in Sheet: {got}")
+    for p in package.ours():
+        p.kill()
+    time.sleep(3)
     # a double click
     path = os.path.join(documents(), "ಕಡತ sample.pptx")
     os.startfile(path)
@@ -479,7 +507,8 @@ def nvda(package):
     said("closing")
     for name, keys, words in (("excel_sample.xlsx", "down", "A2"), ("powerpoint_sample.pptx", "down", ""), ("pdf_journal.pdf", "down", ""),
                               ("sample.doc", "down", ""), ("sample.xls", "down", "A2"), ("sample.ppt", "down", "")):
-        p = package.start(f'"{os.path.join(WORK, name)}"')
+        app = "Sheet" if ".xls" in name else "Slide" if ".ppt" in name else "PDF" if ".pdf" in name else "App"
+        p = package.start(f'"{os.path.join(WORK, name)}"', app=app)
         time.sleep(4)
         said(f"{name} opens")
         key(keys, 1.5)
@@ -496,7 +525,7 @@ def shots(package):
                                            ("Water cycle.pptx", ["down"]), ("Library guide.pdf", ["down"])), 1):
         path = os.path.join(documents(), name)
         shutil.copy(os.path.join(ROOT, "store", "samples", name), path)
-        p = package.start(f'"{path}"')
+        p = package.start(f'"{path}"', app={".xlsx": "Sheet", ".pptx": "Slide", ".pdf": "PDF"}.get(os.path.splitext(name)[1], "App"))
         h = p.window(name)
         u.MoveWindow(h, 100, 60, 1600, 900, True)
         time.sleep(1)

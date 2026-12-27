@@ -1,4 +1,5 @@
-"""Draws the AccessWord icon (a white page on a blue rounded square) into src/app.ico.
+"""Draws the icons of the four programs into src: app.ico (Doc, a page on blue), sheet.ico (a grid on green),
+slide.ico (a slide on orange) and pdf.ico (a page with a band on red).
 
 No libraries needed. Run: python tools/make_icon.py
 """
@@ -21,18 +22,43 @@ def inside_round_rect(x, y, x0, y0, x1, y1, r):
     return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
 
 
-TOP = (59, 130, 246)      # blue
-BOTTOM = (67, 56, 202)    # indigo
 PAGE = (255, 255, 255)
-FOLD = (199, 210, 254)
-LINE = (129, 140, 248)
+# top, bottom, fold, line
+COLOURS = {
+    "app": ((59, 130, 246), (67, 56, 202), (199, 210, 254), (129, 140, 248)),
+    "sheet": ((34, 197, 94), (21, 101, 52), (187, 247, 208), (74, 180, 110)),
+    "slide": ((251, 146, 60), (194, 65, 12), (254, 215, 170), (240, 140, 80)),
+    "pdf": ((248, 113, 113), (153, 27, 27), (254, 202, 202), (225, 90, 90)),
+}
+KIND = "app"
 
 
 def sample(x, y):
     """Colour (r, g, b, a) at x, y in 0..1."""
+    TOP, BOTTOM, FOLD, LINE = COLOURS[KIND]
     if not inside_round_rect(x, y, 0.04, 0.04, 0.96, 0.96, 0.2):
         return (0, 0, 0, 0)
     c = lerp(TOP, BOTTOM, y) + (255,)
+    if KIND == "sheet":
+        if 0.18 <= x <= 0.82 and 0.22 <= y <= 0.78:
+            for g in (0.18, 0.39, 0.61, 0.82):
+                if abs(x - g) <= 0.022:
+                    return LINE + (255,)
+            for g in (0.22, 0.41, 0.59, 0.78):
+                if abs(y - g) <= 0.022:
+                    return LINE + (255,)
+            return (FOLD if y < 0.41 else PAGE) + (255,)
+        return c
+    if KIND == "slide":
+        if 0.16 <= x <= 0.84 and 0.26 <= y <= 0.74:
+            if 0.36 <= y <= 0.43 and 0.24 <= x <= 0.66:
+                return LINE + (255,)
+            if (0.53 <= y <= 0.57 or 0.63 <= y <= 0.67) and 0.24 <= x <= 0.76:
+                return FOLD + (255,)
+            return PAGE + (255,)
+        return c
+    if KIND == "pdf" and 0.18 <= x <= 0.82 and 0.52 <= y <= 0.72:
+        return LINE + (255,)
     px0, py0, px1, py1, fold = 0.27, 0.16, 0.73, 0.84, 0.14
     if px0 <= x <= px1 and py0 <= y <= py1:
         dx, dy = x - (px1 - fold), y - py0  # folded top-right corner
@@ -79,8 +105,10 @@ def dib(n, rows):
     return head + bytes(pix) + bytes(mask_row * n)
 
 
-def main():
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "app.ico")
+def draw(kind):
+    global KIND
+    KIND = kind
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", kind + ".ico")
     images = [dib(n, render(n)) for n in SIZES]
     data = struct.pack("<HHH", 0, 1, len(images))
     offset = 6 + 16 * len(images)
@@ -95,4 +123,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    for k in COLOURS:
+        draw(k)

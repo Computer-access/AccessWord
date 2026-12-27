@@ -1,6 +1,6 @@
-# Accessible Office 3.0.0 – handoff
+# Accessible Office 3.1.0 – handoff
 
-Accessible Office is the name of the program; its editors are Doc (documents), Sheet (workbooks) and Slide (presentations), and its reader is PDF. The
+Accessible Office is the name of the program; its four programs are Doc (documents), Sheet (workbooks), Slide (presentations) and PDF (a reader). The
 repository, `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and the version
 information's ProductName (used for signing) keep the first name, AccessWord, so that updates and settings go on working.
 Do not use "Access" as a name in the program: it is a trademark of Microsoft. (`AccessOffice.*` in the registry are internal ids of file kinds.)
@@ -10,8 +10,30 @@ Screen-reader friendly Word editor for very large books (1000–2000 pages). Pur
 MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1.0.0 was a plain RTF editor
 (fully replaced).
 
+## Four programs (3.1.0)
+- `AccessWord.exe` (Doc), `AccessibleSheet.exe`, `AccessibleSlide.exe` and `AccessiblePDF.exe` are linked from the same objects. Only their
+  resources differ (`APP_KIND` in `app.rc`): name, icon and `IDR_APPKIND`, which `ThisApp()` (`apps.cpp`) reads. A change is built into all four.
+- `OpenPath` begins with `OpenElsewhere`: a file of another kind is given to its own program (`StartApp`), started from the same folder, or by
+  Windows when they are parts of a Store package. Text for Doc from PDF goes as a temporary .docx with `--new-from`.
+- In Sheet, Slide and PDF the Word window exists but is never shown; closing the visible window ends the program (`WindowClosed`).
+- Settings: Doc `settings.ini`, the others `sheet.ini`, `slide.ini`, `pdf.ini`, at the first start copied from `settings.ini`. Each program offers
+  only the unsaved work of its own kind (`Ours` in `guard.cpp`).
+- In the self-test the program behaves as all four in one, except in `TestApart`.
+- The installer keeps the type names `AccessOffice.xlsx` ... of 3.0.0, so choices made in Windows go on working.
+
+## Reading (3.1.0)
+- An edit control can tell a screen reader nothing about headings, and NVDA asks for the look of letters only when its user turned that on. So
+  `ReadAfterKey` (main.cpp) reads a line, paragraph, word or letter itself when it has a heading, link, list sign or format to tell: one message
+  that interrupts, which comes 7 to 30 ms after NVDA began and takes its place. Anything plain is left to NVDA. Another screen reader
+  gets only the special parts. `looks.*` has the words; `LookAt` finds the look (TOM for Rich Edit, `OwnLook` for the own editor).
+- NVDA+Down in the page reads only that page and without these words (NVDA takes the text itself); F11 is for reading on.
+- Slide: `TellMove` with `Deck::LookRuns`, letters that stand out from their paragraph. PDF: `TellMove`, headings and links.
+- `Document::styleLook`: bold, italic ... from the styles, resolved when a file is opened. An unchanged paragraph is still saved byte for byte; a
+  changed one writes `w:val="0"` where it differs from its style (`LookOfPara`).
+- The keys at the edges of a page are at the top of the key handling in `EditMessage`.
+
 ## Build and test
-- `build.cmd` – finds GCC (PATH or MSYS2 folders), compiles `src\*.cpp` + `app.rc` to `build\AccessWord.exe`,
+- `build.cmd` – finds GCC (PATH or MSYS2 folders), compiles `src\*.cpp` and links the four programs in `build`,
   copies `lib\nvdaControllerClient64.dll`.
 - `test.cmd` – build, make `build\test\word_sample.docx` (`tests\make_word_like.py`, Word-style XML),
   run `AccessWord.exe --selftest <log> <folder>`, then open the saved files read-only in Word
@@ -178,7 +200,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 
 ## PowerPoint presentations (unreleased)
 - A window of its own (`AccessWordSlides`, `slideui.cpp`). `OpenPath` sends .pptx/.pptm/.ppsx/.potx to `OpenDeck`. One presentation
-  at a time. `NextWindow` (Ctrl+F6) and `WindowClosed` in `main.cpp` know the three windows; the program ends with the last one.
+  at a time. `WindowClosed` in `main.cpp` ends the program with it.
 - `slides.*` keeps the file as its parts (`Deck`). A part nobody changed is copied from the old zip as it was. A changed part is an XML
   tree (`xdom.*`) that keeps everything it does not know. `Edit(part)` copies the tree once per undo step, and a step keeps the old
   trees, so undo gives back exactly what was there. The self-test types in one title and compares all other parts byte for byte.
@@ -261,8 +283,9 @@ What the program takes from Windows, and what happens when it is missing or chan
 - `wordmore.*` works on the XML of the whole file: `Rework` in main.cpp saves to memory, changes the parts, loads them again and keeps the document for undo.
 - Spelling uses ISpellChecker; `g_spellTest` replaces it in the self-test.
 
-## Microsoft Store package (3.0.0)
-- `store/make_msix.py` packs `build\AccessWord.exe`, the NVDA DLL and the guide with `store/AppxManifest.xml.in`. The identity comes from
+## Microsoft Store package
+- One package with four applications (`APPS` in `make_msix.py`). `App` is Doc, the id of the one program of 3.0.0.
+- `store/make_msix.py` packs the four programs, the NVDA DLL and the guide with `store/AppxManifest.xml.in`. The identity comes from
   `store/identity.txt` or variables on GitHub; without it a test package is made. `.github/workflows/store.yml` builds, installs and uses it.
 - `store/filetypes.txt`: what File Explorer offers the program for. Add an ending there when the program can open a new kind of file, and
   change `store/STORE_LISTING.md`, which says what opens and what does not.

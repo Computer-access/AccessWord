@@ -16,7 +16,6 @@ BEGIN
         MENUITEM "&Print...\tCtrl+P",                IDX_PRINT
         MENUITEM "Workbook &Information...",         IDX_INFO
         MENUITEM "&Recent Files...\tCtrl+Shift+O",   IDG_RECENT
-        MENUITEM "Next &Window\tCtrl+F6",            IDX_WORD
         MENUITEM SEPARATOR
         MENUITEM "&Close Workbook\tCtrl+F4",         IDX_CLOSE
     END
@@ -133,7 +132,6 @@ BEGIN
     "C",        IDX_CHARTS,      VIRTKEY, ALT, SHIFT
     "M",        IDX_COMMENTS,    VIRTKEY, ALT, SHIFT
     "S",        IDX_SAVEAS,      VIRTKEY, CONTROL, SHIFT
-    VK_F6,      IDX_WORD,        VIRTKEY, CONTROL
     VK_F4,      IDX_CLOSE,       VIRTKEY, CONTROL
     "W",        IDX_CLOSE,       VIRTKEY, CONTROL
     "Z",        IDX_UNDO,        VIRTKEY, CONTROL

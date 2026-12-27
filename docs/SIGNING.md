@@ -1,6 +1,6 @@
 # Code signing
 
-Windows shows a warning ("unknown publisher", SmartScreen) for unsigned programs, so `AccessWord.exe` and the
+Windows shows a warning ("unknown publisher", SmartScreen) for unsigned programs, so the four programs and the
 installer should be signed. Two ways:
 
 ## 1. Free signing for open-source projects: SignPath Foundation (recommended)
@@ -17,15 +17,16 @@ hand in SignPath by an owner of the Computer-access organization; nothing is sig
 Steps (done once by the project owner):
 1. Apply at https://signpath.org/apply and link this repository.
 2. In SignPath, create two artifact configurations for the project:
-   - `binaries`: the zip contains `AccessWord.exe`; sign it (Authenticode), product name `AccessWord`.
+   - `binaries`: the zip contains `AccessWord.exe`, `AccessibleSheet.exe`, `AccessibleSlide.exe` and `AccessiblePDF.exe`; sign all four
+     (Authenticode), product name `AccessWord`.
    - `installer`: the zip contains `AccessibleOffice-Setup-*.exe`; sign it.
 3. Link SignPath to the GitHub repository (Trusted Build System: GitHub.com) and create an API token.
 4. In GitHub, repository Settings, Secrets and variables, Actions:
    - secret `SIGNPATH_API_TOKEN`
    - variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_POLICY_SLUG`
      (`test-signing` first, `release-signing` when approved)
-5. Publish a release with a new tag such as `v2.5.0`. The workflow builds, signs `AccessWord.exe`, builds the
-   installer from it, signs the installer and attaches it to the release.
+5. Publish a release with a new tag such as `v2.5.0`. The workflow builds, signs the programs, builds the
+   installer from them, signs the installer and attaches it to the release.
 
 Without the variables the workflow still builds everything, unsigned.
 
@@ -35,5 +36,5 @@ With an Authenticode certificate in your Windows certificate store and the Windo
     set SIGN_CERT_SHA1=<certificate thumbprint>
     sign.cmd
 
-It signs `build\AccessWord.exe` and, if present, `build\AccessibleOffice-Setup-*.exe`. `installer.cmd` runs it by
+It signs the four programs in `build` and, if present, `build\AccessibleOffice-Setup-*.exe`. `installer.cmd` runs it by
 itself when `SIGN_CERT_SHA1` or `CODESIGN_SHA1` is set.

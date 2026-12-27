@@ -156,6 +156,8 @@ public:
     void FormatParas(const TextAt& a, size_t from, size_t to, const std::function<void(Node& pPr, int n)>& f);
     CharLook LookAt(const TextAt& a, size_t pos) const;          // of the letter before pos, or of the paragraph
     std::vector<ParaLook> ParaLooks(const TextAt& a) const;
+    struct LookRun { size_t from, to; bool b, i, u, link; };       // letters that stand out from their paragraph, or a link
+    std::vector<LookRun> LookRuns(const TextAt& a) const;
     BodyLook Frame(const TextAt& a) const;
     // the same for any shape, also of the layout or master; o nullptr: the notes
     std::vector<ParaLook> Looks(int s, const Obj* o, const Node* body) const;

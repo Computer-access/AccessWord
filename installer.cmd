@@ -1,6 +1,6 @@
 @echo off
-rem Builds AccessWord and its installer. "installer.cmd --no-build" uses the build\AccessWord.exe that is there
-rem (GitHub uses it for the signed program). With SIGN_CERT_SHA1 or CODESIGN_SHA1 set, sign.cmd signs both files.
+rem Builds AccessWord and its installer. "installer.cmd --no-build" uses the programs in build\ that are there
+rem (GitHub uses it for the signed programs). With SIGN_CERT_SHA1 or CODESIGN_SHA1 set, sign.cmd signs all of them.
 setlocal EnableExtensions
 cd /d "%~dp0"
 set "SIGN="
@@ -30,5 +30,5 @@ if errorlevel 1 (
     exit /b 1
 )
 if defined SIGN call "%~dp0sign.cmd" || exit /b 1
-echo [OK] Installer created: %~dp0build\AccessibleOffice-Setup-3.0.0.exe
+echo [OK] Installer created: %~dp0build\AccessibleOffice-Setup-3.1.0.exe
 endlocal

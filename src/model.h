@@ -171,6 +171,10 @@ struct Document {
     std::map<std::string, int> headingStyles;     // styleId -> heading level
     std::map<std::string, int> styleList;         // styleId -> list type from the style
     std::set<std::string> styleIds;
+    struct StyleLook { uint8_t on = 0, off = 0; bool character = false; };  // bold, italic ... that a style gives (RF_...)
+    std::map<std::string, StyleLook> styleLook;   // styleId -> with what it takes from the style it is based on
+    std::string normalStyle;                      // of paragraphs without one
+    uint8_t LookOfPara(const std::string& styleId) const;  // "": the normal style; 0 for a heading
     std::map<int, std::vector<uint8_t>> numFormats;  // numId -> list type per level
     std::map<std::string, std::string> relTargets;   // rId -> target (resolved part name or URL)
     std::string relsPart, stylesPart, numberingPart, notesPart[2], commentsPart;

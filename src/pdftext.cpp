@@ -1264,12 +1264,17 @@ void FindEdges(Page& p, const std::vector<const Page*>& near) {
         return v;
     };
     if (p.tagged) return;  // the file itself says what is only decoration
+    std::map<int, size_t> sizes;  // letters much larger than those of the page are a heading ("Chapter 3"), wherever they stand
+    for (auto& x : p.paras) sizes[(int)std::lround(x.size * 2)] += x.text.size();
+    int main = 0;
+    size_t most = 0;
+    for (auto& s : sizes) if (s.second > most) { most = s.second; main = s.first; }
     std::vector<Para*> found;
     for (int side = 0; side < 2; ++side) {
         auto mine = ends(p, side == 0);
         for (size_t i = 0; i < mine.size(); ++i) {
             if (mine[i]->kind == K_EDGE) continue;
-            if (mine[i]->text.size() > 120 || !mine[i]->breaks.empty()) break;
+            if (mine[i]->text.size() > 120 || !mine[i]->breaks.empty() || mine[i]->size * 2 > main * 1.25) break;
             std::wstring key = EdgeKey(mine[i]->text);
             bool same = false;
             for (const Page* q : near) if (q) for (const Para* x : ends(*q, side == 0)) if (std::fabs(x->top - mine[i]->top) < 4 && x->text.size() <= 140 && EdgeKey(x->text) == key) same = true;

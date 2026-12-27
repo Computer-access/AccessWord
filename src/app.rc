@@ -7,7 +7,31 @@
 #include "quick.rc"
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
+// The four programs differ only here; build.cmd compiles this file once for each (App in apps.h).
+#ifndef APP_KIND
+#define APP_KIND 0
+#endif
+#if APP_KIND == 1
+#define APP_TITLE_STR "Accessible Office Sheet"
+#define APP_EXE_STR   "AccessibleSheet.exe"
+IDI_APP ICON "sheet.ico"
+#elif APP_KIND == 2
+#define APP_TITLE_STR "Accessible Office Slide"
+#define APP_EXE_STR   "AccessibleSlide.exe"
+IDI_APP ICON "slide.ico"
+#elif APP_KIND == 3
+#define APP_TITLE_STR "Accessible Office PDF"
+#define APP_EXE_STR   "AccessiblePDF.exe"
+IDI_APP ICON "pdf.ico"
+#else
+#define APP_TITLE_STR "Accessible Office Doc"
+#define APP_EXE_STR   "AccessWord.exe"
 IDI_APP ICON "app.ico"
+#endif
+IDR_APPKIND RCDATA
+BEGIN
+    APP_KIND
+END
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION APP_VERSION_NUM
@@ -20,11 +44,11 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "Computer Access group"
-            VALUE "FileDescription", "Accessible Office"
+            VALUE "FileDescription", APP_TITLE_STR
             VALUE "FileVersion", APP_VERSION_STR
             VALUE "ProductName", "AccessWord"
             VALUE "ProductVersion", APP_VERSION_STR
-            VALUE "OriginalFilename", "AccessWord.exe"
+            VALUE "OriginalFilename", APP_EXE_STR
         END
     END
     BLOCK "VarFileInfo"
@@ -43,13 +67,6 @@ BEGIN
         MENUITEM "Save &As...\tCtrl+Shift+S",    IDM_FILE_SAVEAS
         MENUITEM "Save As PD&F...",              IDM_PDF_SAVE
         MENUITEM "Loc&k with a Password...",     IDG_PASSWORD
-        MENUITEM SEPARATOR
-        MENUITEM "New &Excel Workbook",          IDM_BOOK_NEW
-        MENUITEM "Open Exce&l Workbook...", IDM_BOOK_OPEN
-        MENUITEM "New Po&werPoint Presentation",  IDM_DECK_NEW
-        MENUITEM "Open PowerPo&int Presentation...", IDM_DECK_OPEN
-        MENUITEM "Open P&DF File...",            IDM_PDF_OPEN
-        MENUITEM "Nex&t Window\tCtrl+F6",        IDM_BOOK_SWITCH
         MENUITEM SEPARATOR
         MENUITEM "Page Set&up...",               IDM_FILE_PAGESETUP
         MENUITEM "&Print...\tCtrl+P",            IDM_FILE_PRINT
@@ -224,7 +241,6 @@ BEGIN
     "P",        IDM_INS_PICTURE,     VIRTKEY, CONTROL, SHIFT
     VK_F2,      IDM_INS_COMMENT,     VIRTKEY, SHIFT
     "M",        IDM_NAV_NEXTCOMMENT, VIRTKEY, ALT, SHIFT
-    VK_F6,      IDM_BOOK_SWITCH,     VIRTKEY, CONTROL
     "S",        IDM_FILE_SAVE,       VIRTKEY, CONTROL
     "S",        IDM_FILE_SAVEAS,     VIRTKEY, CONTROL, SHIFT
     "Z",        IDM_EDIT_UNDO,       VIRTKEY, CONTROL
@@ -415,7 +431,7 @@ BEGIN
     PUSHBUTTON      "Cancel", IDCANCEL, 163, 54, 50, 14
 END
 
-IDD_PREFS DIALOGEX 0, 0, 260, 136
+IDD_PREFS DIALOGEX 0, 0, 260, 150
 STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Preferences"
 FONT 9, "Segoe UI"
@@ -423,13 +439,14 @@ BEGIN
     AUTOCHECKBOX    "&Down arrow on the last line opens the next page", IDC_PREF_ARROW, 7, 7, 246, 10
     AUTOCHECKBOX    "&Announce the page number", IDC_PREF_ANNOUNCE, 7, 21, 246, 10
     AUTOCHECKBOX    "&Open documents at the last read page", IDC_PREF_RESUME, 7, 35, 246, 10
-    AUTOCHECKBOX    "&Use Doc's own page editor instead of the one in Windows", IDC_PREF_OWN, 7, 49, 246, 10
-    LTEXT           "Editor &font:", -1, 7, 70, 60, 10
-    EDITTEXT        IDC_PREF_FONT, 70, 68, 120, 13, ES_AUTOHSCROLL
-    LTEXT           "Font &size:", -1, 7, 88, 60, 10
-    EDITTEXT        IDC_PREF_SIZE, 70, 86, 40, 13, ES_AUTOHSCROLL | ES_NUMBER
-    DEFPUSHBUTTON   "OK", IDOK, 144, 114, 50, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 203, 114, 50, 14
+    AUTOCHECKBOX    "Say &bold, italic, underlined ... while reading", IDC_PREF_FORMAT, 7, 49, 246, 10
+    AUTOCHECKBOX    "&Use Doc's own page editor instead of the one in Windows", IDC_PREF_OWN, 7, 63, 246, 10
+    LTEXT           "Editor &font:", -1, 7, 84, 60, 10
+    EDITTEXT        IDC_PREF_FONT, 70, 82, 120, 13, ES_AUTOHSCROLL
+    LTEXT           "Font &size:", -1, 7, 102, 60, 10
+    EDITTEXT        IDC_PREF_SIZE, 70, 100, 40, 13, ES_AUTOHSCROLL | ES_NUMBER
+    DEFPUSHBUTTON   "OK", IDOK, 144, 128, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 203, 128, 50, 14
 END
 
 IDD_TEXT DIALOGEX 0, 0, 300, 200
