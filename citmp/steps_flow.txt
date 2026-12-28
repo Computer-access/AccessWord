@@ -1,0 +1,26 @@
+!start
+!lines 1 38
+up
+up
+up
+up
+up
+up
+up
+down
+down
+down
+ctrl+pgup
+end
+down
+down
+ctrl+end
+'Line in the last page
+ctrl+pgup
+'X
+enter
+'Y
+enter
+down
+ctrl+end
+!kill
