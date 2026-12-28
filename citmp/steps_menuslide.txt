@@ -1,25 +1,31 @@
 !start slide build\test\powerpoint_sample.pptx
-apps
-down
-down
-esc
 down
 enter
 down
 apps
-down
 down
 enter
 !say in the text
 apps
+down
 down
 esc
 shift+end
 shift+f10
 down
 esc
+end
+apps
+down
 esc
+ctrl+pgdn
 !rclick 0.7 0.5
 down
+esc
+down
+enter
+!say in a table
+apps
+esc
 esc
 !killall

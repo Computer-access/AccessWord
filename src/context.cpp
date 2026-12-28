@@ -140,7 +140,7 @@ static void DialogListMenu(HWND list, HWND dlg, POINT at) {
     line.resize(n > 0 ? n : 0);
     ContextMenu m;
     LRESULT usual = SendMessageW(dlg, DM_GETDEFID, 0, 0);
-    if (HIWORD(usual) == DC_HASDEFID && k >= 0) { HWND b = GetDlgItem(dlg, LOWORD(usual)); if (b && IsWindowEnabled(b) && LOWORD(usual) != IDCANCEL) m.Add(LOWORD(usual), LabelOf(b) + L"\tEnter"); }
+    if (HIWORD(usual) == DC_HASDEFID && k >= 0) { HWND b = GetDlgItem(dlg, LOWORD(usual)); if (b && IsWindowEnabled(b) && LOWORD(usual) != IDCANCEL) m.Add(LOWORD(usual), (LabelOf(b) == L"OK" ? L"&Choose This Line" : LabelOf(b)) + L"\tEnter"); }
     size_t first = m.items.size();
     for (HWND b = GetWindow(dlg, GW_CHILD); b; b = GetWindow(b, GW_HWNDNEXT)) {
         wchar_t c[20] = L"";

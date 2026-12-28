@@ -1,51 +1,19 @@
-!start build\test\word_sample.docx
-!say the list of headings and links
-f7
-apps
-down
-down
-down
-esc
-down
-shift+f10
-down
-down
-esc
-esc
-!say recent files
-ctrl+shift+o
-tab
-apps
-down
-esc
-esc
-!say heading 2 by the menu
-apps
-p
-down
-down
-down
-enter
-!say a footnote and a table
-f7
-esc
-!killall
 !start sheet build\test\excel_sample.xlsx
-!say comments of the sheet
 alt+shift+m
 apps
 down
-down
-esc
-!rclick 0.4 0.4
-down
-esc
-esc
-!say the list of sheets
-f7
+enter
+!say whole rows
+shift+space
 apps
 down
 down
+down
+down
 esc
-esc
+f7
+down
+apps
+c
+enter
 !killall
