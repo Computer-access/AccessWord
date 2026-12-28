@@ -72,11 +72,21 @@ static void TestLines() {
     Key(VK_DELETE);
     got = All(&c);
     Check(got == want && c == at, L"Delete at the end of a page brings the next line" + Differ(got, want));
+    ShowWindow(g_main, SW_SHOWNOACTIVATE);  // an edit box moves by what it shows
+    UpdateWindow(g_main);
     ShowPage(1, 0, 0);
-    Key(VK_UP);
-    LONG last = (LONG)SendMessageW(g_edit, EM_EXLINEFROMCHAR, 0, Caret());
-    Key(VK_UP);
-    Check(g_page == 0 && SendMessageW(g_edit, EM_EXLINEFROMCHAR, 0, Caret()) == last - 1, L"Up goes line by line over the edge of a page");
+    std::wstring rows;
+    LONG row = 0;
+    bool each = true;
+    for (int i = 0; i < 5; ++i) {
+        Key(VK_UP);
+        LONG now = (LONG)SendMessageW(g_edit, EM_EXLINEFROMCHAR, 0, Caret());
+        each = each && g_page == 0 && (i == 0 || now == row - 1);
+        row = now;
+        rows += L" " + N(now + 1);
+    }
+    Check(each, L"Up goes line by line over the edge of a page: lines" + rows);
+    ShowWindow(g_main, SW_HIDE);
     // text put in at the top: the caret stays, and the page is set right when it leaves the line
     ShowPage(0, 0, 0);
     Type(L"New.\nAnd new.\nAnd again.\n");

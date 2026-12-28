@@ -1043,6 +1043,7 @@ LRESULT Editor::Message(UINT m, WPARAM w, LPARAM l) {
             TellSel();
             return 0;
         }
+        if ((w == VK_DOWN || w == VK_UP) && !ctrl) Base(EM_SCROLLCARET);  // an edit box counts from the last line it shows when the caret is below that
         if (w == VK_TAB && !ctrl) { dropTab = TabKey(shift); if (dropTab) { TellSel(); return 0; } break; }
         if ((ctrl && !shift && (w == 'C' || w == VK_INSERT))) { Copy(); return 0; }
         if ((ctrl && !shift && w == 'X') || (shift && !ctrl && w == VK_DELETE)) return Message(WM_CUT, 0, 0);
