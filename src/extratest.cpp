@@ -21,6 +21,7 @@
 #include "slidedraw.h"
 
 void TestQuick(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // quicktest.cpp
+void TestMenus(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // menutest.cpp
 void TestFlow(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // flowtest.cpp
 static void (*Check)(bool, const std::wstring&);
 static void Is(const std::wstring& got, const std::wstring& want, const std::wstring& what) {
@@ -504,6 +505,7 @@ void TestExtras(const std::wstring& dir, void (*check)(bool, const std::wstring&
     TestDeck(dir);
     TestSamples(dir);
     TestQuick(dir, check);
+    TestMenus(dir, check);
     TestFlow(dir, check);
     TestPrinter(dir);
 }

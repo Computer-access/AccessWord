@@ -61,6 +61,7 @@
 #define IDV_CELLRIGHT      44072
 #define IDV_CELLUP         44073
 #define IDV_CELLDOWN       44074
+#define IDV_COPYLINK       44075
 #define IDV_KEYS           44081
 #define IDV_ABOUT          44082
 

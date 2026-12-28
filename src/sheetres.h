@@ -124,6 +124,7 @@
 #define IDX_CHARTS         42504
 #define IDX_COMMENTS       42505
 #define IDX_HEADS          42506
+#define IDX_OPENLINK       42508
 #define IDX_KEYS           42601
 #define IDX_ABOUT          42602
 

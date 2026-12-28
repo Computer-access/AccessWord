@@ -21,6 +21,8 @@
 #include "looks.h"
 #include "textacc.h"
 #include "apps.h"
+#include "context.h"
+#include "quickres.h"
 #include "quick.h"
 #include "oldopen.h"
 #include "chart.h"
@@ -1539,6 +1541,7 @@ static const wchar_t* kSlideKeys =
     L"A number and Enter: that slide\r\n"
     L"\r\nQuick work, in every window\r\n"
     L"Alt+Q: find a command. Type what you want to do, in English or Kannada, and press Enter\r\n"
+    L"Applications key, Shift+F10 or the right mouse button: a menu of what can be done with the slide, the object or the text\r\n"
     L"Ctrl+O: open any file (Word, Excel, PowerPoint, PDF, also the old .doc, .xls and .ppt).  Ctrl+Shift+O: recent files\r\n"
     L"F11: all slides as one text; Enter there goes to the place.  Alt+F7: spelling\r\n"
     L"F12: save as.  File menu, Lock with a Password: the file opens only with its password\r\n"
@@ -2211,8 +2214,70 @@ void SlideCommand(int id) {
     g_afterDialog = false;
 }
 
+// ---------------------------------------------------------------- the menu of the Applications key and the right mouse button
+static void AddTableItems(ContextMenu& m) { m.Sub(L"&Table", {IDP_ROWABOVE, IDP_ROWBELOW, IDP_COLLEFT, IDP_COLRIGHT, 0, IDP_DELROW, IDP_DELCOL, 0, IDP_HEADROW}); }
+void SlidesMenu(POINT p) {  // the list of slides
+    ContextMenu m;
+    m.Add({IDP_NEWSLIDE, IDP_NEWSLIDEAS, IDP_DUPSLIDE, IDP_DELSLIDE});
+    m.Line();
+    m.Add({IDP_CUT, IDP_COPY});
+    if (CountClipboardFormats() > 0) m.Add({IDP_PASTE});
+    m.Line();
+    m.Add({IDP_EARLIER, IDP_LATER, IDP_LAYOUT});
+    ContextItem hide;
+    hide.id = IDP_HIDE;
+    hide.checked = g_deck.Hidden(g_s);
+    m.items.push_back(hide);
+    m.Add({IDP_TRANSITION, IDP_BACKGROUND});
+    m.Line();
+    m.Add({IDP_READSLIDE, IDP_NOTES, IDP_COMMENT, IDP_SHOWHERE, IDG_COMMANDS});
+    m.Show(g_slideWin, p);
+}
+void ObjectMenu(POINT p) {  // the list of objects, and the picture of the slide
+    pp::Obj o;
+    bool notes = g_o == kNotes, there = !notes && NowObject(o), type = g_deck.CanType(Here());
+    ContextMenu m;
+    if (type || (there && o.kind == OB_TABLE)) m.Add({IDP_EDIT});
+    if (there) {
+        if (o.kind == OB_CHART) m.Add({IDP_CHARTDATA});
+        m.Add({IDP_ALT, IDP_PLACE, IDP_APPEAR});
+        m.Line();
+        m.Add({IDP_CUT, IDP_COPY});
+    } else if (notes) m.Add({IDP_COPY});
+    if (!notes && CountClipboardFormats() > 0) m.Add({IDP_PASTE});
+    if (there) {
+        m.Add({IDP_DUPLICATE, IDP_DELETE});
+        m.Line();
+        m.Add({IDP_EARLIER, IDP_LATER});
+        if (type) m.Sub(L"Te&xt", {IDP_BOLD, IDP_ITALIC, IDP_UNDERLINE, IDP_FONT, IDP_FONTSIZE, IDP_COLOR, 0, IDP_LEFT, IDP_CENTER, IDP_RIGHT, 0, IDP_LINK});
+    }
+    m.Line();
+    if (!notes) m.Sub(L"&Insert", {IDP_TEXTBOX, IDP_PICTURE, IDP_TABLE, IDP_CHART, IDP_SHAPE});
+    m.Add({IDP_COMMENT});
+    if (there) m.Add({IDP_DETAILS});
+    m.Add({IDP_WHERE, IDG_COMMANDS});
+    m.Show(g_slideWin, p);
+}
+static void ListMenu(HWND list, const POINT* at) {
+    ListsNow();
+    Awake();
+    POINT p;
+    if (at) {
+        LRESULT i = SendMessageW(list, LB_ITEMFROMPOINT, 0, MAKELPARAM(at->x, at->y));
+        if (!HIWORD(i) && LOWORD(i) != SendMessageW(list, LB_GETCURSEL, 0, 0)) {
+            SendMessageW(list, LB_SETCURSEL, LOWORD(i), 0);
+            SendMessageW(g_slideWin, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(list), LBN_SELCHANGE), (LPARAM)list);
+        }
+        p = *at;
+        ClientToScreen(list, &p);
+    } else p = ListPlace(list);
+    if (list == g_slideList) SlidesMenu(p); else ObjectMenu(p);
+}
+
 // ---------------------------------------------------------------- the three parts
 static LRESULT CALLBACK ListProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    POINT mouse;
+    if (ContextAsk ask = AsksMenu(h, m, w, l, mouse)) { if (ask != CA_MINE) ListMenu(h, ask == CA_MOUSE ? &mouse : nullptr); return 0; }
     bool slides = h == g_slideList;
     if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS | DLGC_WANTARROWS;
     if (m == WM_SETFOCUS && !g_autoTest) { g_asleep = h; Picture(); return 0; }
@@ -2370,7 +2435,49 @@ static struct SlideWords : TextSource {
     }
     size_t At(POINT p) override { return FromBox(g_shown, LOWORD(SendMessageW(g_slideText, EM_CHARFROMPOS, 0, MAKELPARAM(p.x, p.y)))); }
 } g_slideWords;
+void SlideTextMenu(const POINT* at) {
+    BackspaceNow();
+    ListsNow();
+    size_t a, b;
+    Selection(a, b);
+    if (at) { size_t c = g_slideWords.At(*at); if (a == b || c < a || c >= b) { EndTyping(); Select(c, c); a = b = c; } }
+    bool lock = GetWindowLongPtrW(g_slideText, GWL_STYLE) & ES_READONLY;
+    ContextSpelling word(lock ? std::wstring() : g_model, a, b);
+    ContextMenu m;
+    word.AddTo(m);
+    size_t x, y;
+    std::wstring link = g_o == kNotes || lock ? L"" : g_deck.LinkAt(Here(), a, x, y);
+    if (!link.empty()) { m.Add(IDP_LINK, L"Change the &Link...\tCtrl+K"); m.Line(); }
+    if (a != b) { if (!lock) m.Add({IDP_CUT}); m.Add({IDP_COPY}); }
+    if (!lock && IsClipboardFormatAvailable(CF_UNICODETEXT)) m.Add({IDP_PASTE});
+    if (!g_model.empty()) m.Add({IDP_SELALL});
+    m.Line();
+    if (!lock && g_o != kNotes) {
+        m.Add({IDP_BOLD, IDP_ITALIC, IDP_UNDERLINE, IDP_FONT, IDP_FONTSIZE, IDP_COLOR});
+        if (a != b && link.empty()) m.Add({IDP_LINK});
+        m.Line();
+        m.Sub(L"P&aragraph", {IDP_BULLETS, IDP_NUMBERING, IDP_LOWER, IDP_HIGHER, 0, IDP_EARLIER, IDP_LATER, 0, IDP_LEFT, IDP_CENTER, IDP_RIGHT, IDP_JUSTIFY});
+        if (g_r >= 0) AddTableItems(m);
+        m.Add({IDP_COMMENT});
+    }
+    m.Add({IDP_WHERE, IDG_COMMANDS});
+    POINT p;
+    if (at) { p = *at; ClientToScreen(g_slideText, &p); } else p = BelowInBox(g_slideText, g_slideWords.Where(b));
+    int id = m.Show(g_slideWin, p);
+    std::wstring with = word.Chosen(id);
+    if (!with.empty()) {
+        EndTyping();
+        if (Change(L"spelling", [&] { std::wstring no = g_deck.Replace(Here(), word.a, word.b, with); if (no.empty() && g_o != kNotes) Fit(g_deck, Here()); return no; })) {
+            FillText();
+            Select(word.a + with.size(), word.a + with.size());
+            SayAfter(L"Changed to " + with);
+        }
+    }
+    if (id == CX_LEARN) { SpellLearn(word.word); SayAfter(word.word + L" is in the dictionary."); }
+}
 static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    POINT mouse;
+    if (ContextAsk ask = AsksMenu(h, m, w, l, mouse)) { if (ask != CA_MINE) SlideTextMenu(ask == CA_MOUSE ? &mouse : nullptr); return 0; }
     LRESULT answer;
     if (TextMessage(h, m, w, l, answer)) return answer;
     if (g_bs.on && ((m == WM_TIMER && w == 1) || m == WM_KEYDOWN || m == WM_CHAR || m == WM_LBUTTONDOWN || m == WM_KILLFOCUS || m == WM_PASTE || m == WM_CUT)) {
@@ -2471,6 +2578,15 @@ static LRESULT CALLBACK ViewProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     if (m == WM_LBUTTONDBLCLK) { EnterObject(); return 0; }
+    if (m == WM_RBUTTONUP && g_deck.Count()) {
+        ListsNow();
+        SendMessageW(h, WM_LBUTTONDOWN, 0, l);
+        if (InText()) SetFocus(g_objList);
+        POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+        ClientToScreen(h, &p);
+        if (InSlides()) SlidesMenu(p); else ObjectMenu(p);
+        return 0;
+    }
     return DefWindowProcW(h, m, w, l);
 }
 

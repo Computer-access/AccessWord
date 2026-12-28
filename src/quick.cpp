@@ -355,6 +355,22 @@ INT_PTR CALLBACK SpellProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return FALSE;
 }
 }  // namespace
+// For one word. The speller stays: starting it takes a moment. It is not released at the end, when COM is gone.
+static Speller& OneSpeller() { static Speller* s = new Speller; return *s; }
+bool SpellWordAt(const std::wstring& t, size_t at, size_t& a, size_t& b) {
+    size_t p = std::min(at, t.size());
+    while (p > 0 && t[p - 1] >= 0x20) --p;  // from the beginning of the paragraph: what is a word depends on what is before it
+    while (NextWord(t, p, a, b) && a <= at) if (at <= b) return true;
+    return false;
+}
+bool SpellLook(const std::wstring& word, std::vector<std::wstring>& better) {
+    Speller& s = OneSpeller();
+    if (!s.Wrong(word)) return false;
+    better = s.Better(word);
+    return true;
+}
+void SpellLearn(const std::wstring& word) { OneSpeller().Learn(word); }
+
 std::wstring CheckSpelling(HWND owner, SpellDoc& d) {
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     Speller s;

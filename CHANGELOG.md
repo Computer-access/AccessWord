@@ -1,6 +1,16 @@
 # Changelog
 
 ## 3.2.0
+- A menu of what can be done at the cursor, in Doc, Sheet, Slide and PDF: the Applications key, Shift+F10 or the right mouse button. Up to 3.1.0 there
+  was none; everything was only in the menu bar and in shortcuts. Each item says its shortcut.
+  - Doc: on a word that is not in the dictionary the right spellings come first, and it can be added to the dictionary. Then cut, copy, paste, look,
+    paragraph and comment; on a link, a note, a chart or in a table also what belongs to it.
+  - Sheet: other items for one cell, several cells, whole rows and whole columns, a cell with a link, a comment or a list to choose from, and in the
+    box where a cell is written.
+  - Slide: for a slide, for each kind of object, and for the text and its tables. PDF: copy, find, go to, follow a link and more.
+  - In the lists of the program's own windows (comments, sheets, headings ...) the menu has what the buttons do, and Copy This Line.
+  - New in the menu bar too: Open the Link, Copy the Address of the Link, Delete Note or Object (Doc), Open the Link of This Cell (Sheet), Copy the
+    Address of the Link (PDF).
 - Doc: when a page is full, writing goes on by itself on the next one. Before, the page only got longer while one wrote, in both page editors; the text
   was divided into pages when the file was opened or with Repaginate.
   - The cursor goes along and "Page 2" is said. A short paragraph goes to the next page whole; one longer than half a page is divided between two words

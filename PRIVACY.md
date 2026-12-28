@@ -23,7 +23,7 @@ Windows keeps them with the app and deletes them when you remove the app. Your d
 - The Microsoft Store and Windows may collect information of their own, under Microsoft's privacy statement.
 
 ## Questions
-Write at https://github.com/Computer-access/AccessWord/issues. That page is public: do not write anything private there.
+Write at https://github.com/Computer-access/AccessibleOffice/issues. That page is public: do not write anything private there.
 
 ---
 
@@ -51,4 +51,4 @@ Accessible Office ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ 
 - Microsoft Store ಮತ್ತು Windows ತಮ್ಮದೇ ಮಾಹಿತಿ ಸಂಗ್ರಹಿಸಬಹುದು, ಅದು Microsoft ನ ನೀತಿಗೆ ಒಳಪಟ್ಟಿದೆ.
 
 ## ಪ್ರಶ್ನೆಗಳು
-https://github.com/Computer-access/AccessWord/issues ನಲ್ಲಿ ಬರೆಯಿರಿ. ಆ ಪುಟ ಎಲ್ಲರಿಗೂ ಕಾಣುತ್ತದೆ, ಖಾಸಗಿ ವಿಷಯ ಅಲ್ಲಿ ಬರೆಯಬೇಡಿ.
+https://github.com/Computer-access/AccessibleOffice/issues ನಲ್ಲಿ ಬರೆಯಿರಿ. ಆ ಪುಟ ಎಲ್ಲರಿಗೂ ಕಾಣುತ್ತದೆ, ಖಾಸಗಿ ವಿಷಯ ಅಲ್ಲಿ ಬರೆಯಬೇಡಿ.

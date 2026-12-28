@@ -172,6 +172,10 @@ BEGIN
         MENUITEM "&Edit Note or Object...\tShift+F8", IDM_REF_EDIT
         MENUITEM "&List of Notes...\tCtrl+F8",   IDM_REF_LIST
         MENUITEM "Chart &Data...\tCtrl+Shift+F8", IDM_REF_CHARTDATA
+        MENUITEM "Dele&te Note or Object",        IDM_REF_DELETE
+        MENUITEM SEPARATOR
+        MENUITEM "O&pen the Link",                IDM_REF_OPENLINK
+        MENUITEM "&Copy the Address of the Link", IDM_REF_COPYLINK
         MENUITEM SEPARATOR
         MENUITEM "Footnote &Options...",         IDM_REF_OPTIONS
         MENUITEM "Convert Footnotes to E&ndnotes", IDM_REF_TOENDNOTES
