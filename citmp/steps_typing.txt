@@ -1,0 +1,57 @@
+!start
+'Typed here one two three
+enter
+'ಕಾಲ ನ್ಯಾಯಶಾಸ್ತ್ರ ಕ್ಷಮೆ
+home
+right
+right
+ctrl+right
+left
+back
+back
+up
+home
+shift+end
+ctrl+b
+right
+left
+left
+ctrl+left
+ctrl+i
+'x
+down
+ctrl+1
+up
+down
+ctrl+z
+!kill
+!start build\test\word_sample.docx
+down
+down
+down
+down
+down
+down
+down
+down
+down
+down
+down
+down
+down
+down
+ctrl+end
+ctrl+home
+f11
+!wait 2
+down
+down
+down
+esc
+!killall
+!start build\test\format_table.docx
+down
+down
+right
+ctrl+alt+right
+!killall

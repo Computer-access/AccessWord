@@ -1,0 +1,33 @@
+!start build\test\format_sample.docx
+down
+ins+shift+q
+up
+down
+down
+down
+down
+ctrl+pgdn
+ctrl+pgup
+down
+down
+down
+ins+shift+w
+ins+shift+j
+up
+up
+down
+down
+ins+shift+q
+!wait 1
+ins+shift+q
+ins+shift+q
+ins+shift+q
+up
+up
+down
+!kill
+!start build\test\format_table.docx
+down
+ctrl+alt+right
+ctrl+alt+down
+!killall
