@@ -72,6 +72,11 @@ static void TestLines() {
     Key(VK_DELETE);
     got = All(&c);
     Check(got == want && c == at, L"Delete at the end of a page brings the next line" + Differ(got, want));
+    ShowPage(1, 0, 0);
+    Key(VK_UP);
+    LONG last = (LONG)SendMessageW(g_edit, EM_EXLINEFROMCHAR, 0, Caret());
+    Key(VK_UP);
+    Check(g_page == 0 && SendMessageW(g_edit, EM_EXLINEFROMCHAR, 0, Caret()) == last - 1, L"Up goes line by line over the edge of a page");
     // text put in at the top: the caret stays, and the page is set right when it leaves the line
     ShowPage(0, 0, 0);
     Type(L"New.\nAnd new.\nAnd again.\n");

@@ -695,6 +695,7 @@ void ShowPage(int page, LONG caret, int announce) {
     }
     SetCaret(caret);
     SendMessageW(g_edit, WM_SETREDRAW, TRUE, 0);
+    SendMessageW(g_edit, EM_SCROLLCARET, 0, 0);  // an edit box counts Up and Down from the last line it shows when the caret is below that
     InvalidateRect(g_edit, nullptr, TRUE);
     SendMessageW(g_edit, EM_SETEVENTMASK, 0, g_eventMask);
     g_busy = false;
