@@ -173,9 +173,9 @@ accessible office, screen reader, blind users, document editor, spreadsheet, Kan
 |---|---|
 | Pricing and availability | All markets, public, Free |
 | Category | Productivity |
-| Privacy policy URL | https://github.com/Computer-access/AccessWord/blob/main/PRIVACY.md (it is there once this work is merged) |
-| Website | https://github.com/Computer-access/AccessWord |
-| Support contact | https://github.com/Computer-access/AccessWord/issues |
+| Privacy policy URL | https://github.com/Computer-access/AccessibleOffice/blob/main/PRIVACY.md (it is there once this work is merged) |
+| Website | https://github.com/Computer-access/AccessibleOffice |
+| Support contact | https://github.com/Computer-access/AccessibleOffice/issues |
 | Copyright and trademark info | Free software under the GNU General Public License 3.0. Word, Excel and PowerPoint are trademarks of Microsoft. This app is not made or endorsed by Microsoft. |
 | Additional license terms | GNU General Public License 3.0: https://www.gnu.org/licenses/gpl-3.0.html |
 | What's new in this version | leave empty the first time |
@@ -208,4 +208,4 @@ How to test:
 4. PDF files open in the same way. File > Save As PDF makes one.
 5. A document can also be opened from File Explorer with Open with.
 
-No account and no internet connection are needed. With the free screen reader NVDA running, the app also speaks messages such as "Saved". Source code: https://github.com/Computer-access/AccessWord
+No account and no internet connection are needed. With the free screen reader NVDA running, the app also speaks messages such as "Saved". Source code: https://github.com/Computer-access/AccessibleOffice

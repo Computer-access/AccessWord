@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.2.0
+- A menu of what can be done at the cursor, in Doc, Sheet, Slide and PDF: the Applications key, Shift+F10 or the right mouse button. Up to 3.1.0 there
+  was none; everything was only in the menu bar and in shortcuts. Each item says its shortcut.
+  - Doc: on a word that is not in the dictionary the right spellings come first, and it can be added to the dictionary. Then cut, copy, paste, look,
+    paragraph and comment; on a link, a note, a chart or in a table also what belongs to it.
+  - Sheet: other items for one cell, several cells, whole rows and whole columns, a cell with a link, a comment or a list to choose from, and in the
+    box where a cell is written.
+  - Slide: for a slide, for each kind of object, and for the text and its tables. PDF: copy, find, go to, follow a link and more.
+  - In the lists of the program's own windows (comments, sheets, headings ...) the menu has what the buttons do, and Copy This Line.
+  - New in the menu bar too: Open the Link, Copy the Address of the Link, Delete Note or Object (Doc), Open the Link of This Cell (Sheet), Copy the
+    Address of the Link (PDF).
+- Doc: when a page is full, writing goes on by itself on the next one. Before, the page only got longer while one wrote, in both page editors; the text
+  was divided into pages when the file was opened or with Repaginate.
+  - The cursor goes along and "Page 2" is said. A short paragraph goes to the next page whole; one longer than half a page is divided between two words
+    and stays one paragraph in the file, on paper and in a copy.
+  - Text that is pasted, and lines put in further up, move what is below to the next pages too. A page break made with Ctrl+Enter stays where it is.
+  - Backspace at the top of such a page joins it with the page before, and Delete at its end brings the next line. Before, it only said "Top of Page 2".
+  - A text file with paragraphs longer than a page opens in pages too. Letters larger than 12 points count as larger.
+- Doc: a page break (Ctrl+Enter) in the middle or at the beginning of a line took away the text after it. It stays now.
+- Doc: with the program's own page editor, the up arrow at the top of a page went to the end of the page before and the next one then left out some
+  lines. It goes line by line.
+- Doc: an empty line at the end of a page is no longer lost with the program's own page editor.
+
 ## 3.1.0
 - Doc, Sheet, Slide and PDF are four programs of their own, each with its own window, its own place on the taskbar and in the Start
   menu ("Accessible Office Doc" and so on), its own icon and its own settings and recent files. Before, one program opened everything.
@@ -15,16 +38,6 @@
   - An update takes the old files, folder and Start menu entries away. The settings, recent files, last places and copies of unsaved
     work move to the new folder when a program is started for the first time.
   - A shortcut that you made yourself to the old program file has to be made again.
-- A menu of what can be done at the cursor, in Doc, Sheet, Slide and PDF: the Applications key, Shift+F10 or the right mouse button. Up to 3.0.0 there
-  was none; everything was only in the menu bar and in shortcuts. Each item says its shortcut.
-  - Doc: on a word that is not in the dictionary the right spellings come first, and it can be added to the dictionary. Then cut, copy, paste, look,
-    paragraph and comment; on a link, a note, a chart or in a table also what belongs to it.
-  - Sheet: other items for one cell, several cells, whole rows and whole columns, a cell with a link, a comment or a list to choose from, and in the
-    box where a cell is written.
-  - Slide: for a slide, for each kind of object, and for the text and its tables. PDF: copy, find, go to, follow a link and more.
-  - In the lists of the program's own windows (comments, sheets, headings ...) the menu has what the buttons do, and Copy This Line.
-  - New in the menu bar too: Open the Link, Copy the Address of the Link, Delete Note or Object (Doc), Open the Link of This Cell (Sheet), Copy the
-    Address of the Link (PDF).
 - Doc: the keys go through the whole document, not only the page that is in the editor.
   - Ctrl+Home and Ctrl+End go to the beginning and the end of the document. Before, they stayed on the page.
   - Ctrl+Page Down and Ctrl+Page Up go to the next and previous page as before; on the last page now to its end, on the first to its beginning.

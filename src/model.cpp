@@ -1,10 +1,12 @@
 #include "model.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cwctype>
 #include <set>
 
 #include "chart.h"
+#include "scripts.h"
 #include "table.h"
 
 bool SameFormat(const Run& a, const Run& b) {
@@ -281,26 +283,247 @@ std::wstring ObjDescription(const Document& d, int i, int number) {
 }
 
 // ---------------------------------------------------------------- pagination
+// Letters larger than usual take more room in both directions.
+static double SizeOf(const Run& r) { return r.halfPts > 24 ? r.halfPts / 24.0 : 1.0; }
+static double LineFactor(const Para& p) {
+    double f = 1;
+    for (auto& r : p.runs) if (r.kind == RK_TEXT) f = std::max(f, SizeOf(r));
+    if (p.line > 0) f *= p.line / 240.0;
+    return p.heading ? f * 1.5 : f;
+}
 static double ParaLines(const Para& p, int cpl) {
-    size_t chars = 0;
-    double extra = 0;
+    double chars = 0, extra = 0;
     for (auto& r : p.runs) {
         if (r.kind == RK_TEXT) {
-            chars += r.text.size();
+            chars += r.text.size() * SizeOf(r);
             for (wchar_t c : r.text) if (c == L'\v') extra += 1;
         } else if (r.kind == RK_OBJECT) {
             extra += 14;
         }
     }
-    double lines = (double)((chars + cpl - 1) / cpl);
-    if (lines < 1) lines = 1;
-    lines += extra;
-    if (p.line > 0) lines *= p.line / 240.0;
-    if (p.heading) lines = lines * 1.5 + 1.0;
+    double lines = std::max(1.0, std::ceil(chars / cpl)) + extra;
+    lines *= LineFactor(p);
+    if (p.heading) lines += 1.0;
     return lines + 0.35;  // space after a paragraph
 }
 
-void Paginate(Document& d, bool useWord) {
+static int CharsPerLine(const Document& d) { return std::max(20, std::max(1440, d.page.width - d.page.left - d.page.right) / 125); }
+double LinesPerPage(const Document& d) { return std::max(10.0, std::max(1440, d.page.height - d.page.top - d.page.bottom) / 290.0); }
+static double BlockLines(const Block& b, int cpl) {
+    if (!b.isTable) return ParaLines(b.p, cpl);
+    double lines = 0;
+    for (auto& row : b.t.rows) {
+        double rowMax = 1;
+        size_t cols = std::max<size_t>(1, row.size());
+        for (auto& cell : row) {
+            double c = 0;
+            for (auto& p : cell) c += ParaLines(p, std::max(8, (int)(cpl / cols)));
+            rowMax = std::max(rowMax, c);
+        }
+        lines += rowMax;
+    }
+    return lines + 0.5;
+}
+double PageLines(const Document& d, int page) {
+    double n = 0;
+    int cpl = CharsPerLine(d);
+    for (int i = d.PageBegin(page); i < d.PageEnd(page); ++i) n += BlockLines(d.blocks[i], cpl);
+    return n;
+}
+double LinesOf(const std::wstring& t, const Document& d) {
+    double n = 0;
+    size_t cpl = CharsPerLine(d);
+    for (size_t a = 0; a <= t.size();) {
+        size_t e = std::min(t.find(L'\r', a), t.size());
+        n += std::max<size_t>(1, (e - a + cpl - 1) / cpl) + 0.35;
+        for (size_t i = a; i < e; ++i) if (t[i] == L'\v') n += 1;
+        a = e + 1;
+    }
+    return n;
+}
+
+static long TextLength(const std::wstring& t) {
+    long n = 0;
+    for (wchar_t c : t) if (c >= 32 || c == L'\t' || c == L'\v' || c == L'\n') ++n;
+    return n;
+}
+long ParaLength(const Document& d, const Para& p, const Numbers& n) {
+    long len = 0;
+    for (auto& r : p.runs) len += r.kind == RK_TEXT ? TextLength(r.text) : (long)MarkerText(d, r, n).size();
+    return len;
+}
+static bool HardAfter(const Block& b) { return !b.isTable && (b.p.brAfter || (!b.p.sectPr.empty() && b.p.sectNewPage)); }
+bool SoftBreak(const Document& d, int page) {
+    if (page <= 0 || page >= d.PageCount()) return false;
+    int b = d.PageBegin(page);
+    return !d.blocks[b].First().brBefore && !HardAfter(d.blocks[b - 1]);
+}
+
+// ---- a paragraph on two pages
+void JoinPara(Para& a, const Para& b) {
+    for (auto& r : b.runs) {
+        if (!a.runs.empty() && a.runs.back().kind == RK_TEXT && r.kind == RK_TEXT && a.runs.back().link == r.link && SameFormat(a.runs.back(), r)) a.runs.back().text += r.text;
+        else a.runs.push_back(r);
+    }
+    a.brAfter = b.brAfter;
+    a.sectPr = b.sectPr;
+    a.sectNewPage = b.sectNewPage;
+    a.rbInside += b.rbInside;
+}
+static bool IsPart(const Document& d, size_t i) { return i > 0 && !d.blocks[i].isTable && d.blocks[i].p.cont && !d.blocks[i - 1].isTable; }
+bool AnyParts(const Document& d) {
+    for (int p = 1; p < d.PageCount(); ++p) if (IsPart(d, d.PageBegin(p))) return true;
+    return false;
+}
+static void Rewrite(Block& b) { b.dirty = true; b.raw.clear(); b.runChanges.clear(); b.paraChanged = false; }
+// Block i becomes the end of the one before it. The page starts are for the caller.
+static void JoinAt(Document& d, int i, const std::vector<Spot*>& keep) {
+    for (Spot* s : keep) {
+        if (s->block < i) continue;
+        if (s->block == i) s->off += ParaLength(d, d.blocks[i - 1].p, ComputeNumbers(d));
+        --s->block;
+    }
+    JoinPara(d.blocks[i - 1].p, d.blocks[i].p);
+    Rewrite(d.blocks[i - 1]);
+    d.blocks.erase(d.blocks.begin() + i);
+}
+static void DropEmptyPages(Document& d) {
+    for (int p = d.PageCount() - 1; p > 0; --p)
+        if (d.PageBegin(p) >= d.PageEnd(p)) { d.pageStart.erase(d.pageStart.begin() + p); d.wordPage.erase(d.wordPage.begin() + p); }
+}
+void JoinParts(Document& d, const std::vector<Spot*>& keep) {
+    if (!AnyParts(d)) return;
+    for (int p = d.PageCount() - 1; p > 0; --p) {
+        int b = d.PageBegin(p);
+        if (!IsPart(d, b)) continue;
+        JoinAt(d, b, keep);
+        for (int q = p + 1; q < d.PageCount(); ++q) --d.pageStart[q];  // this page begins with what came after the part
+    }
+    DropEmptyPages(d);
+}
+
+// Where p is full after some lines: the run and the place in it, after a space if there is one near, else between two letters.
+static bool CutPara(const Para& p, double room, int cpl, size_t& run, size_t& at) {
+    double lines = std::floor((room - 0.35) / LineFactor(p) + 1e-6), chars = 0, extra = 0;
+    if (lines < 1) return false;
+    std::wstring t;
+    std::vector<std::pair<size_t, size_t>> from;  // the place of each letter of t; a note or an object is one letter
+    bool full = false;
+    for (size_t k = 0; k < p.runs.size() && !full; ++k) {
+        const Run& r = p.runs[k];
+        if (r.kind != RK_TEXT) {
+            if (r.kind == RK_OBJECT) extra += 14;
+            full = std::ceil(chars / cpl) + extra > lines;
+            t += L'\xFFFC';
+            from.push_back({k, 0});
+            continue;
+        }
+        for (size_t i = 0; i < r.text.size(); ++i) {
+            chars += SizeOf(r);
+            if (r.text[i] == L'\v') extra += 1;
+            if (std::ceil(chars / cpl) + extra > lines) { full = true; from.push_back({k, i}); break; }
+            t += r.text[i];
+            from.push_back({k, i});
+        }
+        if (full) t += r.text.substr(from.back().second, 40);
+    }
+    if (!full) return false;
+    size_t n = from.size() - 1, c = n;  // the first letter without room
+    while (c > 0 && n - c < 300 && t[c - 1] != L' ' && t[c - 1] != L'\t' && t[c - 1] != L'\v') --c;
+    if (c == 0 || n - c >= 300) {
+        long a = (long)(n > 40 ? n - 40 : 0), b = (long)std::min(t.size(), n + 40);
+        std::vector<char> st = LetterStops(t, a, b);
+        for (c = n; c > (size_t)a && !st[c - a]; --c) {}
+        if (c == 0) return false;
+    }
+    run = from[c].first;
+    at = from[c].second;
+    return true;
+}
+struct PageCut { int block = 0; size_t run = 0, at = 0; bool inside = false; };  // the next page begins with this block, or inside it
+static bool CutOf(const Document& d, int page, double limit, PageCut& cut) {
+    int a = d.PageBegin(page), b = d.PageEnd(page), cpl = CharsPerLine(d);
+    double used = 0, all = LinesPerPage(d);
+    for (int k = a; k < b; ++k) {
+        const Block& q = d.blocks[k];
+        double n = BlockLines(q, cpl), room = limit - used;
+        used += n;
+        if (used <= limit + 1e-6) continue;
+        cut.block = k;
+        // Only a long paragraph is divided, and only one that is written again anyway: the original of the others stays as it is.
+        if (q.dirty && !q.isTable && !q.p.heading && n > all / 2 && (k == a || room > 2.5) && CutPara(q.p, room, cpl, cut.run, cut.at)) { cut.inside = true; return true; }
+        if (k > a) return true;
+        if (k + 1 >= b) return false;
+        cut.block = k + 1;
+        return true;
+    }
+    return false;
+}
+static long OffsetOf(const Document& d, const Para& p, size_t run, size_t at) {
+    Para q;
+    q.runs.assign(p.runs.begin(), p.runs.begin() + run);
+    return ParaLength(d, q, ComputeNumbers(d)) + (at ? TextLength(p.runs[run].text.substr(0, at)) : 0);
+}
+bool FindCut(const Document& d, int page, double limit, Spot& s) {
+    PageCut c;
+    if (!CutOf(d, page, limit, c)) return false;
+    s = {c.block, c.inside ? OffsetOf(d, d.blocks[c.block].p, c.run, c.at) : 0};
+    return true;
+}
+void FlowPages(Document& d, int page, double limit, Spot* keep) {
+    std::vector<Spot*> spots;
+    if (keep) spots.push_back(keep);
+    for (int p = page; p < d.PageCount(); ++p) {
+        PageCut c;
+        if (!CutOf(d, p, limit, c)) return;
+        if (c.inside) {
+            Block& x = d.blocks[c.block];
+            long off = OffsetOf(d, x.p, c.run, c.at);
+            Block y;
+            y.p = x.p;
+            y.p.runs.assign(x.p.runs.begin() + c.run, x.p.runs.end());
+            if (c.at) y.p.runs[0].text.erase(0, c.at);
+            y.p.cont = true;
+            y.p.brBefore = y.p.rbAtStart = false;
+            y.p.list = LT_NONE;  // no second sign or number
+            y.p.numId = 0;
+            y.p.indFirst = 0;
+            y.p.spBefore = 0;
+            y.p.rbInside = 0;
+            x.p.runs.resize(c.run + (c.at ? 1 : 0));
+            if (c.at) x.p.runs.back().text.resize(c.at);
+            x.p.brAfter = x.p.sectNewPage = false;
+            x.p.sectPr.clear();
+            x.p.rbInside = 0;
+            Rewrite(x);
+            for (Spot* s : spots) {
+                if (s->block > c.block) ++s->block;
+                else if (s->block == c.block && s->off >= off) { ++s->block; s->off -= off; }
+            }
+            d.blocks.insert(d.blocks.begin() + ++c.block, std::move(y));
+            for (int q = p + 1; q < d.PageCount(); ++q) ++d.pageStart[q];
+        }
+        d.modified = true;
+        if (p + 1 >= d.PageCount() || !SoftBreak(d, p + 1)) {
+            d.pageStart.insert(d.pageStart.begin() + p + 1, c.block);
+            d.wordPage.insert(d.wordPage.begin() + p + 1, d.wordPage[p] + 1);
+            for (int q = p + 2; q < d.PageCount(); ++q) d.wordPage[q] = std::max(d.wordPage[q], d.wordPage[q - 1] + 1);
+            limit = LinesPerPage(d);
+            continue;
+        }
+        limit = std::max(LinesPerPage(d), PageLines(d, p + 1));  // a page from Word can have a little more than the estimate
+        int was = d.PageBegin(p + 1);
+        d.pageStart[p + 1] = c.block;
+        if (IsPart(d, was) && was > c.block) {  // the rest of a paragraph whose beginning came along
+            JoinAt(d, was, spots);
+            for (int q = p + 2; q < d.PageCount(); ++q) --d.pageStart[q];
+        }
+    }
+}
+
+void Paginate(Document& d, bool useWord, Spot* keep) {
+    if (keep) JoinParts(d, {keep}); else JoinParts(d);
+    if (!d.blocks.empty()) d.blocks[0].p.cont = false;
     d.pageStart.clear();
     d.wordPage.clear();
     if (d.blocks.empty()) { d.blocks.emplace_back(); d.blocks.back().dirty = true; }
@@ -324,30 +547,13 @@ void Paginate(Document& d, bool useWord) {
         }
         return;
     }
-    int textW = std::max(1440, d.page.width - d.page.left - d.page.right);
-    int textH = std::max(1440, d.page.height - d.page.top - d.page.bottom);
-    int cpl = std::max(20, textW / 125);
-    double perPage = std::max(10.0, textH / 290.0);
+    int cpl = CharsPerLine(d);
+    double perPage = LinesPerPage(d);
     double used = 0;
     bool forceNext = false;
     for (size_t i = 0; i < d.blocks.size(); ++i) {
         const Block& b = d.blocks[i];
-        double lines = 0;
-        if (b.isTable) {
-            for (auto& row : b.t.rows) {
-                double rowMax = 1;
-                size_t cols = std::max<size_t>(1, row.size());
-                for (auto& cell : row) {
-                    double c = 0;
-                    for (auto& p : cell) c += ParaLines(p, std::max(8, (int)(cpl / cols)));
-                    rowMax = std::max(rowMax, c);
-                }
-                lines += rowMax;
-            }
-            lines += 0.5;
-        } else {
-            lines = ParaLines(b.p, cpl);
-        }
+        double lines = BlockLines(b, cpl);
         bool hard = forceNext || b.First().brBefore;
         if (i > 0 && (hard || (used > 0 && used + lines > perPage))) {
             d.pageStart.push_back((int)i);
@@ -355,6 +561,9 @@ void Paginate(Document& d, bool useWord) {
             used = 0;
         }
         used += lines;
-        forceNext = !b.isTable && (b.p.brAfter || (!b.p.sectPr.empty() && b.p.sectNewPage));
+        forceNext = HardAfter(b);
     }
+    bool changed = d.modified;
+    for (int p = 0; p < d.PageCount(); ++p) FlowPages(d, p, perPage, keep);  // paragraphs longer than a page
+    d.modified = changed;
 }

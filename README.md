@@ -28,7 +28,7 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - Opens and saves .docx; also opens .doc, .rtf and .txt.
 - Header and footer texts, tracked changes (list, accept, reject), letters from an Excel list, a check of the document.
 - Page by page: Ctrl+Page Down / Ctrl+Page Up, or the arrows at the end of a page. Ctrl+Home / Ctrl+End: the whole document. A page turn says only
-  "Page 2"; the title has "Page 2 of 10".
+  "Page 2"; the title has "Page 2 of 10". When a page gets full while writing, the text goes on to the next page by itself.
 - Prints (Ctrl+P). Comments (Shift+F2) and pictures with a description (Ctrl+Shift+P).
 - Footnotes, endnotes and charts: insert (Ctrl+Shift+F / E / C), read (F8), edit (Shift+F8), list (Ctrl+F8).
 - Tables read by the app itself: Ctrl+Alt+arrows move from cell to cell and read only that cell.

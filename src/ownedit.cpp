@@ -518,7 +518,7 @@ struct Editor {
 
     // ------------------------------------------------------------ rich text in
     Text FromRtf(const std::string& r, bool selection);
-    std::string ToRtf(LONG a, LONG b) const;
+    std::string ToRtf(LONG a, LONG b, bool page = false) const;
 
     // ------------------------------------------------------------ clipboard
     bool Copy() {
@@ -850,7 +850,7 @@ Text Editor::FromRtf(const std::string& r, bool selection) {
     return out;
 }
 
-std::string Editor::ToRtf(LONG a, LONG b) const {
+std::string Editor::ToRtf(LONG a, LONG b, bool page) const {
     std::vector<std::wstring> faces{baseFace};
     std::vector<COLORREF> colors;
     std::string body;
@@ -920,6 +920,8 @@ std::string Editor::ToRtf(LONG a, LONG b) const {
         }
         body += esc(c);
     }
+    // the end of the last paragraph too, as Windows writes it: without it an empty line at the end of the page was lost
+    if (page) { if (begin) body += para(b, false); body += "\\par\r\n"; }
     std::string head = "{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl";
     for (size_t i = 0; i < faces.size(); ++i) {
         head += "{\\f" + std::to_string(i) + "\\fnil ";
@@ -1041,6 +1043,7 @@ LRESULT Editor::Message(UINT m, WPARAM w, LPARAM l) {
             TellSel();
             return 0;
         }
+        if ((w == VK_DOWN || w == VK_UP) && !ctrl) Base(EM_SCROLLCARET);  // an edit box counts from the last line it shows when the caret is below that
         if (w == VK_TAB && !ctrl) { dropTab = TabKey(shift); if (dropTab) { TellSel(); return 0; } break; }
         if ((ctrl && !shift && (w == 'C' || w == VK_INSERT))) { Copy(); return 0; }
         if ((ctrl && !shift && w == 'X') || (shift && !ctrl && w == VK_DELETE)) return Message(WM_CUT, 0, 0);
@@ -1201,5 +1204,5 @@ void OwnStreamIn(HWND h, const std::string& rtf, bool selection) {
 
 std::string OwnStreamOut(HWND h) {
     Editor* e = Of(h);
-    return e ? e->ToRtf(0, e->Size()) : std::string();
+    return e ? e->ToRtf(0, e->Size(), true) : std::string();
 }

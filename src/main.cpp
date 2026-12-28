@@ -584,6 +584,7 @@ static void MergePage(std::vector<Block> nb) {
     int oldN = b - a, nn = (int)nb.size();
     bool firstBr = !d.blocks[a].isTable && d.blocks[a].p.brBefore;
     bool lastBr = !d.blocks[b - 1].isTable && d.blocks[b - 1].p.brAfter;
+    bool firstCont = !d.blocks[a].isTable && d.blocks[a].p.cont;
     int pre = 0;
     while (pre < nn && pre < oldN && SameBlock(nb[pre], d.blocks[a + pre], g_opt.halfPts)) {
         nb[pre] = std::move(d.blocks[a + pre]);
@@ -636,7 +637,10 @@ static void MergePage(std::vector<Block> nb) {
             nb[targets[k]].p.sectNewPage = sects[off + k].second;
         }
     }
-    if (pre == 0 && !nb[0].isTable) nb[0].p.brBefore = firstBr;
+    if (pre == 0 && !nb[0].isTable) { nb[0].p.brBefore = firstBr; nb[0].p.cont = firstCont; }
+    if (b < (int)d.blocks.size() && !d.blocks[b].isTable && d.blocks[b].p.cont) {  // the last paragraph goes on on the next page
+        if (nb.back().isTable) d.blocks[b].p.cont = false; else { nb.back().dirty = true; nb.back().raw.clear(); nb.back().runChanges.clear(); nb.back().paraChanged = false; }
+    }
     if (suf == 0 && !nb.back().isTable) nb.back().p.brAfter = lastBr;
     d.blocks.erase(d.blocks.begin() + a, d.blocks.begin() + b);
     d.blocks.insert(d.blocks.begin() + a, std::make_move_iterator(nb.begin()), std::make_move_iterator(nb.end()));
@@ -662,6 +666,7 @@ static std::wstring LineWithFormat(bool newParagraph, bool& any);
 static std::wstring ParagraphWords(int* level = nullptr);
 static std::wstring TextAround(LONG a, LONG b);
 
+static void PageIsShown();
 void ShowPage(int page, LONG caret, int announce) {
     CommitPage();
     if (g_docUndoStale) DropDocUndo();
@@ -691,9 +696,11 @@ void ShowPage(int page, LONG caret, int announce) {
     }
     SetCaret(caret);
     SendMessageW(g_edit, WM_SETREDRAW, TRUE, 0);
+    SendMessageW(g_edit, EM_SCROLLCARET, 0, 0);  // while nothing is drawn it does not scroll
     InvalidateRect(g_edit, nullptr, TRUE);
     SendMessageW(g_edit, EM_SETEVENTMASK, 0, g_eventMask);
     g_busy = false;
+    PageIsShown();
     TextWasChanged(g_edit);
     TextSelectionMoved(g_edit);
     UpdateStatus();
@@ -722,6 +729,73 @@ void ResetDocument() {
     SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
     ShowPage(0, 0, 0);
     GuardSaved(KEPT_WORD);
+}
+
+// ---------------------------------------------------------------- a page that gets full
+// While writing, what has no room on the page goes to the next one, with the caret when it is in that part. It is looked at after a
+// space or Enter and in a pause, so that a word is not taken apart while it is typed. When the caret stays (text is put in further up)
+// the page is a little longer until an arrow key or a command leaves the line: showing it again would end the editor's own undo.
+static const UINT_PTR kFillTimer = 0xB8;
+static const UINT WM_PAGEFILLS = WM_APP + 0x32;
+static struct {
+    double limit = 0, lines = 0, quick = 0;  // of the page when it was shown: what it may have, what it had, and that by LinesOf
+    LONG hold = -1;                          // no need to look again before the caret is here
+    bool over = false, composing = false;
+} g_fill;
+
+static void PageIsShown() {
+    double full = LinesPerPage(g_doc);
+    g_fill.lines = PageLines(g_doc, g_page);
+    g_fill.limit = g_fill.lines > full * 1.5 ? full : std::max(full, g_fill.lines);  // a page from Word can have a little more
+    g_fill.quick = LinesOf(RawText(g_edit), g_doc);
+    g_fill.hold = -1;
+    g_fill.over = false;
+}
+static Spot SpotOf(LONG caret) {  // the page is committed
+    PageLayout L = Layout(g_page);
+    int b = BlockAt(L, caret);
+    return {b, caret - L.blockStart[b - g_doc.PageBegin(g_page)]};
+}
+// After a change of the document itself. limit: what the page may have, when that is known.
+static void ShowSpot(const Spot& s, double limit) {
+    SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+    ShowPage(g_doc.PageOfBlock(s.block), 0, 0);
+    SetCaret(Layout(g_page).blockStart[s.block - g_doc.PageBegin(g_page)] + s.off);
+    if (limit > 0) { g_fill.limit = limit; g_fill.over = g_fill.lines > limit + 1e-6; }
+}
+static void ShowSpot(const Spot& s) { ShowSpot(s, 0); }
+static void Flow(Spot spot) {
+    int was = g_page;
+    KeepForUndo(Caret(), L"Undone. " + PageWord(g_page));
+    FlowPages(g_doc, g_page, g_fill.limit, &spot);
+    ShowSpot(spot);
+    if (g_page != was) Speak(PageWord(g_page), false);
+}
+static void SettlePage() {
+    CommitPage();
+    g_nums = ComputeNumbers(g_doc);
+    Flow(SpotOf(Caret()));
+}
+void FillCheck(bool pause) {
+    if (g_busy || g_all.on || g_fill.composing || BackspaceWaiting() || !IsWindowEnabled(g_main)) return;
+    CHARRANGE cr;
+    SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    LONG c = cr.cpMax;
+    if (cr.cpMin != c || (c < g_fill.hold && !pause)) return;
+    std::wstring t = RawText(g_edit);
+    if (!pause && (c <= 0 || c > (LONG)t.size() || (t[c - 1] != L' ' && t[c - 1] != L'\r' && t[c - 1] != L'\t'))) return;
+    double quick = LinesOf(t, g_doc);
+    if (g_fill.lines + quick - g_fill.quick <= g_fill.limit + 1e-6) { g_fill.over = false; return; }
+    if (c < g_fill.hold) return;
+    CommitPage();
+    g_nums = ComputeNumbers(g_doc);
+    g_fill.lines = PageLines(g_doc, g_page);
+    g_fill.quick = quick;
+    Spot cut, me = SpotOf(c);
+    g_fill.over = FindCut(g_doc, g_page, g_fill.limit, cut);
+    if (!g_fill.over) return;
+    if (me.block > cut.block || (me.block == cut.block && me.off >= cut.off)) Flow(me);
+    else g_fill.hold = c + 60;
 }
 
 // ---------------------------------------------------------------- files
@@ -909,7 +983,16 @@ bool OpenKept(const Kept& k) {
     return true;
 }
 
+// The document with whole paragraphs, for all that has pages of its own or none.
+struct Whole {
+    Document own;
+    const Document& d;
+    Whole() : own(AnyParts(g_doc) ? g_doc : Document()), d(own.blocks.empty() ? g_doc : own) { if (!own.blocks.empty()) JoinParts(own); }
+};
+
 static std::string PlainTextOfDocument() {
+    Whole w;
+    const Document& g_doc = w.d;
     Numbers n = ComputeNumbers(g_doc);
     std::wstring s;
     for (int pg = 0; pg < g_doc.PageCount(); ++pg) {
@@ -937,8 +1020,9 @@ bool SaveTo(const std::wstring& path) {
         RenderOptions o = g_opt;
         o.exportMode = true;
         RenderMap m;
-        Numbers n = ComputeNumbers(g_doc);
-        ok = WriteAll(path, RenderRtf(g_doc, 0, (int)g_doc.blocks.size(), n, o, m));
+        Whole w;
+        Numbers n = ComputeNumbers(w.d);
+        ok = WriteAll(path, RenderRtf(w.d, 0, (int)w.d.blocks.size(), n, o, m));
         if (!ok) err = L"The file could not be written.";
         g_format = FMT_RTF;
     } else if (ext == L".txt") {
@@ -1827,6 +1911,7 @@ static void InsertPageBreak() {
             first.sectPr.clear();
             first.brAfter = false;
             second.brBefore = true;
+            second.cont = false;
             int newStart;
             if (!first.HasContent() && k == 0) {
                 b.p = second;
@@ -2427,6 +2512,8 @@ static std::string RtfEsc(const std::wstring& s);
 static bool CopyAllPages() {
     CommitPage();
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+    Whole w;
+    const Document& g_doc = w.d;
     Numbers n = ComputeNumbers(g_doc);
     std::wstring text;
     for (auto& b : g_doc.blocks) {
@@ -2589,12 +2676,15 @@ static bool PasteCopied() {
     if (only) {
         d.blocks = std::move(in);
         Paginate(d, false);
+        n = (int)d.blocks.size();
         k = 0;
     } else {
         Document part;
         part.page = d.page;
-        part.blocks = in;
+        part.blocks = std::move(in);
         Paginate(part, false);
+        in = std::move(part.blocks);
+        n = (int)in.size();
         int a = d.PageBegin(g_page), e = d.PageEnd(g_page), first = d.wordPage[g_page];
         std::vector<int> starts;
         for (int s : part.pageStart) if (s || k > a) starts.push_back(k + s);
@@ -2645,9 +2735,9 @@ static bool PasteOwn() {
         b.p.brBefore = true;
         b.dirty = true;
     }
-    if (g_doc.PageCount() == 1) Paginate(g_doc, false);
-    ShowPage(g_doc.PageOfBlock(bi), 0, 0);
-    SetCaret(Layout(g_page).blockStart[bi - g_doc.PageBegin(g_page)]);
+    Spot spot{bi, 0};
+    if (g_doc.PageCount() == 1) Paginate(g_doc, false, &spot);
+    ShowSpot(spot);
     SetCursor(old);
     Speak(L"Pasted. " + PageOf(g_page) + L".");
     return true;
@@ -4017,12 +4107,9 @@ static void InsertToc() {
 
 static void Repaginate(bool speak) {
     CommitPage();
-    PageLayout L = Layout(g_page);
-    int bi = BlockAt(L, Caret());
-    Paginate(g_doc, false);
-    ShowPage(g_doc.PageOfBlock(bi), 0, 0);
-    PageLayout L2 = Layout(g_page);
-    SetCaret(L2.blockStart[bi - g_doc.PageBegin(g_page)]);
+    Spot spot = SpotOf(Caret());
+    Paginate(g_doc, false, &spot);
+    ShowSpot(spot);
     if (speak) Speak(L"Repaginated. " + std::to_wstring(g_doc.PageCount()) + L" pages. " + PageOf(g_page) + L".");
 }
 
@@ -4096,11 +4183,21 @@ static void SortCommand() {
         b1 = g_doc.PageEnd(g_page);
     }
     KeepForUndo(caret, L"Sort undone.");
+    bool joined = AnyParts(g_doc);
+    if (joined) {
+        Spot from{b0, 0}, to{b1 - 1, 0};
+        JoinParts(g_doc, {&from, &to});
+        b0 = from.block;
+        b1 = to.block + 1;
+        SendMessageW(g_edit, EM_SETMODIFY, FALSE, 0);
+        ShowPage(g_doc.PageOfBlock(b0), 0, 0);
+        L = Layout(g_page);
+    }
     SortResult r = SortParagraphs(g_doc, b0, b1, ch.order == 1);
     std::wstring lang = LanguageName(r.locale);
     std::wstring how = (lang.empty() ? std::wstring() : L" in " + lang + L" order") + (ch.order == 1 ? L", Z to A" : L"");
     if (!r.moved) {
-        g_docUndo.pop_back();
+        if (!joined) g_docUndo.pop_back();
         Speak(L"Already in order: " + std::to_wstring(r.sorted) + L" paragraphs" + how + L".");
         return;
     }
@@ -4121,7 +4218,8 @@ static const wchar_t* kKeys =
     L"Alt+Home / Alt+End: first / last page\r\n"
     L"Ctrl+Shift+G: go to page.  Ctrl+G: go to line on this page\r\n"
     L"Down arrow on the last line: next page (Preferences)\r\n"
-    L"Ctrl+Enter: page break.  Backspace at the start of a page removes a page break\r\n"
+    L"When a page is full, writing goes on by itself on the next one\r\n"
+    L"Ctrl+Enter: page break.  Backspace at the start of a page removes the page break, or joins the line with the page before\r\n"
     L"\r\nFootnotes, endnotes, charts and tables\r\n"
     L"Ctrl+Shift+F: insert footnote.  Ctrl+Shift+E: insert endnote\r\n"
     L"Ctrl+Shift+C: insert chart (from the table at the cursor, if any).  Ctrl+Shift+T: insert table\r\n"
@@ -4316,6 +4414,7 @@ void HandleCommand(int id) {
         if (i < g_set.recent.size()) OpenRecent(std::wstring(g_set.recent[i]));
         return;
     }
+    if (g_fill.over && id >= IDM_NAV_NEXTPAGE && id <= IDM_NAV_PREVKIND) SettlePage();
     if (id >= IDM_FMT_H1 && id <= IDM_FMT_H6) { ApplyHeading(id - IDM_FMT_H1 + 1); return; }
     switch (id) {
     case IDM_FILE_NEW:
@@ -4604,13 +4703,51 @@ static bool MarkerRangeAt(LONG pos, bool before, LONG& a, LONG& b) {
     return false;
 }
 
+// Backspace at the top of a page that begins only because the one before was full, and Delete at the end of such a page.
+static bool JoinSoft(bool back) {
+    Document& d = g_doc;
+    int p = back ? g_page - 1 : g_page, b = d.PageBegin(p + 1), a = b - 1;
+    if (d.blocks[a].isTable || d.blocks[b].isTable) {
+        Speak(back ? L"Top of " + PageWord(g_page) + L"." : L"End of " + PageWord(g_page) + L".");
+        return true;
+    }
+    CommitPage();
+    b = d.PageBegin(p + 1);
+    a = b - 1;
+    double limit = std::max(LinesPerPage(d), PageLines(d, p));
+    KeepForUndo(Caret(), L"Undone. " + PageWord(g_page));
+    bool cont = d.blocks[b].p.cont;
+    LONG len = 0;
+    if (cont || d.blocks[a].p.HasContent()) {
+        len = ParaLength(d, d.blocks[a].p, ComputeNumbers(d));
+        JoinPara(d.blocks[a].p, d.blocks[b].p);
+        d.blocks[a].dirty = true;
+        d.blocks[a].raw.clear();
+        d.blocks[a].runChanges.clear();
+        d.blocks[a].paraChanged = false;
+        d.blocks.erase(d.blocks.begin() + b);
+    } else {
+        bool was = d.blocks[a].p.cont;
+        d.blocks.erase(d.blocks.begin() + a);  // an empty line goes, the text keeps its own look
+        d.blocks[a].p.cont = was;
+        if (was) d.blocks[a].dirty = true;
+    }
+    for (int q = p + 2; q < d.PageCount(); ++q) --d.pageStart[q];
+    if (d.PageBegin(p + 1) >= d.PageEnd(p + 1)) { d.pageStart.erase(d.pageStart.begin() + p + 1); d.wordPage.erase(d.wordPage.begin() + p + 1); }
+    d.modified = true;
+    ShowSpot({a, len}, limit);
+    if (back) Speak(PageWord(g_page));
+    if (cont && len) SendMessageW(g_edit, WM_KEYDOWN, back ? VK_BACK : VK_DELETE, 1);  // no paragraph mark was there: a letter goes
+    return true;
+}
+
 static bool JoinWithPreviousPage() {
     Document& d = g_doc;
     if (g_page == 0) return false;
     int first = d.PageBegin(g_page);
     bool hard = (!d.blocks[first].isTable && d.blocks[first].p.brBefore) ||
                 (!d.blocks[first - 1].isTable && (d.blocks[first - 1].p.brAfter));
-    if (!hard) { Speak(L"Top of " + PageWord(g_page) + L"."); return true; }
+    if (!hard) return JoinSoft(true);
     CommitPage();
     DropDocUndo();
     if (!d.blocks[first].isTable) { d.blocks[first].p.brBefore = false; d.blocks[first].dirty = true; }
@@ -4618,11 +4755,9 @@ static bool JoinWithPreviousPage() {
     d.pageStart.erase(d.pageStart.begin() + g_page);
     d.wordPage.erase(d.wordPage.begin() + g_page);
     d.modified = true;
-    int prev = g_page - 1;
-    g_page = prev;
-    ShowPage(prev, 0, 0);
-    PageLayout L = Layout(g_page);
-    SetCaret(L.blockStart[first - d.PageBegin(g_page)]);
+    Spot spot{first, 0};
+    FlowPages(d, g_page - 1, LinesPerPage(d), &spot);  // what has no room there stays on a page of its own
+    ShowSpot(spot);
     Speak(L"Page break removed. " + PageWord(g_page));
     return true;
 }
@@ -5123,6 +5258,9 @@ static LRESULT CALLBACK EditSubclass(HWND h, UINT m, WPARAM w, LPARAM l) {
                           (GetKeyState(VK_CONTROL) < 0) == (w == 'V') && (GetKeyState(VK_SHIFT) < 0) == (w == VK_INSERT))) {
         if (PasteOwn()) return 0;
     }
+    if (m == WM_TIMER && w == kFillTimer) { KillTimer(h, kFillTimer); FillCheck(true); return 0; }
+    if (m == WM_IME_STARTCOMPOSITION) g_fill.composing = true;
+    if (m == WM_IME_ENDCOMPOSITION) g_fill.composing = false;
     if (m == WM_TIMER && w == kSayTimer) {
         KillTimer(h, kSayTimer);
         if (!g_sayLater.empty()) Speak(std::wstring(g_sayLater));
@@ -5160,6 +5298,7 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
         bool none = !ctrl && !shift && !alt;
         eatTab = w == VK_TAB && !ctrl && !alt && TableTab(shift);
         if (eatTab) return 0;
+        if (g_fill.over && !shift && (w == VK_UP || w == VK_DOWN || w == VK_PRIOR || w == VK_NEXT || (ctrl && (w == VK_HOME || w == VK_END)))) SettlePage();
         if ((w == VK_LEFT || w == VK_RIGHT) && none && TableArrow(w == VK_RIGHT)) return 0;
         if ((w == VK_LEFT || w == VK_RIGHT) && none && LetterArrow(w == VK_RIGHT)) return 0;
         if ((w == VK_DOWN || w == VK_UP) && none && TableUpDown(w == VK_DOWN)) return 0;
@@ -5198,6 +5337,7 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             SendMessageW(h, EM_EXGETSEL, 0, (LPARAM)&cr);
             if (cr.cpMin == cr.cpMax) {
                 if (w == VK_BACK && cr.cpMin == 0 && g_page > 0) { JoinWithPreviousPage(); return 0; }
+                if (w == VK_DELETE && !shift && SoftBreak(g_doc, g_page + 1) && cr.cpMin >= TextLength()) { JoinSoft(false); return 0; }
                 LONG a, b;
                 if (MarkerRangeAt(cr.cpMin, w == VK_BACK, a, b)) {
                     RemoveMarkerText(a, b);
@@ -5463,6 +5603,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 EndAllPages(false);
                 UpdateTitle();
                 TextWasChanged(g_edit);
+                if (!g_autoTest) { PostMessageW(hwnd, WM_PAGEFILLS, 0, 0); SetTimer(g_edit, kFillTimer, 600, nullptr); }
             }
             return 0;
         }
@@ -5497,6 +5638,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_TIMER:
         if (wp == kGuardTimer) { GuardTimer(); return 0; }
         break;
+    case WM_PAGEFILLS: FillCheck(false); return 0;
     case WM_WORDKEPT: GuardWordKept(wp, lp); return 0;
     case WM_QUERYENDSESSION: GuardKeepAll(); return TRUE;  // nothing is lost, so an update need not wait
     case WM_ENDSESSION: if (wp) EndSession(); return 0;

@@ -38,6 +38,12 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - `Document::styleLook`: bold, italic ... from the styles, resolved when a file is opened. An unchanged paragraph is still saved byte for byte; a
   changed one writes `w:val="0"` where it differs from its style (`LookOfPara`).
 - The keys at the edges of a page are at the top of the key handling in `EditMessage`.
+- Pages while writing (3.2.0): `FillCheck` in main.cpp looks after a space or Enter, and 600 ms after the last key, whether the page has more lines
+  than it may (`g_fill`, first quickly with `LinesOf`, then with `PageLines`). `FlowPages` in model.cpp moves the rest on, page by page up to one with
+  room or a hard break. If the cursor is not in that part, nothing is shown again (the editor's undo would end) until a key leaves the line (`SettlePage`).
+- A paragraph on two pages: `Para::cont` on the first block of the page. Everything that works on the whole document and not on pages must take
+  whole paragraphs (`Whole` in main.cpp, `JoinParts`); `SaveDocx` joins them itself. Its parts are always dirty, so no original XML can be written for
+  half a paragraph; only paragraphs that are written again anyway are divided (`CutOf`, `DivideOwn`). `flowtest.cpp` compares with plain text.
 
 ## Build and test
 - `build.cmd` – finds GCC (PATH or MSYS2 folders), compiles `src\*.cpp` and links the four programs in `build`,
