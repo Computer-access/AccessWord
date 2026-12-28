@@ -1,0 +1,45 @@
+!say short lines
+!start
+!lines 1 34
+!lines 35 38
+up
+up
+up
+up
+up
+down
+down
+ctrl+home
+ctrl+end
+!say Backspace at the top of a page
+ctrl+pgup
+ctrl+pgdn
+back
+down
+ctrl+z
+!kill
+!say one long paragraph
+!start
+!words 340
+!words 20
+!windows
+ctrl+up
+home
+back
+up
+down
+down
+'more
+!say undo
+ctrl+z
+ctrl+z
+!kill
+!say a page break before a line
+!start
+'First
+enter
+'Second
+home
+ctrl+enter
+end
+!killall
