@@ -1,0 +1,31 @@
+!say Sheet
+!start sheet build\test\excel_sample.xlsx
+apps
+down
+down
+down
+esc
+down
+shift+f10
+down
+esc
+shift+right
+apps
+down
+c
+!clip
+!rclick 0.5 0.6
+down
+esc
+f2
+apps
+down
+esc
+esc
+!say the list of sheets
+f7
+apps
+down
+esc
+esc
+!killall

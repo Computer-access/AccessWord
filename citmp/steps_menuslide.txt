@@ -1,0 +1,25 @@
+!start slide build\test\powerpoint_sample.pptx
+apps
+down
+down
+esc
+down
+enter
+down
+apps
+down
+down
+enter
+!say in the text
+apps
+down
+esc
+shift+end
+shift+f10
+down
+esc
+esc
+!rclick 0.7 0.5
+down
+esc
+!killall

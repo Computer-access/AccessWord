@@ -1,0 +1,22 @@
+!start pdf build\test\pdf_journal.pdf
+apps
+down
+down
+esc
+down
+shift+f10
+down
+esc
+k
+apps
+down
+esc
+!rclick 0.4 0.4
+down
+esc
+!killall
+!start pdf
+apps
+down
+esc
+!killall

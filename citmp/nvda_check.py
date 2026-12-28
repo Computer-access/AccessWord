@@ -69,7 +69,7 @@ def run(line):
         r = w.RECT(); u.GetWindowRect(u.GetForegroundWindow(), ctypes.byref(r)); x, y = map(float, rest.split())
         u.SetCursorPos(int(r.left + (r.right - r.left) * x), int(r.top + (r.bottom - r.top) * y)); time.sleep(0.3)
         u.mouse_event(8, 0, 0, 0, 0); time.sleep(0.05); u.mouse_event(16, 0, 0, 0, 0); time.sleep(1.5); print("!rclick", rest, "->", said(), flush=True)
-    elif c == "clip": print("!clip", ascii(subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard"], capture_output=True, text=True).stdout.strip()), flush=True)
+    elif c == "clip": print("!clip", ascii(subprocess.run(["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()), flush=True)
     elif c == "type": text(os.path.abspath(rest)); time.sleep(1); print("!type ->", said())
     elif c == "killall":
         for e in EXES.values(): subprocess.run(["taskkill", "/f", "/im", os.path.basename(e)], capture_output=True)
