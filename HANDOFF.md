@@ -285,6 +285,11 @@ What the program takes from Windows, and what happens when it is missing or chan
 - These converters use no Windows headers and UTF-8 `std::string`, so they can be built on Linux with the sanitizers and fed with damaged files.
 - `tests/old` has one small file of each kind, made by `tests/make_old_files.py` (needs LibreOffice).
 - Not converted: XOR-locked files, PowerPoint 95 and before, Excel 4 and before; Word 6/95 gives only its text.
+- `context.*`: the menu of the Applications key, Shift+F10 and the right mouse button (ids from 45101). `AsksMenu` tells a window that it is asked for;
+  `ContextMenu` is filled by the window for what is at the cursor (`WordMenu`, `GridMenu`, `SlidesMenu`, `ObjectMenu`, `SlideTextMenu`, `PdfMenu`), takes the
+  words, shortcuts and check marks from the menu bar and sends the same commands. A command that is only in such a menu would be out of reach of Alt+Q, so
+  every item is in the menu bar too, except spellings and what an edit box does itself. `ListMenus` gives the lists in our dialogs a menu of the dialog's
+  buttons. A new kind of thing under the cursor needs its items there and a line in `menutest.cpp`.
 - `quick.*`, `quick.rc`, `quickres.h`: commands that are the same in all windows (ids from 45001). `QuickKeys` is asked first in the message loop, `QuickCommand`
   first in each window's command switch. The words that find a command are in `kAlso`; add the English word of a new menu item and its Kannada there.
 - `wordmore.*` works on the XML of the whole file: `Rework` in main.cpp saves to memory, changes the parts, loads them again and keeps the document for undo.

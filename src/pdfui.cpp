@@ -18,9 +18,11 @@
 #include "looks.h"
 #include "textacc.h"
 #include "apps.h"
+#include "context.h"
 #include "quick.h"
 #include "docx.h"
 #include "pdfres.h"
+#include "quickres.h"
 #include "sheetres.h"
 #include "xml.h"
 
@@ -483,15 +485,26 @@ static void NextItem(bool back, const wchar_t* none, bool (*is)(const View::Item
     if (PdfPageNow() != was) s += L". " + PageWord(PdfPageNow());
     Say(s);
 }
-static void Follow() {
+static const View::Item* LinkHere(int& n) {
     size_t c = (size_t)CaretAt();
-    const View::Item* l = ItemAt(c, 100);
-    if (!l) {  // the only link of the line will do
-        size_t from;
-        size_t len = ParagraphAt(c, &from).size();
-        int n = 0;
-        for (auto& i : g_view.items) if (i.kind == 100 && i.at >= from && i.at < from + len) { l = &i; ++n; }
-        if (n != 1) { Say(n ? L"There are several links here. K goes to the next one." : L"No link here. K goes to the next link."); return; }
+    n = 1;
+    if (const View::Item* l = ItemAt(c, 100)) return l;
+    const View::Item* l = nullptr;  // the only link of the line will do
+    size_t from;
+    size_t len = ParagraphAt(c, &from).size();
+    n = 0;
+    for (auto& i : g_view.items) if (i.kind == 100 && i.at >= from && i.at < from + len) { l = &i; ++n; }
+    return n == 1 ? l : nullptr;
+}
+static void Follow(bool copy = false) {
+    size_t c = (size_t)CaretAt();
+    int n;
+    const View::Item* l = LinkHere(n);
+    if (!l) { Say(n ? L"There are several links here. K goes to the next one." : L"No link here. K goes to the next link."); return; }
+    if (copy) {
+        const std::wstring& to = g_view.links[l->link].url;
+        if (to.empty()) Say(L"This link goes to a page of this file."); else Say(PutOnClipboard(g_pdfWin, to) ? L"Copied: " + to : L"The clipboard is in use by another program.");
+        return;
     }
     const Link& k = g_view.links[l->link];
     if (k.page >= 0) {
@@ -913,6 +926,7 @@ static const wchar_t* kPdfKeys =
     L"Ctrl+Plus, Ctrl+Minus, Ctrl+0: larger, smaller, normal letters\r\n\r\n"
     L"Files\r\n"
     L"Alt+Q: find a command by what it does.  Ctrl+Shift+O: recent files\r\n"
+    L"Applications key, Shift+F10 or the right mouse button: a menu of what can be done at the cursor\r\n"
     L"Ctrl+O: open a file.  Ctrl+F4: close\r\n\r\n"
     L"To make a PDF file, open the document, workbook or presentation and choose File, Save As PDF.\r\n";
 
@@ -967,6 +981,7 @@ void PdfCommand(int id) {
     case IDV_LIST: Lists(); break;
     case IDV_WHERE: WhereAmI(); break;
     case IDV_FOLLOW: Follow(); break;
+    case IDV_COPYLINK: Follow(true); break;
     case IDV_BACK:
         if (g_back.empty()) { Say(L"Nothing to go back to"); break; }
         { LONG c = g_back.back(); g_back.pop_back(); GoTo((size_t)c, PageWord(PageAt((size_t)c)) + L". " + Short(ParagraphAt((size_t)c), 300)); }
@@ -1102,7 +1117,34 @@ static struct PdfText : TextSource {
         return g_pdfPlainBox ? 0 : (size_t)SendMessageW(g_pdfText, EM_CHARFROMPOS, 0, (LPARAM)&p);
     }
 } g_pdfSource;
+// The Applications key or the right mouse button. at: where the mouse is, or nullptr.
+void PdfMenu(const POINT* at) {
+    ContextMenu m;
+    CHARRANGE c = Sel();
+    if (g_path.empty()) m.Add({IDV_OPEN, IDG_RECENT, IDV_KEYS});
+    else {
+        if (at && !g_pdfPlainBox) { LONG k = (LONG)g_pdfSource.At(*at); if (c.cpMin == c.cpMax || k < c.cpMin || k >= c.cpMax) { Put(k, k); c = {k, k}; } }
+        int n;
+        if (const View::Item* l = LinkHere(n)) { m.Add({IDV_FOLLOW}); if (!g_view.links[l->link].url.empty()) m.Add({IDV_COPYLINK}); m.Line(); }
+        if (!g_back.empty()) { m.Add({IDV_BACK}); m.Line(); }
+        if (g_facts.mayCopy && c.cpMin != c.cpMax) m.Add({IDV_COPY});
+        m.Add({IDV_SELALL});
+        m.Line();
+        m.Add({IDV_FIND, IDV_GOTO, IDV_LIST, IDV_WHERE});
+        m.Sub(L"Go to the Ne&xt", {IDV_NEXTPAGE, IDV_NEXTHEAD, IDV_NEXTLINK, IDV_NEXTTABLE, IDV_NEXTPIC, IDV_NEXTFIELD});
+        m.Line();
+        m.Sub(L"&View", {IDV_LARGER, IDV_SMALLER, IDV_NORMAL, 0, IDV_EDGES, IDV_LINES});
+        m.Add({IDV_EDIT, IDV_SAVEAS, IDV_OUTSIDE, IDV_INFO});
+    }
+    m.Line();
+    m.Add({IDG_COMMANDS});
+    POINT p;
+    if (at) { p = *at; ClientToScreen(g_pdfText, &p); } else p = BelowInBox(g_pdfText, g_pdfSource.Where((size_t)c.cpMax));
+    m.Show(g_pdfWin, p);
+}
 static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    POINT mouse;
+    if (ContextAsk ask = AsksMenu(h, m, w, l, mouse)) { if (ask != CA_MINE) PdfMenu(ask == CA_MOUSE ? &mouse : nullptr); return 0; }
     LRESULT answer;
     if (TextMessage(h, m, w, l, answer)) return answer;
     // As in the Word window: without this object model NVDA reads whole letters of Indian scripts

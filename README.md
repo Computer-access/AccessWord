@@ -10,6 +10,8 @@ A file of another kind opens in the program that is made for it, not in the wind
 
 ## Quick in every program
 - Alt+Q finds a command by what it does, in English or Kannada. Ctrl+O opens a file, Ctrl+Shift+O the recent ones.
+- The Applications key, Shift+F10 or a right click opens a menu of what can be done at that place: a word, selected text, a link, a note, a
+  cell, whole rows, a slide, an object, a line of a list. Each item says its shortcut.
 - F11 reads the whole document, sheet or presentation as one text; Enter goes to the place. Alt+F7 checks the spelling.
 - Files with a password open, and can be locked with one.
 - Old files (.doc, .xls, .ppt) are read as they are and saved in the new kind. What cannot come along (macros, animations, the inside of

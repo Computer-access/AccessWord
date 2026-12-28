@@ -15,6 +15,16 @@
   - An update takes the old files, folder and Start menu entries away. The settings, recent files, last places and copies of unsaved
     work move to the new folder when a program is started for the first time.
   - A shortcut that you made yourself to the old program file has to be made again.
+- A menu of what can be done at the cursor, in Doc, Sheet, Slide and PDF: the Applications key, Shift+F10 or the right mouse button. Up to 3.0.0 there
+  was none; everything was only in the menu bar and in shortcuts. Each item says its shortcut.
+  - Doc: on a word that is not in the dictionary the right spellings come first, and it can be added to the dictionary. Then cut, copy, paste, look,
+    paragraph and comment; on a link, a note, a chart or in a table also what belongs to it.
+  - Sheet: other items for one cell, several cells, whole rows and whole columns, a cell with a link, a comment or a list to choose from, and in the
+    box where a cell is written.
+  - Slide: for a slide, for each kind of object, and for the text and its tables. PDF: copy, find, go to, follow a link and more.
+  - In the lists of the program's own windows (comments, sheets, headings ...) the menu has what the buttons do, and Copy This Line.
+  - New in the menu bar too: Open the Link, Copy the Address of the Link, Delete Note or Object (Doc), Open the Link of This Cell (Sheet), Copy the
+    Address of the Link (PDF).
 - Doc: the keys go through the whole document, not only the page that is in the editor.
   - Ctrl+Home and Ctrl+End go to the beginning and the end of the document. Before, they stayed on the page.
   - Ctrl+Page Down and Ctrl+Page Up go to the next and previous page as before; on the last page now to its end, on the first to its beginning.

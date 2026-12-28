@@ -108,6 +108,7 @@ BEGIN
         MENUITEM "&Read the Whole Sheet...\tF11",    IDG_READTEXT
         MENUITEM "&All About This Cell...\tF8",      IDX_DETAILS
         MENUITEM "&Choose From the List...\tAlt+Down", IDX_CHOICES
+        MENUITEM "&Open the Link of This Cell",      IDX_OPENLINK
         MENUITEM "C&harts of This Sheet...\tAlt+Shift+C", IDX_CHARTS
         MENUITEM "Co&mments of This Sheet...\tAlt+Shift+M", IDX_COMMENTS
         MENUITEM "Chec&k the Workbook...",           IDX_PROBLEMS

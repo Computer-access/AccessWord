@@ -16,6 +16,8 @@
 
 #include "app.h"
 #include "apps.h"
+#include "context.h"
+#include "quickres.h"
 #include "quick.h"
 #include "oldopen.h"
 #include "gridacc.h"
@@ -523,7 +525,10 @@ static bool FinishEdit() {  // before a command
     return true;
 }
 
+static void LineMenu(HWND box, const POINT* at);
 static LRESULT CALLBACK LineProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    POINT mouse;
+    if (ContextAsk ask = AsksMenu(h, m, w, l, mouse)) { if (ask != CA_MINE) LineMenu(h, ask == CA_MOUSE ? &mouse : nullptr); return 0; }
     if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS | CallWindowProcW(g_lineProc, h, m, w, l);
     if (m == WM_KEYDOWN && g_editing) {
         Work work;
@@ -1521,6 +1526,7 @@ static void PrintSheet() {
 static const wchar_t* kSheetKeys =
     L"Quick work, in every window\r\n"
     L"Alt+Q: find a command. Type what you want to do, in English or Kannada, and press Enter\r\n"
+    L"Applications key, Shift+F10 or the right mouse button: a menu of what can be done with the cell or the selected cells, rows or columns\r\n"
     L"Ctrl+O: open any file (Word, Excel, PowerPoint, PDF, also the old .doc, .xls and .ppt).  Ctrl+Shift+O: recent files\r\n"
     L"F11: the whole sheet, with the heading before each value, as one text; Enter there goes to the place.  Alt+F7: spelling\r\n"
     L"F12: save as.  File menu, Lock with a Password: the file opens only with its password\r\n"
@@ -2163,6 +2169,26 @@ static void Problems() {
     GoTo(v[k].r, v[k].c);
 }
 
+// "C25", "Sheet2!A1:B4" or a name
+static bool GoToPlace(const std::wstring& v) {
+    auto k = Compile(v, g_sheet, g_wb);
+    if (!k->root || k->refs.size() != 1 || !k->cannot.empty() || !g_wb.sheets[k->refs[0].sheet].grid) return false;
+    Ref a = k->refs[0];
+    std::wstring before;
+    if (a.sheet != g_sheet) { SwitchSheet(a.sheet); before = SheetWords(); }
+    GoTo(a.r1, a.c1, before);
+    if (!a.One()) { g_er = a.r2; g_ec = a.c2; ShowCursor2(); ReadCursor(before); }
+    return true;
+}
+static void OpenCellLink() {
+    std::wstring to = g_wb.LinkAt(g_sheet, g_r, g_c);
+    if (to.empty()) { Say(L"No link in this cell."); return; }
+    if (to[0] == L'#') to.erase(0, 1);
+    if (to.find(L':') == std::wstring::npos || to.find(L'!') != std::wstring::npos) if (GoToPlace(to)) return;  // a place in this workbook
+    std::wstring no = OpenAddress(g_book, to);
+    if (!no.empty()) Say(no);
+}
+
 // ---------------------------------------------------------------- commands
 void SheetCommand(int id) {
     if (!g_book) return;
@@ -2221,13 +2247,7 @@ void SheetCommand(int id) {
         while (!v.empty() && iswspace(v.back())) v.pop_back();
         while (!v.empty() && iswspace(v[0])) v.erase(0, 1);
         if (v.empty()) break;
-        auto k = Compile(v, g_sheet, g_wb);
-        if (!k->root || k->refs.size() != 1 || !k->cannot.empty() || !g_wb.sheets[k->refs[0].sheet].grid) { Say(L"There is no cell or name " + v + L"."); break; }
-        Ref a = k->refs[0];
-        std::wstring before;
-        if (a.sheet != g_sheet) { SwitchSheet(a.sheet); before = SheetWords(); }
-        GoTo(a.r1, a.c1, before);
-        if (!a.One()) { g_er = a.r2; g_ec = a.c2; ShowCursor2(); ReadCursor(before); }
+        if (!GoToPlace(v)) Say(L"There is no cell or name " + v + L".");
         break;
     }
     case IDX_EDITCELL: StartEdit(g_wb.EditText(g_sheet, g_r, g_c), false); return;
@@ -2276,6 +2296,7 @@ void SheetCommand(int id) {
     case IDX_WHERE: Say(Where()); break;
     case IDX_DETAILS: Details(); break;
     case IDX_CHOICES: ChooseValue(); break;
+    case IDX_OPENLINK: OpenCellLink(); break;
     case IDX_KEYS: Show(L"Keyboard Shortcuts for Excel Workbooks", kSheetKeys); break;
     case IDX_ABOUT: LeaveCells(); ShowAbout(g_book); break;
     }
@@ -2436,7 +2457,82 @@ static bool GridKey(WPARAM w) {
     return false;
 }
 
+// The Applications key or the right mouse button on the cells. at: where the mouse is, or nullptr.
+void GridMenu(const POINT* at) {
+    if (g_wb.sheets.empty()) return;
+    if (g_editing) { Work work; if (!FinishEdit()) return; SetFocus(g_grid); }
+    int r, c;
+    if (at) {  // on what is selected it stays selected, anything else is chosen first
+        Area s = SheetSelection();
+        bool top = at->y < HeadH(), side = at->x < HeadW();
+        POINT p{std::max<LONG>(at->x, HeadW()), std::max<LONG>(at->y, HeadH())};
+        if (!CellFromPoint(p.x, p.y, r, c) || (!side && (c < s.c1 || c > s.c2)) || (!top && (r < s.r1 || r > s.r2)) || (top && s.r2 != kMaxRow - 1) || (side && s.c2 != kMaxCol - 1)) {
+            SendMessageW(g_grid, WM_LBUTTONDOWN, 0, MAKELPARAM(at->x, at->y));
+            SendMessageW(g_grid, WM_LBUTTONUP, 0, MAKELPARAM(at->x, at->y));
+        }
+    }
+    Area a = SheetSelection();
+    bool rows = a.c1 == 0 && a.c2 == kMaxCol - 1, cols = a.r1 == 0 && a.r2 == kMaxRow - 1, one = OneCell(), comment = !g_wb.CommentAt(g_sheet, g_r, g_c).empty();
+    ContextMenu m;
+    if (one && !g_wb.LinkAt(g_sheet, g_r, g_c).empty()) { m.Add({IDX_OPENLINK}); m.Line(); }
+    m.Add({IDX_CUT, IDX_COPY});
+    if (CountClipboardFormats() > 0) m.Add({IDX_PASTE, IDX_PASTEVALUES});
+    m.Add({IDX_CLEAR});
+    m.Line();
+    if (one) {
+        m.Add({IDX_EDITCELL});
+        if (!g_wb.Choices(g_sheet, g_r, g_c).empty()) m.Add({IDX_CHOICES});
+        m.Add({IDX_FUNCTION});
+        m.Add(IDX_COMMENT, comment ? L"Edit the Co&mment...\tShift+F2" : L"Co&mment...\tShift+F2");
+        if (comment) m.Add({IDX_DELCOMMENT});
+        m.Line();
+    }
+    if (rows && !cols) m.Add({IDX_ROWABOVE, IDX_DELROWS});
+    else if (cols && !rows) m.Add({IDX_COLLEFT, IDX_DELCOLS, IDX_COLWIDTH, IDX_COLFIT});
+    else if (!rows) m.Add({IDX_INSERT, IDX_DELETE});
+    m.Line();
+    m.Add({IDX_NUMFMT});
+    m.Sub(L"Fo&rmat", {IDX_BOLD, IDX_ITALIC, IDX_UNDERLINE, 0, IDX_LEFT, IDX_CENTER, IDX_RIGHT, IDX_WRAP, 0, IDX_COLWIDTH, IDX_COLFIT});
+    if (!one) m.Add({IDX_MERGE});
+    if (g_wb.MergeAt(g_sheet, g_r, g_c)) m.Add({IDX_UNMERGE});
+    m.Line();
+    m.Add({IDX_SORT, IDX_FILTER});
+    if (one) m.Add({IDX_ROWFORM}); else m.Add({IDX_SUM, IDX_CHART});
+    m.Line();
+    m.Sub(L"This S&heet", {IDX_SHEETS, IDX_NEXTSHEET, IDX_PREVSHEET, 0, IDX_NEWSHEET, IDX_RENAMESHEET, IDX_DELSHEET, 0, IDX_COMMENTS, IDX_CHARTS});
+    m.Add({IDX_DETAILS, IDX_WHERE, IDG_COMMANDS});
+    POINT p{0, 0};
+    if (at) { p = *at; ClientToScreen(g_grid, &p); }
+    else { RECT o{0, 0, 0, 0}; PlaceOnScreen(o); if (o.right <= o.left) { p = {HeadW(), HeadH()}; ClientToScreen(g_grid, &p); } else p = {o.left + 8, o.bottom}; }
+    m.Show(g_book, p);
+}
+// in the box where a cell is written
+static void LineMenu(HWND box, const POINT* at) {
+    if (!g_editing) { GridMenu(nullptr); return; }
+    DWORD a = 0, b = 0;
+    SendMessageW(box, EM_GETSEL, (WPARAM)&a, (LPARAM)&b);
+    ContextMenu m;
+    if (SendMessageW(box, EM_CANUNDO, 0, 0)) m.Add(CX_UNDO, L"&Undo\tCtrl+Z");
+    if (a != b) { m.Add(CX_CUT, L"Cu&t\tCtrl+X"); m.Add(CX_COPY, L"&Copy\tCtrl+C"); }
+    if (IsClipboardFormatAvailable(CF_UNICODETEXT)) m.Add(CX_PASTE, L"&Paste\tCtrl+V");
+    if (GetWindowTextLengthW(box)) m.Add(CX_ALL, L"Select &All\tCtrl+A");
+    m.Line();
+    m.Add({IDX_FUNCTION});
+    POINT p;
+    if (at) { p = *at; ClientToScreen(box, &p); }
+    else { LRESULT x = b ? SendMessageW(box, EM_POSFROMCHAR, b - 1, 0) : 0; p = BelowInBox(box, x == -1 ? POINT{0, 0} : POINT{(short)LOWORD(x), (short)HIWORD(x)}); }
+    switch (m.Show(g_book, p)) {
+    case CX_UNDO: SendMessageW(box, EM_UNDO, 0, 0); break;
+    case CX_CUT: SendMessageW(box, WM_CUT, 0, 0); break;
+    case CX_COPY: SendMessageW(box, WM_COPY, 0, 0); break;
+    case CX_PASTE: SendMessageW(box, WM_PASTE, 0, 0); break;
+    case CX_ALL: SendMessageW(box, EM_SETSEL, 0, -1); break;
+    }
+}
+
 static LRESULT CALLBACK GridProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    POINT mouse;
+    if (ContextAsk ask = AsksMenu(h, m, w, l, mouse)) { if (ask != CA_MINE) GridMenu(ask == CA_MOUSE ? &mouse : nullptr); return 0; }
     static wchar_t high;
     static bool drag;
     switch (m) {

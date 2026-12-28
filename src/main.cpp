@@ -22,6 +22,7 @@
 
 #include "app.h"
 #include "apps.h"
+#include "context.h"
 #include "chart.h"
 #include "check.h"
 #include "docx.h"
@@ -1860,24 +1861,38 @@ static void InsertPageBreak() {
 }
 
 // ---------------------------------------------------------------- reading and editing notes and objects
+static std::wstring LinkAtCaret(PageLayout& L) {
+    LONG c = Caret();
+    int bi = BlockAt(L, c);
+    const Block& b = g_doc.blocks[bi];
+    if (b.isTable) return L"";
+    LONG pos = L.blockStart[bi - g_doc.PageBegin(g_page)];
+    std::wstring before;  // at the end of a link its address still counts, but the next link comes first
+    for (auto& r : b.p.runs) {
+        LONG len = r.kind == RK_TEXT ? (LONG)r.text.size() : (LONG)MarkerText(g_doc, r, g_nums).size();
+        if (!r.link.empty()) { if (c >= pos && c < pos + len) return r.link; if (c == pos + len) before = r.link; }
+        pos += len;
+    }
+    return before;
+}
+
+static void OpenLink(bool copy) {
+    CommitPage();
+    PageLayout L = Layout(g_page);
+    std::wstring url = LinkAtCaret(L);
+    if (url.empty()) { Speak(L"No link at the cursor. F7 lists the links of the document."); return; }
+    if (copy) { Speak(PutOnClipboard(g_main, url) ? L"Copied: " + url : L"The clipboard is in use by another program."); return; }
+    std::wstring no = OpenAddress(g_main, url);
+    if (!no.empty()) Speak(no);
+}
+
 static void ReadMarker() {
     CommitPage();
     PageLayout L = Layout(g_page);
     const RunPos* rp = MarkerAtCaret(L);
     if (!rp) {
-        // a link at the caret?
-        LONG c = Caret();
-        int bi = BlockAt(L, c);
-        const Block& b = g_doc.blocks[bi];
-        if (!b.isTable) {
-            LONG pos = L.blockStart[bi - g_doc.PageBegin(g_page)];
-            for (auto& r : b.p.runs) {
-                LONG len = r.kind == RK_TEXT ? (LONG)r.text.size() : (LONG)MarkerText(g_doc, r, g_nums).size();
-                if (c >= pos && c <= pos + len && !r.link.empty()) { Speak(L"Link: " + r.link); return; }
-                pos += len;
-            }
-        }
-        Speak(L"No footnote, chart, picture or comment at the cursor.");
+        std::wstring link = LinkAtCaret(L);
+        Speak(link.empty() ? L"No footnote, chart, picture or comment at the cursor." : L"Link: " + link);
         return;
     }
     if (rp->run->kind == RK_NOTE) Speak(NoteSpeech(rp->run->ref));
@@ -1935,6 +1950,15 @@ static void EditMarker() {
     if (!rp) { Speak(L"No footnote, chart, picture or comment at the cursor."); return; }
     if (rp->run->kind == RK_NOTE) EditNote(rp->run->ref);
     else EditObject(rp->run->ref);
+}
+
+static void RemoveMarkerText(LONG a, LONG b);
+static void DeleteMarker() {
+    CommitPage();
+    PageLayout L = Layout(g_page);
+    const RunPos* rp = MarkerAtCaret(L);
+    if (!rp) { Speak(L"No footnote, chart, picture or comment at the cursor."); return; }
+    RemoveMarkerText(rp->start, rp->start + rp->len);
 }
 
 static void ShowChartData() {
@@ -4088,6 +4112,7 @@ static void SortCommand() {
 static const wchar_t* kKeys =
     L"Quick work, in every window\r\n"
     L"Alt+Q: find a command. Type what you want to do, in English or Kannada, and press Enter\r\n"
+    L"Applications key, Shift+F10 or the right mouse button: a menu of what can be done at the cursor: right spellings, cut, copy, paste, look, link, note, table\r\n"
     L"Ctrl+O: open any file (Word, Excel, PowerPoint, PDF, also the old .doc, .xls and .ppt).  Ctrl+Shift+O: recent files\r\n"
     L"F11: the whole document as one text, for reading all of it; Enter there goes to the place.  Alt+F7: spelling\r\n"
     L"F12: save as.  File menu, Lock with a Password: the file opens only with its password\r\n"
@@ -4436,6 +4461,9 @@ void HandleCommand(int id) {
     case IDM_REF_EDIT: EditMarker(); break;
     case IDM_REF_LIST: ShowList(true); break;
     case IDM_REF_CHARTDATA: ShowChartData(); break;
+    case IDM_REF_DELETE: DeleteMarker(); break;
+    case IDM_REF_OPENLINK: OpenLink(false); break;
+    case IDM_REF_COPYLINK: OpenLink(true); break;
     case IDM_REF_OPTIONS:
         CommitPage();
         if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_NOTEOPTS), g_main, NoteOptsProc, 0) == IDOK) {
@@ -5014,8 +5042,80 @@ static void ReadAfterKey(WPARAM w, const KeyPlace& was) {
     if (any) Speak(before + s, NvdaReads());
 }
 
+static void RemoveMarkerText(LONG a, LONG b) {
+    std::wstring tok = RawText(g_edit).substr(a, b - a);
+    CHARRANGE sel{a, b};
+    SendMessageW(g_edit, EM_EXSETSEL, 0, (LPARAM)&sel);
+    g_allowProtected = true;
+    SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)L"");
+    g_allowProtected = false;
+    Speak(tok + L" removed. Ctrl+Z brings it back.");
+}
+
+// The Applications key or the right mouse button. What fits the place comes first: the right spelling, the footnote, chart,
+// comment or link there, the cell. at: where the mouse is, or nullptr.
+void WordMenu(const POINT* at) {
+    FlushBackspace();
+    bool all = g_all.on;
+    CHARRANGE cr;
+    SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    if (at && !all) {
+        LONG c = (LONG)g_docText.At(*at);
+        if (cr.cpMin == cr.cpMax || c < cr.cpMin || c >= cr.cpMax) { Select(c, c); UpdateStatus(); SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr); }
+    }
+    if (!all) CommitPage();
+    bool some = cr.cpMin != cr.cpMax;
+    std::wstring raw = RawText(g_edit);
+    PageLayout L = Layout(g_page);
+    const RunPos* rp = some ? nullptr : MarkerAtCaret(L);
+    ContextSpelling word(all || rp ? L"" : EditorSearchText(), cr.cpMin, cr.cpMax);
+    ContextMenu m;
+    word.AddTo(m);
+    if (rp) {
+        bool note = rp->run->kind == RK_NOTE;
+        int kind = note ? -1 : g_doc.objs[rp->run->ref].kind;
+        std::wstring what = note ? (g_doc.notes[rp->run->ref].endnote ? L"Endnote" : L"Footnote") : ObjKindName(g_doc.objs[rp->run->ref].kind);
+        m.Add(IDM_REF_READ, L"&Read the " + what + L"\tF8");
+        if (note || kind == OK_COMMENT || kind == OK_CHART) m.Add(IDM_REF_EDIT, L"&Edit the " + what + L"...\tShift+F8");
+        if (kind == OK_PICTURE) m.Add(IDM_REF_EDIT, L"&Description of the Picture...\tShift+F8");
+        if (kind == OK_CHART) m.Add({IDM_REF_CHARTDATA});
+        m.Add(IDM_REF_DELETE, L"De&lete the " + what);
+        m.Line();
+    }
+    if (!all && !rp && !LinkAtCaret(L).empty()) { m.Add({IDM_REF_OPENLINK, IDM_REF_COPYLINK}); m.Line(); }
+    if (some) m.Add({IDM_EDIT_CUT, IDM_EDIT_COPY});
+    if (IsClipboardFormatAvailable(CF_UNICODETEXT)) m.Add({IDM_EDIT_PASTE, IDM_EDIT_PASTEPLAIN});
+    m.Add({IDM_EDIT_SELALL});
+    m.Line();
+    bool cell = !all && raw.find((wchar_t)0xFFF9) != std::wstring::npos && CellAt(raw, cr.cpMin).table >= 0;
+    if (cell) { m.Add({IDM_FMT_MERGE, IDM_FMT_SPLIT}); m.Line(); }
+    if (some) m.Add({IDM_FMT_BOLD, IDM_FMT_ITALIC, IDM_FMT_UNDERLINE, IDM_FMT_FONT});
+    int head = HeadingAtCaret();
+    if (cell) m.Sub(L"P&aragraph", {IDM_FMT_ALIGN_L, IDM_FMT_ALIGN_C, IDM_FMT_ALIGN_R, IDM_FMT_ALIGN_J});
+    else m.Sub(L"P&aragraph", {IDM_FMT_NORMAL, IDM_FMT_H1, IDM_FMT_H1 + 1, IDM_FMT_H1 + 2, IDM_FMT_H1 + 3, IDM_FMT_H1 + 4, IDM_FMT_H1 + 5, 0, IDM_FMT_BULLETS, IDM_FMT_NUMBERING, IDM_FMT_INDENT, IDM_FMT_OUTDENT, 0,
+                             IDM_FMT_ALIGN_L, IDM_FMT_ALIGN_C, IDM_FMT_ALIGN_R, IDM_FMT_ALIGN_J}, all ? 0 : head ? IDM_FMT_H1 + head - 1 : IDM_FMT_NORMAL);
+    m.Line();
+    if (!all) m.Add({IDM_INS_COMMENT, IDM_INS_LINK, IDM_INS_FOOTNOTE});
+    m.Line();
+    m.Add({IDM_NAV_WHERE, IDG_COMMANDS});
+    POINT p;
+    if (at) { p = *at; ClientToScreen(g_edit, &p); } else p = BelowInBox(g_edit, g_docText.Where(cr.cpMax));
+    int id = m.Show(g_main, p);
+    std::wstring with = word.Chosen(id);
+    if (!with.empty()) {
+        Select((LONG)word.a, (LONG)word.b);
+        SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)with.c_str());
+        UpdateStatus();
+        UpdateTitle();
+        SpeakAfterDialog(L"Changed to " + with);
+    }
+    if (id == CX_LEARN) { SpellLearn(word.word); SpeakAfterDialog(word.word + L" is in the dictionary."); }
+}
+
 static LRESULT CALLBACK EditSubclass(HWND h, UINT m, WPARAM w, LPARAM l) {
     LRESULT looked;
+    POINT mouse;
+    if (ContextAsk ask = AsksMenu(h, m, w, l, mouse)) { if (ask != CA_MINE) WordMenu(ask == CA_MOUSE ? &mouse : nullptr); return 0; }
     if (TextMessage(h, m, w, l, looked)) return looked;
     if (LookMessage(h, m, w, l, looked)) return looked;
     if (g_all.on && AllPagesMessage(m, w)) return 0;
@@ -5100,13 +5200,7 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
                 if (w == VK_BACK && cr.cpMin == 0 && g_page > 0) { JoinWithPreviousPage(); return 0; }
                 LONG a, b;
                 if (MarkerRangeAt(cr.cpMin, w == VK_BACK, a, b)) {
-                    std::wstring tok = RawText(h).substr(a, b - a);
-                    CHARRANGE sel{a, b};
-                    SendMessageW(h, EM_EXSETSEL, 0, (LPARAM)&sel);
-                    g_allowProtected = true;
-                    SendMessageW(h, EM_REPLACESEL, TRUE, (LPARAM)L"");
-                    g_allowProtected = false;
-                    Speak(tok + L" removed. Ctrl+Z brings it back.");
+                    RemoveMarkerText(a, b);
                     return 0;
                 }
                 if (w == VK_BACK && BackspaceLetter(h, m, w, l)) return 0;
@@ -5441,6 +5535,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     LoadSettings();
     LoadNvda();
     StartSpeechThread();
+    ListMenus();
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);

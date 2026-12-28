@@ -33,6 +33,9 @@ struct SpellDoc {
     std::function<bool(int, size_t, size_t, const std::wstring&)> change;
 };
 std::wstring CheckSpelling(HWND owner, SpellDoc& d);         // what to say at the end
+bool SpellWordAt(const std::wstring& text, size_t at, size_t& a, size_t& b);  // the word there, when it is one that is checked
+bool SpellLook(const std::wstring& word, std::vector<std::wstring>& better);  // true: misspelled
+void SpellLearn(const std::wstring& word);                   // into the user's dictionary of Windows
 extern std::function<bool(const std::wstring&, std::vector<std::wstring>&)> g_spellTest;  // self-test: true when a word is wrong
 
 // what each window gives
