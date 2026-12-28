@@ -1043,7 +1043,9 @@ std::wstring SaveDocumentAsPdf(const std::wstring* to) {
     {
         LongWork work(g_main, L"Saving as PDF");
         pdfw::Writer w;
-        DocPdf(g_doc, w, work).Write();
+        Document whole;
+        if (AnyParts(g_doc)) { whole = g_doc; JoinParts(whole); }  // paper has its own pages
+        DocPdf(whole.blocks.empty() ? g_doc : whole, w, work).Write();
         if (w.title.empty()) { size_t s = path.find_last_of(L"\\/"); w.title = path.substr(s == std::wstring::npos ? 0 : s + 1); w.title.resize(w.title.size() - std::min<size_t>(w.title.size(), 4)); }
         FinishPdf(w, work, g_main, path, said);
     }

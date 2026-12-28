@@ -33,6 +33,7 @@ void ForgetCopied();  // self-test: paste as if copied in another window of Doc
 void ApplyFont(const CHARFORMAT2W& nf);
 extern bool g_tomHidden;
 bool BackspaceWaiting();
+void FillCheck(bool pause);  // is the page full? After a space or Enter, or in a pause
 void FlushBackspace();
 void SetCaret(LONG c);
 int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir);

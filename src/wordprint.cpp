@@ -686,13 +686,16 @@ private:
 
 }  // namespace
 
-PrintJob WordJob(const Document& d, const RenderOptions& o) {
+PrintJob WordJob(const Document& doc, const RenderOptions& o) {
+    std::shared_ptr<Document> whole;
+    if (AnyParts(doc)) { whole = std::make_shared<Document>(doc); JoinParts(*whole); }  // paper has its own pages
+    const Document& d = whole ? *whole : doc;
     auto pages = std::make_shared<Pages>(d, o);
     PrintJob j;
     j.name = d.path.empty() ? L"Doc" : d.path.substr(d.path.find_last_of(L"\\/") + 1);
     j.width = d.page.width;
     j.height = d.page.height;
-    j.layout = [pages](HDC dc, const Paper& p) { return pages->Layout(dc, p); };
+    j.layout = [pages, whole](HDC dc, const Paper& p) { return pages->Layout(dc, p); };
     j.draw = [pages](HDC dc, const Paper&, int n) { pages->Draw(dc, n); };
     return j;
 }

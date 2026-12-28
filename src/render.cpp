@@ -264,7 +264,7 @@ std::wstring RawText(HWND rich) {
 // ---------------------------------------------------------------- reading back
 static void Append(Para& p, Run r) {
     if (r.kind == RK_TEXT && r.text.empty()) return;
-    if (r.kind == RK_TEXT && !p.runs.empty() && p.runs.back().kind == RK_TEXT && SameFormat(p.runs.back(), r)) {
+    if (r.kind == RK_TEXT && !p.runs.empty() && p.runs.back().kind == RK_TEXT && p.runs.back().ref == r.ref && SameFormat(p.runs.back(), r)) {
         p.runs.back().text += r.text;
         return;
     }

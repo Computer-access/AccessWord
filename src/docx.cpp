@@ -1195,6 +1195,8 @@ std::string RunsXml(SaveCtx& s, const std::vector<Run>& runs, uint8_t under = 0)
 }
 
 const char* kMarker = "<w:r><w:lastRenderedPageBreak/></w:r>";
+const char* kMarkerInText = "</w:t><w:lastRenderedPageBreak/><w:t xml:space=\"preserve\">";
+const wchar_t kPageHere = L'\xF8FD';  // stands for it in the text until the XML is written
 
 // Paragraph properties written from the model: <w:pPr>...</w:pPr>, or nothing.
 std::string ParaPropsXml(SaveCtx& s, const Para& p) {
@@ -1746,6 +1748,7 @@ void NewDocument(Document& d) {
 
 // ---------------------------------------------------------------- public: load
 static bool LoadParts(const std::shared_ptr<zipx::Reader>& pkg, Document& out, std::wstring& error);
+static void DivideOwn(Document& d);
 bool LoadDocx(const std::wstring& path, Document& out, std::wstring& error) {
     auto pkg = std::make_shared<zipx::Reader>();
     Origin from;
@@ -1817,9 +1820,33 @@ static bool LoadParts(const std::shared_ptr<zipx::Reader>& pkg, Document& out, s
     if (d.blocks.empty()) { d.blocks.emplace_back(); }
     Paginate(d, true);
     d.pkg = pkg;
+    DivideOwn(d);
     d.modified = false;
     out = std::move(d);
     return true;
+}
+
+// A paragraph of Word that is longer than a page stays whole, with its original XML. When writing it again gives the very same XML,
+// as for one that was written here, nothing is lost by dividing it, and it is on two pages as before saving.
+static void DivideOwn(Document& d) {
+    double full = LinesPerPage(d);
+    auto bare = [](std::string x) {
+        ReplaceAll(x, kMarker, "");
+        ReplaceAll(x, kMarkerInText, "");
+        return x;
+    };
+    for (int p = 0; p < d.PageCount(); ++p) {
+        if (PageLines(d, p) <= full) continue;
+        bool any = false;
+        for (int i = d.PageBegin(p); i < d.PageEnd(p); ++i) {
+            Block& b = d.blocks[i];
+            if (b.isTable || b.dirty || !b.p.rbInside || b.p.heading) continue;
+            SaveCtx s(d);
+            if (bare(b.raw) != bare(ParaXml(s, b.p, false))) continue;
+            b.dirty = any = true;
+        }
+        if (any) FlowPages(d, p, full);
+    }
 }
 
 // ---------------------------------------------------------------- public: save
@@ -1858,6 +1885,21 @@ static bool SaveParts(Document& d, const std::wstring& path, std::string* data, 
         Block& b = d.blocks[i];
         std::string x;
         bool keep = !b.dirty && !b.raw.empty();
+        if (!b.isTable && i + 1 < d.blocks.size() && !d.blocks[i + 1].isTable && d.blocks[i + 1].p.cont) {  // on two pages or more
+            Para whole = b.p;
+            size_t k = i + 1;
+            for (; k < d.blocks.size() && !d.blocks[k].isTable && d.blocks[k].p.cont; ++k) {
+                Para q = d.blocks[k].p;
+                if (!q.runs.empty() && q.runs[0].kind == RK_TEXT) q.runs[0].text.insert(0, 1, kPageHere);
+                JoinPara(whole, q);
+            }
+            x = ParaXml(s, whole, pageStart);
+            ReplaceAll(x, WideToUtf8(std::wstring(1, kPageHere)), kMarkerInText);
+            s.prevNewNumber = s.thisNewNumber;
+            blockXml[i] = std::move(x);
+            i = k - 1;
+            continue;
+        }
         if (keep && (b.paraChanged || !b.runChanges.empty())) {
             s.thisNewNumber = false;
             std::string changed = ChangedXml(s, b);
@@ -2021,8 +2063,9 @@ static bool SaveParts(Document& d, const std::wstring& path, std::string* data, 
     for (auto& f : s.onSuccess) f();
     for (size_t i = 0; i < d.blocks.size(); ++i) {
         Block& b = d.blocks[i];
-        b.raw = std::move(blockXml[i]);
-        b.dirty = false;
+        bool part = !b.isTable && ((i > 0 && b.p.cont && !d.blocks[i - 1].isTable) || (i + 1 < d.blocks.size() && !d.blocks[i + 1].isTable && d.blocks[i + 1].p.cont));
+        b.raw = part ? std::string() : std::move(blockXml[i]);
+        b.dirty = part;
         b.runChanges.clear();
         b.paraChanged = false;
     }

@@ -46,6 +46,9 @@ struct Para {
     std::string sectPr;        // section properties when this paragraph ends a section
     bool sectNewPage = false;  // that section break starts a new page
     bool brBefore = false, brAfter = false;  // hard page break before / after the text
+    // The paragraph began on the page before and goes on here: one paragraph in the file and on paper. Only the first block of a
+    // page has it. All parts of such a paragraph are dirty: they are joined and written again (JoinParts, SaveDocx).
+    bool cont = false;
     bool rbAtStart = false;    // Word's rendered page break at the start
     int rbInside = 0;          // Word's rendered page breaks inside the paragraph
     std::wstring Text() const;
@@ -206,5 +209,17 @@ std::wstring ObjKindName(ObjKind k);
 std::wstring ObjDescription(const Document& d, int objIndex, int number);
 
 // pagination
-void Paginate(Document& d, bool useWordBreaks);
+struct Spot { int block = 0; long off = 0; };  // a place in the document: an offset in the block as the editor shows it
+void Paginate(Document& d, bool useWordBreaks, Spot* keep = nullptr);
+double LinesPerPage(const Document& d);
+double PageLines(const Document& d, int page);     // how many lines the page has, estimated
+double LinesOf(const std::wstring& text, const Document& d);  // the same for text of paragraphs, quickly
+bool FindCut(const Document& d, int page, double limit, Spot& cut);  // where the page is full; false when everything has room
+// What has no room on the page goes to the next one, and so on. New pages are made as needed. A place that is kept moves along.
+void FlowPages(Document& d, int page, double limit, Spot* keep = nullptr);
+bool SoftBreak(const Document& d, int page);       // the page begins where the one before was full, and not at a page break
+long ParaLength(const Document& d, const Para& p, const Numbers& n);  // as the editor shows it
+void JoinPara(Para& a, const Para& b);             // b is put at the end of a
+bool AnyParts(const Document& d);                  // is any paragraph divided by a page?
+void JoinParts(Document& d, const std::vector<Spot*>& keep = {});  // whole paragraphs again, for all that is not the page on screen
 void NewDocument(Document& d);
