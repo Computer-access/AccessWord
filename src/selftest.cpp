@@ -544,7 +544,43 @@ static void TestSelectAll(const std::wstring& dir) {
     Type(L"NEW ");
     ShowPage(2, 0, 0);
     HandleCommand(IDM_EDIT_UNDO);
-    Check(BlockTexts().find(L"NEW ") != std::wstring::npos, L"Ctrl+Z does not take away later edits on other pages");
+    Check(BlockTexts().find(L"NEW ") == std::wstring::npos && g_page == 1 && g_doc.blocks[0].p.align == AL_CENTER && g_lastSpoken.find(L"Undone. Page 2.") == 0,
+          L"Ctrl+Z on another page takes the last edit away first: " + g_lastSpoken);
+    HandleCommand(IDM_EDIT_UNDO);
+    Check(g_doc.blocks[0].p.align != AL_CENTER && !g_doc.modified, L"and then the change of all pages");
+    HandleCommand(IDM_EDIT_UNDO);
+    Check(g_lastSpoken == L"Nothing to undo.", L"and says when there is nothing more: " + g_lastSpoken);
+    HandleCommand(IDM_EDIT_REDO);
+    HandleCommand(IDM_EDIT_REDO);
+    Check(BlockTexts().find(L"NEW ") != std::wstring::npos && g_page == 1 && g_doc.blocks[0].p.align == AL_CENTER, L"Ctrl+Y brings both back: " + g_lastSpoken);
+    HandleCommand(IDM_EDIT_REDO);
+    Check(g_lastSpoken == L"Nothing to redo.", L"and says when there is nothing more: " + g_lastSpoken);
+    // steps of one page, some of them known to the editor only
+    reopen(0);
+    SetCaret(0);
+    Type(L"one ");
+    CommitPage();
+    Type(L"two ");
+    ShowPage(2, 0, 0);
+    HandleCommand(IDM_EDIT_UNDO);
+    Check(BlockTexts().find(L"one ") == 0 && BlockTexts().find(L"two ") == std::wstring::npos && Caret() == 4, L"Ctrl+Z goes back step by step: " + g_lastSpoken);
+    HandleCommand(IDM_EDIT_UNDO);
+    Check(!DifferentBlocks(before, g_doc.blocks, first) && !g_doc.modified, L"to the document as it was " + first);
+    // a page break can be undone and done again
+    SetCaret(3);
+    HandleCommand(IDM_INS_PAGEBREAK);
+    int pages = g_doc.PageCount();
+    HandleCommand(IDM_EDIT_UNDO);
+    Check(g_doc.PageCount() == pages - 1 && g_page == 0 && Caret() == 3 && !DifferentBlocks(before, g_doc.blocks, first), L"Ctrl+Z after a page break: " + g_lastSpoken + first);
+    HandleCommand(IDM_EDIT_REDO);
+    Check(g_doc.PageCount() == pages && g_page == 1, L"Ctrl+Y sets it again: " + g_lastSpoken);
+    // and so can Replace All
+    reopen(0);
+    g_testInputs = {L"page", L"leaf"};
+    HandleCommand(IDM_EDIT_REPLACE);
+    int many = _wtoi(g_lastSpoken.c_str());
+    HandleCommand(IDM_EDIT_UNDO);
+    Check(many > 5 && !DifferentBlocks(before, g_doc.blocks, first), L"Ctrl+Z after Replace All: " + std::to_wstring(many) + L" " + first);
     // another document opened since
     reopen(0);
     SelectAllAs(L"all");
