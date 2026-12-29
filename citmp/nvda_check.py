@@ -51,7 +51,7 @@ class SynthDriver(Base):
 	def cancel(self): self.n += 1
 	def pause(self, switch): pass
 """
-LOOK = {"usual": "", "on": "[documentFormatting]\n\tfontAttributeReporting = 1\n", "single": "[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "say": "[development]\n\tenableScratchpadDir = True\n", "multi": "[documentNavigation]\n\tparagraphStyle = MULTI_LINE_BREAK\n", "off": "[documentFormatting]\n\treportHeadings = False\n\treportLinks = False\n"}[os.environ.get("LOOK", "usual")]
+LOOK = {"slides": "[development]\n\tenableScratchpadDir = True\n[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "slideu": "[development]\n\tenableScratchpadDir = True\n", "usual": "", "on": "[documentFormatting]\n\tfontAttributeReporting = 1\n", "single": "[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "say": "[development]\n\tenableScratchpadDir = True\n", "multi": "[documentNavigation]\n\tparagraphStyle = MULTI_LINE_BREAK\n", "off": "[documentFormatting]\n\treportHeadings = False\n\treportLinks = False\n"}[os.environ.get("LOOK", "usual")]
 cfg = os.path.abspath("nvdacfg"); os.makedirs(cfg, exist_ok=True)
 open(cfg + r"\nvda.ini", "w").write("schemaVersion = 13\n[general]\n\tshowWelcomeDialogAtStartup = False\n\tsaveConfigurationOnExit = False\n[update]\n\taskedAllowUsageStats = True\n\tautoCheck = False\n[speech]\n\tsynth = " + os.environ.get("SYNTH", "silence") + "\n[keyboard]\n\tspeakTypedCharacters = 0\n" + LOOK)
 os.makedirs(cfg + r"\scratchpad\synthDrivers", exist_ok=True)
@@ -59,7 +59,7 @@ open(cfg + r"\scratchpad\synthDrivers\quiet.py", "w").write(QUIET)
 open(cfg + r"\gestures.ini", "w").write("[globalCommands.GlobalCommands]\n\ttoggleReportFontAttributes = kb:nvda+shift+q\n\ttoggleReportHeadings = kb:nvda+shift+w\n\ttoggleReportLinks = kb:nvda+shift+j\n")
 log = os.path.abspath("nvda.log")
 subprocess.run(["taskkill", "/f", "/im", "nvda.exe"], capture_output=True)
-def nvda(): subprocess.Popen([exe, "-m", "-c", cfg, "--log-level=" + os.environ.get("LOGLEVEL", "12"), "--log-file=" + log] + ([] if os.environ.get("LOOK") == "say" else ["--disable-addons"]))
+def nvda(): subprocess.Popen([exe, "-m", "-c", cfg, "--log-level=" + os.environ.get("LOGLEVEL", "12"), "--log-file=" + log] + ([] if os.environ.get("LOOK") in ("say", "slides", "slideu") else ["--disable-addons"]))
 if "late" not in sys.argv[1]: nvda(); time.sleep(12)
 def read():
     try: return open(log, encoding="utf-8", errors="replace").read()

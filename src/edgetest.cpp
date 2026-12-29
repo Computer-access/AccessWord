@@ -16,32 +16,7 @@
 
 static void (*Check)(bool, const std::wstring&);
 static std::wstring N(double n) { return std::to_wstring((long)n); }
-static FILE* g_tr;
-static LONG WINAPI Crash(EXCEPTION_POINTERS* e) {
-    auto name = [](ULONG_PTR a) {
-        HMODULE m = nullptr; wchar_t f[400] = L"?";
-        GetModuleHandleExW(6, (LPCWSTR)a, &m);
-        if (m) GetModuleFileNameW(m, f, 400);
-        wchar_t* b = wcsrchr(f, L'\\');
-        fprintf(g_tr, "%ls+%llx\n", b ? b + 1 : f, (unsigned long long)(a - (ULONG_PTR)m));
-        return m;
-    };
-    fprintf(g_tr, "CRASH %lx sp %llx\n", e->ExceptionRecord->ExceptionCode, (unsigned long long)e->ContextRecord->Rsp);
-    name((ULONG_PTR)e->ExceptionRecord->ExceptionAddress);
-    CONTEXT c = *e->ContextRecord;
-    for (int i = 0; i < 40 && c.Rip; ++i) {
-        DWORD64 base; void* d; DWORD64 f;
-        PRUNTIME_FUNCTION r = RtlLookupFunctionEntry(c.Rip, &base, nullptr);
-        if (!r) { c.Rip = *(DWORD64*)c.Rsp; c.Rsp += 8; } else RtlVirtualUnwind(0, base, c.Rip, r, &c, &d, &f, nullptr);
-        if (c.Rip) name(c.Rip);
-    }
-    fflush(g_tr);
-    return EXCEPTION_CONTINUE_SEARCH;
-}
 static void Key(WPARAM k, bool ctrl = false, bool shift = false) {
-    if (!g_tr) { g_tr = _wfopen(L"trace.txt", L"w"); SetUnhandledExceptionFilter(Crash); }
-    CHARRANGE cr{}; SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
-    if (shift) { fprintf(g_tr, "key %d ctrl %d shift %d page %d sel %ld %ld\n", (int)k, ctrl, shift, g_page, cr.cpMin, cr.cpMax); fflush(g_tr); }
     BYTE old[256], st[256];
     GetKeyboardState(old);
     memcpy(st, old, sizeof st);

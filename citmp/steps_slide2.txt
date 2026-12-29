@@ -1,0 +1,87 @@
+!say TEXT BOX of slide 2, three paragraphs
+!start slide build\test\powerpoint_sample.pptx
+down
+enter
+down
+enter
+*5 ctrl+down
+*5 ctrl+up
+*5 down
+*5 up
+*5 shift+down
+*5 shift+up
+*4 ctrl+shift+down
+*4 ctrl+shift+up
+ctrl+home
+insert+down
+!wait 5
+ctrl
+up
+!say TABLE of slide 3
+esc
+esc
+down
+enter
+down
+enter
+*3 ctrl+down
+*2 ctrl+up
+*4 down
+*4 up
+*2 shift+down
+*2 shift+up
+tab
+tab
+insert+down
+!wait 3
+ctrl
+!say TITLE
+esc
+esc
+home
+enter
+enter
+*3 ctrl+down
+*3 ctrl+up
+*3 shift+down
+!kill
+!say LONG TEXT typed, lines longer than the box, an empty paragraph, more than the box shows
+!start slide
+tab
+'First paragraph of the text goes on and on over more than one line of the box because it is long
+enter
+enter
+'Third
+enter
+'Fourth
+enter
+'Fifth
+enter
+'Sixth
+enter
+'Seventh
+enter
+'Eighth
+enter
+'Ninth
+enter
+'Tenth
+enter
+'Eleventh
+enter
+'Twelfth
+enter
+'Thirteenth
+enter
+'Last
+ctrl+home
+*17 ctrl+down
+*17 ctrl+up
+*18 shift+down
+*18 shift+up
+ctrl+home
+insert+down
+!wait 8
+ctrl
+up
+!kill
