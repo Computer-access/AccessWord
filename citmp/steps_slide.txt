@@ -1,0 +1,48 @@
+!start slide
+'My talk
+tab
+'By me
+ctrl+enter
+'Second
+tab
+'Point one
+enter
+tab
+'Under it
+esc
+alt+i
+n
+space
+tab
+tab
+'ಶೃಂಗೇರಿ
+enter
+!wait 1
+down
+down
+down
+f8
+esc
+alt+i
+s
+enter
+!wait 1
+'Box
+esc
+alt+b
+s
+down
+down
+down
+enter
+!wait 1
+f8
+esc
+shift+f6
+ctrl+d
+!wait 1
+f5
+space
+down
+esc
+!wait 1

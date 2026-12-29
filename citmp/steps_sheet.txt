@@ -1,0 +1,81 @@
+!start sheet
+'Name
+tab
+'Marks
+enter
+'Asha
+tab
+'81
+enter
+'ಉಮಾ
+tab
+'72
+enter
+'Total
+tab
+'=SUM(
+up
+shift+up
+enter
+up
+f2
+left
+left
+f4
+f4
+esc
+ctrl+k
+'example.com
+enter
+!wait 1
+ctrl+home
+alt+q
+'border
+enter
+alt+q
+'color of the cells
+enter
+down
+down
+enter
+!wait 1
+f8
+esc
+ctrl+g
+'F1
+enter
+'Monday
+enter
+up
+ctrl+shift+d
+'5
+enter
+!wait 1
+down
+down
+alt+o
+h
+!wait 1
+up
+ctrl+z
+alt+s
+c
+enter
+!wait 1
+ctrl+pgup
+alt+s
+h
+!wait 1
+ctrl+h
+esc
+apps
+esc
+ctrl+z
+alt+a
+l
+'ಹೌದು, ಇಲ್ಲ
+enter
+!wait 1
+alt+down
+down
+enter

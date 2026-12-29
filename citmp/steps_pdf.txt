@@ -1,0 +1,17 @@
+!start pdf build\test\pdf_journal.pdf
+down
+h
+t
+ctrl+pgdn
+ctrl+g
+'1
+enter
+f7
+esc
+apps
+esc
+ctrl+f
+'inference
+enter
+f3
+ctrl+shift+w

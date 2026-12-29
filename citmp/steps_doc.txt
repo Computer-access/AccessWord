@@ -1,0 +1,76 @@
+!start
+ctrl+1
+'Chapter one
+enter
+'First text
+enter
+ctrl+shift+t
+tab
+tab
+enter
+'cell one
+apps
+esc
+!wait 1
+ctrl+end
+enter
+ctrl+enter
+ctrl+1
+'Chapter two
+enter
+'Second text
+ctrl+home
+enter
+up
+alt+i
+o
+!wait 2
+down
+down
+alt+enter
+!wait 1
+up
+shift+up
+shift+up
+shift+up
+shift+home
+ctrl+shift+home
+ctrl+b
+left
+ctrl+shift+end
+ctrl+c
+right
+ctrl+z
+ctrl+z
+ctrl+z
+ctrl+y
+f7
+esc
+ctrl+shift+w
+ctrl+f
+'text
+enter
+f3
+f3
+ctrl+h
+esc
+f1
+esc
+ctrl+a
+esc
+ctrl+shift+f
+'a note
+enter
+f8
+ctrl+d
+esc
+!start build\long.txt
+ctrl+pgdn
+down
+ctrl+pgup
+down
+ctrl+end
+'more
+ctrl+s
+!wait 1
+!cmd powershell -NoProfile -Command "(Get-Content build\long.txt).Count; (Get-Content build\long.txt)[-1]"

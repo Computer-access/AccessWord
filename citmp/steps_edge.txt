@@ -1,0 +1,45 @@
+!say SHORT: paragraphs
+!start build\edge\short.docx
+*8 ctrl+down
+ctrl+pgdn
+up
+up
+*4 ctrl+down
+*4 ctrl+up
+!say SHORT: say all
+up
+up
+insert+down
+!wait 6
+ctrl
+!wait 1
+up
+!say SHORT: select
+ctrl+home
+down
+*75 shift+down
+ctrl+c
+!clip
+*8 shift+up
+right
+!kill
+!say LONG
+!start build\edge\long.docx
+*8 ctrl+down
+*6 ctrl+up
+ctrl+home
+*60 shift+down
+right
+ctrl+home
+*8 ctrl+shift+down
+*3 ctrl+shift+up
+!kill
+!say MIXED
+!start build\edge\mixed.docx
+*20 ctrl+down
+*20 ctrl+up
+*24 down
+*24 up
+*24 shift+down
+*10 shift+up
+!kill
