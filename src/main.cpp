@@ -2764,8 +2764,8 @@ static bool AtEdge(LONG c) {
 }
 // The end of the editor's selection that moves with Shift and the arrow keys.
 static LONG ActiveEnd(const CHARRANGE& cr) {
-    if (g_all.on && g_all.part) return AtEdge(cr.cpMax) ? AtEdge(cr.cpMin) ? g_all.edge : cr.cpMin : cr.cpMax;
-    return cr.cpMax == g_selFrom ? cr.cpMin : cr.cpMax;
+    LONG c = g_all.on && g_all.part ? AtEdge(cr.cpMax) ? AtEdge(cr.cpMin) ? g_all.edge : cr.cpMin : cr.cpMax : cr.cpMax == g_selFrom ? cr.cpMin : cr.cpMax;
+    return std::min(c, TextLength());  // a Rich Edit can also select the end sign of the last paragraph, which is not in its text
 }
 
 static void ShowPart(const Spot& from, LONG caret) {  // the caret is on the page that is shown
@@ -5799,8 +5799,8 @@ static struct DocText : TextSource {
         Text();
         CHARRANGE r{0, 0};
         CallWindowProcW(g_editProc, g_edit, EM_EXGETSEL, 0, (LPARAM)&r);
-        a = begin[page] + r.cpMin;
-        b = begin[page] + r.cpMax;
+        a = begin[page] + std::min(len, (size_t)r.cpMin);
+        b = begin[page] + std::min(len, (size_t)r.cpMax);  // a Rich Edit can select one sign more than the text has
         if (!g_all.on) return;
         if (!g_all.part) { a = 0; b = t.size(); return; }
         size_t from = Global(g_all.from), to = begin[page] + g_all.caret;
