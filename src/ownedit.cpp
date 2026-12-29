@@ -1036,7 +1036,7 @@ LRESULT Editor::Message(UINT m, WPARAM w, LPARAM l) {
             LONG a, c;
             Sel(a, c);
             if (w == VK_DOWN) { while (c < Size() && t.s[c] != L'\r') ++c; if (c < Size()) ++c; }
-            else { if (c > 0) --c; while (c > 0 && t.s[c - 1] != L'\r') --c; }
+            else do { if (c > 0) --c; while (c > 0 && t.s[c - 1] != L'\r') --c; } while (c > 0 && t.s[c] == kRow);  // the mark before a row is no paragraph
             c = Place(c, w == VK_UP && InTable(a));  // from below a table into its last row
             SetSel(c, c);
             Base(EM_SCROLLCARET);

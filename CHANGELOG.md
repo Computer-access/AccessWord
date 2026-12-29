@@ -14,6 +14,14 @@ Every feature of the four programs was tried by keyboard; what did not work is p
   - A letter typed in a paragraph took away what the page does not show in it: highlight, small capitals, tracked changes, bookmarks, exact spacing.
   - A link to a place in the document, as in every table of contents of Word, was refused. It goes there.
   - Find finds words that go over the edge of a page, and says when it begins again; Replace All can be undone.
+  - At the end of a page the keys go on into the next one, in both directions:
+    - Ctrl+Down and Ctrl+Up when NVDA moves by paragraph itself (its setting "Paragraph style"). It said "No next paragraph" at the end of each page.
+    - Reading on with NVDA+Down goes through the whole document. It stopped at the end of the page.
+    - Selecting with Shift: NVDA says the line that was selected. It read out other lines as "unselected" when the page was turned.
+    - A page that begins with a table or ends with an empty line, and a paragraph that goes over two pages.
+  - After a key that turns the page NVDA says "Page 2" and the line once; it was read twice.
+  - In the program's own page editor too, Ctrl+Shift+Down and Ctrl+Shift+Up select by paragraph and Shift+Down on the last line selects it. Page Down
+    works on a page that is shown whole.
   - Enter after a heading gives normal text, and Enter in an empty item ends a list, in both page editors.
 - Sheet, new
   - While a formula is written, the arrow keys choose the cells: =SUM( then Up, and Shift+Up for more. What stands in the cell is said. F4 makes a cell

@@ -1018,7 +1018,7 @@ static void TestAsked(const std::wstring& dir) {
     r->Move(TextUnit_Character, -100, &moved);
     Check(moved == -17 && AskedText(r) == L"F", L"back to the first letter: " + std::to_wstring(moved) + L" " + AskedText(r));
     t->get_DocumentRange(&c);
-    Check(AskedText(c).size() == EditorText().size() && AskedValue(c, 40007) == -1, L"the whole page does not all look the same");
+    Check(AskedText(c).size() > EditorText().size() && AskedValue(c, 40007) == -1, L"the whole document, and not all of it looks the same");
     BSTR w = SysAllocString(L"OUR SITE");
     ITextRangeProvider* f = nullptr;
     c->FindText(w, FALSE, TRUE, &f);
@@ -1044,13 +1044,14 @@ static void TestAsked(const std::wstring& dir) {
         k->Release();
     }
     if (a) SafeArrayDestroy(a);
-    is(names, L"our site.old link.", L"the links of the page");
+    is(names, L"our site.old link.site.", L"the links of the document");
     c->Release();
     r->Release();
     // a table: the line at the cursor is the cell
     ShowPage(1, -1, 0);
-    is(at(L"Head", TextUnit_Line), L"b:Head/", L"a cell");
-    is(at(L"See ", TextUnit_Line), L"See |l:site|/", L"the cell beside it");
+    auto cell = [&](const wchar_t* what) { std::wstring s = at(what, TextUnit_Line); for (size_t i; (i = s.find(L"  ")) != std::wstring::npos;) s.erase(i, s.compare(i, 3, L"  |") ? 2 : 3); return s; };  // without the marks of the row
+    is(cell(L"Head"), L"b:Head/", L"a cell");
+    is(cell(L"See "), L"See |l:site|/", L"the cell beside it");
     // what the program itself says follows what was asked for
     LooksKey(g_edit);
     r = AskedCaret(t, TextUnit_Line);

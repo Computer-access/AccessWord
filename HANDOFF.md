@@ -33,7 +33,9 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   itself, `LooksWanted` says what NVDA asked for in its last reading: with bold switched off it does not ask for the weight of letters.
 - Without `ReadsLooks`, `ReadAfterKey` (main.cpp) reads a line, paragraph, word or letter itself when it has a heading, link, list sign or
   format to tell. `looks.*` has the words; `LookAt` finds the look (TOM for Rich Edit, `OwnLook` for the own editor).
-- NVDA+Down in the page reads only that page; F11 is for reading on.
+- `DocText` is the text of all pages (3.5.0): the page in the editor from the editor, the others from the document (`PageText`, which must give the
+  same letters as the editor would: `TestTexts` in edgetest.cpp). So NVDA finds the next paragraph and reads on past the end of a page; `Select` turns the
+  page when NVDA puts the cursor there. `Selection` gives the whole selection over pages, so NVDA says what is selected by itself. `TurnPage` is for keys.
 - Slide: `Deck::LookRuns`, letters that stand out from their paragraph. PDF: headings and links.
 - `Document::styleLook`: bold, italic ... from the styles, resolved when a file is opened. An unchanged paragraph is still saved byte for byte; a
   changed one writes `w:val="0"` where it differs from its style (`LookOfPara`).

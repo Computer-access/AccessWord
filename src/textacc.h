@@ -38,6 +38,7 @@ struct TextSource {
     virtual std::wstring Name() { return L""; }
     virtual POINT Where(size_t at) = 0;                                      // of the letter, in the window
     virtual size_t At(POINT p) = 0;
+    virtual void Shown(size_t& a, size_t& b) { a = 0; b = Text().size(); }    // what is in the window; Text() can have more
 };
 
 const wchar_t* TextClass(const wchar_t* base);  // the class for a new box: base, or a copy of it with a name of its own
