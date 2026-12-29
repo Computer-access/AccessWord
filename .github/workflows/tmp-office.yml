@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: edge, editor: own, look: usual}, {steps: edge, editor: windows, look: usual}, {steps: edge, editor: own, look: single}, {steps: edge, editor: windows, look: single}, {steps: edge, editor: windows, look: multi}]}
+      matrix: {include: [{steps: edge, editor: own, look: usual}, {steps: edge, editor: windows, look: usual}, {steps: edge, editor: own, look: single}, {steps: edge, editor: windows, look: single}, {steps: say, editor: own, look: say, synth: espeak}, {steps: say, editor: windows, look: say, synth: espeak}, {steps: other, editor: windows, look: single}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -54,6 +54,32 @@ jobs:
           python -c "open('build/long.txt','w').write(''.join(f'Line {i}\n' for i in range(1,201)))"
           $env:PYTHONIOENCODING = 'utf-8'
           $env:EDITOR_ARG = '${{ matrix.editor }}'
+          $env:SYNTH = '${{ matrix.synth || 'silence' }}'
           $env:LOOK = '${{ matrix.look }}'
           python citmp\nvda_check.py citmp\steps_${{ matrix.steps }}.txt
 
+  selftest:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: {editor: [windows, own], os: [windows-latest, windows-11-arm]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-exe, path: build}
+      - name: Self-test
+        shell: pwsh
+        timeout-minutes: 14
+        run: |
+          copy lib\nvdaControllerClient64.dll build\
+          $dir = "$PWD\build\test"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          copy tests\old\* $dir
+          foreach ($k in 'word', 'excel', 'powerpoint', 'pdf') { python "tests\make_$($k)_like.py" $dir }
+          $p = Start-Process "$PWD\build\AccessibleDoc.exe" -ArgumentList '--editor', '${{ matrix.editor }}', '--selftest', "$dir\selftest.txt", $dir -PassThru
+          $null = $p.Handle
+          $done = $p.WaitForExit(700000)
+          if (-not $done) { $p.Kill() }
+          Get-Content "$dir\selftest.txt" -Encoding utf8
+          if (-not $done -or $p.ExitCode -ne 0) { throw 'failed' }

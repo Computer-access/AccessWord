@@ -1,0 +1,17 @@
+!start build\edge\short.docx
+ctrl+pgdn
+up
+up
+insert+down
+!wait 25
+ctrl
+!wait 1
+up
+!kill
+!start build\test\page_edges.docx
+insert+down
+!wait 25
+ctrl
+!wait 1
+up
+!kill

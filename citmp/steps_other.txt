@@ -1,0 +1,113 @@
+!say PDF
+!start pdf build\test\pdf_journal.pdf
+*30 ctrl+down
+ctrl+pgdn
+up
+*4 shift+down
+!kill
+!say SLIDE
+!start slide build\test\powerpoint_sample.pptx
+down
+enter
+*6 ctrl+down
+*4 shift+down
+esc
+!kill
+!say typed text that flows
+!start
+'Typed line 1 goes on
+enter
+'Typed line 2 goes on
+enter
+'Typed line 3 goes on
+enter
+'Typed line 4 goes on
+enter
+'Typed line 5 goes on
+enter
+'Typed line 6 goes on
+enter
+'Typed line 7 goes on
+enter
+'Typed line 8 goes on
+enter
+'Typed line 9 goes on
+enter
+'Typed line 10 goes on
+enter
+'Typed line 11 goes on
+enter
+'Typed line 12 goes on
+enter
+'Typed line 13 goes on
+enter
+'Typed line 14 goes on
+enter
+'Typed line 15 goes on
+enter
+'Typed line 16 goes on
+enter
+'Typed line 17 goes on
+enter
+'Typed line 18 goes on
+enter
+'Typed line 19 goes on
+enter
+'Typed line 20 goes on
+enter
+'Typed line 21 goes on
+enter
+'Typed line 22 goes on
+enter
+'Typed line 23 goes on
+enter
+'Typed line 24 goes on
+enter
+'Typed line 25 goes on
+enter
+'Typed line 26 goes on
+enter
+'Typed line 27 goes on
+enter
+'Typed line 28 goes on
+enter
+'Typed line 29 goes on
+enter
+'Typed line 30 goes on
+enter
+'Typed line 31 goes on
+enter
+'Typed line 32 goes on
+enter
+'Typed line 33 goes on
+enter
+'Typed line 34 goes on
+enter
+'Typed line 35 goes on
+enter
+'Typed line 36 goes on
+enter
+'Typed line 37 goes on
+enter
+'Typed line 38 goes on
+enter
+'Typed line 39 goes on
+enter
+'Typed line 40 goes on
+enter
+'Typed line 41 goes on
+enter
+'Typed line 42 goes on
+enter
+'Typed line 43 goes on
+enter
+'Typed line 44 goes on
+enter
+'Typed line 45 goes on
+enter
+ctrl+home
+*50 ctrl+down
+*10 ctrl+up
+ctrl+home
+*48 shift+down
+!kill

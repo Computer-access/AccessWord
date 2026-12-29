@@ -818,6 +818,7 @@ static std::wstring ParagraphWords(int* level = nullptr);
 static std::wstring TextAround(LONG a, LONG b);
 
 static void PageIsShown();
+// announce: 0 nothing, 1 the page if Preferences say so, 2 the page and the line, 3 only a table that the caret comes into
 void ShowPage(int page, LONG caret, int announce) {
     CommitPage();
     EndAllPages(false);
@@ -840,7 +841,7 @@ void ShowPage(int page, LONG caret, int announce) {
     } else if (caret == -3) {  // start of the last paragraph
         std::wstring t = RawText(g_edit);
         size_t e = t.size();
-        while (e > 0 && t[e - 1] == L'\r') --e;
+        if (e > 1 && t[e - 2] == 0xFFFB) --e;  // the empty line that follows a table at the end of a page is no paragraph
         size_t p = e ? t.rfind(L'\r', e - 1) : std::wstring::npos;
         caret = p == std::wstring::npos ? 0 : (LONG)p + 1;
     }
@@ -856,7 +857,9 @@ void ShowPage(int page, LONG caret, int announce) {
     UpdateStatus();
     UpdateTitle();
     std::wstring table = SyncTableState();
-    if (announce) {
+    if (announce == 3) {
+        if (!table.empty()) Speak(table, false);
+    } else if (announce) {
         std::wstring s = g_set.announce || announce >= 2 ? PageWord(page) : L"";
         if (announce >= 2) {
             if (!table.empty()) s += (s.empty() ? L"" : L". ") + table;
@@ -2768,6 +2771,34 @@ static void ShowPart(const Spot& from, LONG caret) {  // the caret is on the pag
     g_all.on = g_all.part = true;
 }
 
+static bool SoftPart(int page) {  // the page begins with the rest of a paragraph
+    const Block& b = g_doc.blocks[g_doc.PageBegin(page)];
+    return b.p.cont && !b.isTable;
+}
+static void SayPageAndLine() {
+    bool any = false;
+    std::wstring line = LineWithFormat(true, any);
+    Speak(PageWord(g_page) + (line.empty() ? L"" : L". " + Capital(line)));
+}
+// A key turns the page. NVDA reads the line, paragraph or letter that the key goes to by itself when it knows this editor well
+// (textacc.h): then it hears only "Page 2" first, and not the line a second time.
+static void TurnPage(int page, LONG caret) {
+    bool reads = ReadsLooks(g_edit);
+    if (reads) Speak(PageWord(page), false);
+    ShowPage(page, caret, reads ? 3 : 2);
+}
+// Is the caret in the last paragraph of the page? The empty line that follows a table at the end of a page is no paragraph.
+static bool InLastParagraph(const std::wstring& t, LONG c) {
+    size_t q = t.find(L'\r', c);
+    if (q != std::wstring::npos && q > 0 && t[q - 1] == 0xFFF9) q = t.find(L'\r', q + 1);
+    return q == std::wstring::npos || (q + 1 >= t.size() && q > 0 && t[q - 1] == 0xFFFB);
+}
+// Is it on the first line? A page can begin with a table, and the mark before its first cell is a line for the editor.
+static bool AtTop(const std::wstring& t, LONG c, bool line) {
+    if (!t.empty() && t[0] == 0xFFF9) { size_t e = t.find(L'\r', 2); return c <= 2 || (line && c <= (LONG)std::min(e, t.size()) && CaretLine() <= 1); }
+    return line ? CaretLine() == 0 : c == 0;
+}
+
 // The selection goes on to a place on another page.
 static void SelectOverTo(int page, LONG to, bool toEnd) {
     CHARRANGE cr;
@@ -2777,6 +2808,8 @@ static void SelectOverTo(int page, LONG to, bool toEnd) {
     Spot from = g_all.on && g_all.part ? g_all.from : SpotOf(cr.cpMin == was ? cr.cpMax : cr.cpMin), old = SpotOf(was);
     bool down = page > g_page;
     std::wstring t = RawText(g_edit), passed = down ? t.substr(was) : t.substr(0, was);
+    bool reads = ReadsLooks(g_edit) && !toEnd;  // NVDA says what was selected
+    if (reads) Speak(PageWord(page), false);
     ShowPage(page, 0, 0);
     t = RawText(g_edit);
     if (to <= -2) {
@@ -2791,7 +2824,8 @@ static void SelectOverTo(int page, LONG to, bool toEnd) {
         SelectTo(a, to);
     } else ShowPart(from, to);
     UpdateStatus();
-    bool more = down == (old.block > from.block || (old.block == from.block && old.off >= from.off));
+    if (reads) return;
+    bool more = (old.block == from.block && old.off == from.off) || down == (old.block > from.block || (old.block == from.block && old.off > from.off));
     if (toEnd) {
         Speak(std::wstring(L"Selected to the ") + (down ? L"end" : L"beginning") + L" of the document" + (g_all.on ? L", " + AllPagesWord().substr(17) : L", on " + PageWord(page)) + L".");
         return;
@@ -2810,26 +2844,42 @@ void SelectBetween(int page, LONG from, int toPage, LONG to) {
     if (toPage == g_page) SelectTo(g_selFrom, to); else SelectOverTo(toPage, to, false);
 }
 
+// The beginning of the next paragraph and of this one or the one before; a row of a table counts as one.
+static LONG NextParagraph(const std::wstring& t, LONG c) {
+    size_t q = t.find(L'\r', c);
+    if (q != std::wstring::npos && q > 0 && t[q - 1] == 0xFFF9) q = t.find(L'\r', q + 1);
+    return q == std::wstring::npos ? (LONG)t.size() : (LONG)q + 1;
+}
+static LONG ParagraphBefore(const std::wstring& t, LONG c) {
+    auto begin = [&] { if (c > 0) --c; while (c > 0 && t[c - 1] != L'\r') --c; };
+    begin();
+    if (c > 1 && t[c - 2] == 0xFFF9) c -= 2;
+    return c;
+}
+
 // Shift with a key that moves the caret, at the edge of a page. False: the editor does it.
 static bool SelectOverEdge(WPARAM w, bool ctrl) {
     CHARRANGE cr;
     SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
     if (cr.cpMin == cr.cpMax && !g_all.on) g_selFrom = cr.cpMin;
     int last = g_doc.PageCount() - 1;
-    if (last < 1 || (g_all.on && !g_all.part)) return false;
+    if (g_all.on && !g_all.part) return false;
     LONG c = ActiveEnd(cr), n = TextLength();
+    auto within = [&](LONG to) {  // what an ordinary edit box does not do; the other editor does it itself
+        if (!IsOwnEditor(g_edit)) return false;
+        if (to != c) SelectTo(g_all.on ? g_all.edge : g_selFrom, to);
+        return true;
+    };
+    if (last < 1 && !IsOwnEditor(g_edit)) return false;
     if (ctrl && w == VK_END && g_page < last) { SelectOverTo(last, -1, true); return true; }
     if (ctrl && w == VK_HOME && g_page > 0) { SelectOverTo(0, 0, true); return true; }
     if (!g_set.arrowTurn || w == VK_HOME || w == VK_END) return false;
     LONG line = (LONG)SendMessageW(g_edit, EM_EXLINEFROMCHAR, 0, c), lines = (LONG)SendMessageW(g_edit, EM_GETLINECOUNT, 0, 0);
     LONG col = c - (LONG)EditLineIndex(g_edit, line);
     std::wstring t = RawText(g_edit);
-    auto shared = [](int p) { return g_doc.blocks[g_doc.PageBegin(p)].First().cont && !g_doc.blocks[g_doc.PageBegin(p)].isTable; };  // it goes on with the paragraph of the page before
     if (g_page < last && (w == VK_DOWN || w == VK_NEXT || w == VK_RIGHT)) {
-        size_t q = t.find(L'\r', c);
-        bool lastPara = q == std::wstring::npos || q + 1 >= t.size();
-        if (w == VK_RIGHT ? c < n : ctrl ? !lastPara : line < lines - 1) return false;
-        bool goesOn = shared(g_page + 1);
+        if (w == VK_RIGHT ? c < n : ctrl ? !InLastParagraph(t, c) : line < lines - 1) return ctrl && w == VK_DOWN && within(NextParagraph(t, c));
+        bool goesOn = SoftPart(g_page + 1);
         LONG to = 0;
         CommitPage();
         std::wstring next = PlainBlockText(g_doc, g_doc.blocks[g_doc.PageBegin(g_page + 1)], g_nums);
@@ -2840,11 +2890,11 @@ static bool SelectOverEdge(WPARAM w, bool ctrl) {
         return true;
     }
     if (g_page > 0 && (w == VK_UP || w == VK_PRIOR || w == VK_LEFT)) {
-        if (w == VK_LEFT || ctrl ? c > 0 : line > 0) return false;
+        if (!AtTop(t, c, w != VK_LEFT && !ctrl)) return ctrl && w == VK_UP && within(ParagraphBefore(t, c));
         CommitPage();
         const Block& b = g_doc.blocks[g_doc.PageBegin(g_page) - 1];
         LONG at = Layout(g_page - 1).blockStart.back(), len = b.isTable ? 0 : ParaLength(g_doc, b.p, g_nums), to = at + len;
-        if (w == VK_LEFT && shared(g_page) && len) {
+        if (w == VK_LEFT && SoftPart(g_page) && len) {
             std::wstring s = PlainBlockText(g_doc, b, g_nums);
             LONG k = (LONG)s.size();
             std::vector<char> st = LetterStops(s, 0, k);
@@ -2855,6 +2905,9 @@ static bool SelectOverEdge(WPARAM w, bool ctrl) {
         SelectOverTo(g_page - 1, to, false);
         return true;
     }
+    // the first and the last page: by paragraph, and from the last line to the end
+    if (w == VK_DOWN) return ctrl ? within(NextParagraph(t, c)) : line >= lines - 1 && within(n);
+    if (w == VK_UP) return ctrl ? within(ParagraphBefore(t, c)) : line == 0 && within(0);
     return false;
 }
 
@@ -3359,7 +3412,7 @@ static bool AllPagesMessage(UINT m, WPARAM w) {
             Spot to = w == VK_LEFT ? Spot{p.a, p.from} : Spot{p.b, p.to};
             if (to.off < 0) to.off = 0;
             ShowSpot(to);
-            Speak(PageWord(g_page) + L". " + LineText(CaretLine()));
+            if (ReadsLooks(g_edit)) Speak(PageWord(g_page), false); else Speak(PageWord(g_page) + L". " + LineText(CaretLine()));
             return true;
         }
         EndAllPages(false);
@@ -3891,8 +3944,8 @@ static std::wstring TextWithFormat(LONG a, LONG b, LetterLook k, bool heading, b
 }
 
 // The number of a list item: the paragraphs before it of the same list and level. 0: not known.
-static int ItemNumber(LONG at) {
-    int b = BlockAt(Layout(g_page), at), n = 0;
+static int ItemNumberOf(int b) {
+    int n = 0;
     if (b < 0 || b >= (int)g_doc.blocks.size() || g_doc.blocks[b].isTable || g_doc.blocks[b].p.list != LT_NUMBER) return 0;
     const Para& me = g_doc.blocks[b].p;
     for (; b >= 0; --b) {
@@ -3903,6 +3956,7 @@ static int ItemNumber(LONG at) {
     }
     return n;
 }
+static int ItemNumber(LONG at) { return ItemNumberOf(BlockAt(Layout(g_page), at)); }
 // "heading level 2", "bullet", "item 3" of the paragraph with the caret
 static std::wstring ParagraphWords(int* level) {
     PARAFORMAT2 pf = GetParaFormat();
@@ -5646,38 +5700,216 @@ static LONG ParagraphStart() {
 
 static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l);
 
-// The page for a screen reader that asks how it looks (textacc.h). The marks of a table are spaces, and each cell is
+// The document for a screen reader that asks how it looks (textacc.h). The marks of a table are spaces, and each cell is
 // a paragraph and has lines of its own, so that a line that is read is the cell and not the whole row.
+//
+// It is all pages and not only the one in the editor. NVDA can move by paragraph itself (its setting "Paragraph style"), and then
+// Ctrl+Down never comes to this program: at the last paragraph of a page NVDA found no more text and said "No next paragraph". In
+// the same way it stopped reading at the end of a page (NVDA+Down). Now it finds the text of the next page there, and when it puts
+// the cursor into it the page is turned. The page in the editor is taken from the editor, the others from the document.
+static std::wstring PageText(int page) {  // as the editor shows it
+    std::wstring s;
+    auto para = [&](const Para& p) {
+        for (auto& r : p.runs) {
+            if (r.kind != RK_TEXT) { s += MarkerText(g_doc, r, g_nums); continue; }
+            for (wchar_t c : r.text) if (c != L'\r' && (c >= 32 || c == L'\t' || c == L'\v' || c == L'\n')) s += c;
+        }
+    };
+    for (int i = g_doc.PageBegin(page), first = i; i < g_doc.PageEnd(page); ++i) {
+        const Block& b = g_doc.blocks[i];
+        if (i > first && !g_doc.blocks[i - 1].isTable) s += L'\r';
+        if (!b.isTable) { para(b.p); continue; }
+        size_t cols = std::max<size_t>(1, b.t.Columns());
+        for (auto& row : b.t.rows) {
+            s += L"\xFFF9\r";
+            for (size_t c = 0; c < cols; ++c) {
+                if (c < row.size()) for (size_t k = 0; k < row[c].size(); ++k) { if (k) s += L'\r'; para(row[c][k]); }
+                s += L'\x7';
+            }
+            s += L"\xFFFB\r";
+        }
+    }
+    return s;
+}
 static struct DocText : TextSource {
-    std::wstring t;
+    std::wstring t, raw;
+    std::vector<size_t> begin;  // of each page in t, and the end
+    int page = -1;
+    long session = -1;
+    size_t len = 0;             // of the page in the editor
+    // The mark before a row belongs to its first cell and the one after it to the last cell: they are no paragraphs to stop at.
+    static void Plain(std::wstring& s) {
+        for (size_t i = 0; i < s.size(); ++i) {
+            wchar_t& c = s[i];
+            if (c == 0xFFF9) { c = L' '; if (i + 1 < s.size()) s[i + 1] = L' '; }
+            else if (c == 7) c = i + 1 < s.size() && s[i + 1] == 0xFFFB ? L' ' : L'\r';
+            else if (c == 0xFFFB || c == L'\v' || c == L'\f') c = L' ';
+        }
+    }
+    // a page that ends with its last paragraph has an end sign more; one that goes on with this paragraph has none
+    static bool EndSign(int p) { return p + 1 < g_doc.PageCount() && !g_doc.blocks[g_doc.PageBegin(p + 1)].First().cont; }
     const std::wstring& Text() override {
-        t = RawText(g_edit);
-        for (auto& c : t) if (c == 0xFFF9 || c == 0xFFFB || c == L'\v' || c == L'\f') c = L' '; else if (c == 7) c = L'\r';
+        raw = RawText(g_edit);
+        Plain(raw);
+        int pages = g_doc.PageCount();
+        if (page != g_page || session != (long)g_session || (int)begin.size() != pages + 1) {
+            t.clear();
+            begin.clear();
+            for (int p = 0; p < pages; ++p) {
+                begin.push_back(t.size());
+                if (p == g_page) t += raw;
+                else { std::wstring s = PageText(p); Plain(s); t += s; }
+                if (EndSign(p)) t += L'\r';
+            }
+            begin.push_back(t.size());
+            page = g_page;
+            session = (long)g_session;
+            len = raw.size();
+        } else if (raw.size() != len || t.compare(begin[page], len, raw)) {
+            t.replace(begin[page], len, raw);
+            for (size_t i = page + 1; i < begin.size(); ++i) begin[i] = begin[i] - len + raw.size();
+            len = raw.size();
+        }
         return t;
     }
+    // The end of a page is also the beginning of the next one when a paragraph goes on there: then it is that.
+    bool Here(size_t at) { return at >= begin[page] && (at < begin[page] + len || (at == begin[page] + len && (EndSign(page) || page + 1 >= g_doc.PageCount()))); }
+    int PageAt(size_t at) {
+        if (Here(at)) return page;
+        int p = (int)(std::upper_bound(begin.begin(), begin.end() - 1, at) - begin.begin()) - 1;
+        return std::max(0, p);
+    }
+    LONG InPage(int p, size_t at) { return (LONG)(at - begin[p]); }
+    size_t Global(const Spot& s) { int p = g_doc.PageOfBlock(s.block); return begin[p] + Layout(p).blockStart[s.block - g_doc.PageBegin(p)] + s.off; }
+    void Shown(size_t& a, size_t& b) override { Text(); a = begin[page]; b = a + len; }
     void Selection(size_t& a, size_t& b) override {
+        Text();
         CHARRANGE r{0, 0};
         CallWindowProcW(g_editProc, g_edit, EM_EXGETSEL, 0, (LPARAM)&r);
-        a = r.cpMin;
-        b = r.cpMax;
+        a = begin[page] + r.cpMin;
+        b = begin[page] + r.cpMax;
+        if (!g_all.on) return;
+        if (!g_all.part) { a = 0; b = t.size(); return; }
+        size_t from = Global(g_all.from), to = begin[page] + g_all.caret;
+        a = std::min(from, to);
+        b = std::max(from, to);
     }
     void Select(size_t a, size_t b) override {
-        CHARRANGE r{(LONG)a, (LONG)b};
+        Text();
+        if (!Here(a) || !Here(b)) {  // the page is turned
+            FlushBackspace();
+            if (g_fill.over) SettlePage();
+            Text();
+            b = std::min(b, t.size());
+            a = std::min(a, b);
+        }
+        int p = PageAt(a), q = PageAt(b);
+        LONG x = InPage(p, a), y = InPage(q, b);
+        if (p != q) { SelectBetween(p, x, q, y); return; }
+        if (g_all.on) EndAllPages(false);
+        bool key = GetAsyncKeyState(VK_CONTROL) < 0;  // Ctrl+Down: one wants to hear of a new page and a table; reading on with NVDA+Down goes on without a word
+        if (p != g_page) { if (key) TurnPage(p, x); else ShowPage(p, x, 0); }
+        if (x == y) {  // into a cell and not at the mark of a row
+            std::wstring s = RawText(g_edit);
+            if (x < (LONG)s.size() && s[x] == 0xFFF9) x += 2;
+            else if (x > 0 && x < (LONG)s.size() && s[x - 1] == 0xFFF9) ++x;
+            else if (x > 0 && x < (LONG)s.size() && s[x] == 0xFFFB) --x;
+            else if (x > 1 && x <= (LONG)s.size() && s[x - 1] == 0xFFFB) x -= 2;
+            y = x;
+        }
+        CHARRANGE r{x, y};
+        g_arrowKey = key;
+        g_cellQuiet = !key;
         CallWindowProcW(g_editProc, g_edit, EM_EXSETSEL, 0, (LPARAM)&r);
         CallWindowProcW(g_editProc, g_edit, EM_SCROLLCARET, 0, 0);
+        g_arrowKey = g_cellQuiet = false;
+        if (!key) SyncTableState();
     }
     void Line(size_t at, size_t& a, size_t& b) override {
         const std::wstring& s = Text();
-        LONG n = (LONG)SendMessageW(g_edit, EM_EXLINEFROMCHAR, 0, (LPARAM)at), x = (LONG)EditLineIndex(g_edit, n), y = (LONG)EditLineIndex(g_edit, n + 1);
-        a = x < 0 ? 0 : (size_t)x;
-        b = y <= x ? s.size() : (size_t)y;
-        size_t i = std::min(at, s.size());
+        at = std::min(at, s.size());
+        if (!Here(at)) {  // nobody knows yet where its lines will be: pieces of about that length
+            size_t e = s.find(L'\r', at), from = at;
+            while (from > 0 && s[from - 1] != L'\r') --from;
+            from = std::max(from, begin[PageAt(at)]);
+            e = e == std::wstring::npos ? s.size() : e + 1;
+            for (a = from;; a = b) {
+                b = a + 90 >= e ? e : s.rfind(L' ', a + 90);
+                if (b != e) b = b == std::wstring::npos || b <= a ? std::min(e, a + 90) : b + 1;
+                if (at < b || b >= e) return;
+            }
+        }
+        size_t base = begin[page], i = at;
+        LONG c = (LONG)(at - base);
+        LONG n = (LONG)SendMessageW(g_edit, EM_EXLINEFROMCHAR, 0, c), x = (LONG)EditLineIndex(g_edit, n), y = (LONG)EditLineIndex(g_edit, n + 1);
+        a = base + (x < 0 ? 0 : (size_t)x);
+        b = y <= x ? base + len + (EndSign(page) ? 1 : 0) : base + (size_t)y;
         while (i > a && s[i - 1] != L'\r') --i;
         a = std::max(a, i);
-        for (i = std::min(at, s.size()); i < b && s[i] != L'\r';) ++i;
+        for (i = at; i < b && s[i] != L'\r';) ++i;
         b = std::min(b, i + 1);
     }
+    // The paragraph with this place on a page that is not in the editor, and where it begins
+    const Para* ParaOf(size_t at, size_t& from, int* block = nullptr) {
+        int p = PageAt(at), b0 = g_doc.PageBegin(p);
+        PageLayout L = Layout(p);
+        LONG c = InPage(p, at);
+        int i = 0;
+        while (i + 1 < (int)L.blockStart.size() && L.blockStart[i + 1] <= c) ++i;
+        if (block) *block = b0 + i;
+        const Block& b = g_doc.blocks[b0 + i];
+        LONG pos = L.blockStart[i];
+        from = begin[p] + pos;
+        if (!b.isTable) return &b.p;
+        size_t cols = std::max<size_t>(1, b.t.Columns());
+        for (auto& row : b.t.rows) {
+            pos += 2;
+            for (size_t k = 0; k < cols; ++k) {
+                if (k < row.size()) for (size_t j = 0; j < row[k].size(); ++j) {
+                    LONG n = ParaLength(g_doc, row[k][j], g_nums);
+                    if (c >= pos && c <= pos + n) { from = begin[p] + pos; return &row[k][j]; }
+                    pos += n + (j + 1 < row[k].size());
+                }
+                ++pos;
+            }
+            pos += 2;
+        }
+        return nullptr;
+    }
+    TextFace FaceElsewhere(size_t at, size_t to, size_t& end) {
+        TextFace f;
+        end = std::min(to, at + 1);
+        size_t pos;
+        const Para* p = ParaOf(at, pos);
+        if (!p) return f;
+        f.heading = p->heading;
+        f.align = p->align;
+        f.font = g_doc.displayFont;
+        for (auto& r : p->runs) {
+            size_t n = 0;
+            if (r.kind != RK_TEXT) n = MarkerText(g_doc, r, g_nums).size();
+            else for (wchar_t c : r.text) n += c != L'\r' && (c >= 32 || c == L'\t' || c == L'\v' || c == L'\n');
+            if (at >= pos + n) { pos += n; continue; }
+            end = std::min(to, pos + n);
+            if (r.font >= 0 && r.font < (int)g_doc.fonts.size()) f.font = g_doc.fonts[r.font];
+            f.size = r.halfPts / 2.0;
+            if (r.kind != RK_TEXT) return f;
+            f.link = !r.link.empty();
+            f.effects = (r.flags & RF_BOLD && !p->heading ? CFE_BOLD : 0) | (r.flags & RF_ITALIC ? CFE_ITALIC : 0) | (r.flags & RF_UNDERLINE || f.link ? CFE_UNDERLINE : 0) |
+                        (r.flags & RF_STRIKE ? CFE_STRIKEOUT : 0) | (r.flags & RF_SUPER ? CFE_SUPERSCRIPT : r.flags & RF_SUB ? CFE_SUBSCRIPT : 0);
+            if (r.color != kAutoColor) f.color = (LONG)RGB((r.color >> 16) & 0xFF, (r.color >> 8) & 0xFF, r.color & 0xFF);
+            return f;
+        }
+        return f;
+    }
     TextFace Face(size_t at, size_t to, size_t& end) override {
+        if (!Here(at)) return FaceElsewhere(at, to, end);
+        size_t base = begin[page];
+        TextFace f = FaceHere(at - base, std::min(to, base + len) - base, end);
+        end += base;
+        return f;
+    }
+    TextFace FaceHere(size_t at, size_t to, size_t& end) {
         TextFace f;
         DWORD fx = CFE_AUTOCOLOR;
         COLORREF color = 0;
@@ -5734,6 +5966,16 @@ static struct DocText : TextSource {
         return f;
     }
     std::wstring Mark(size_t paragraph) override {
+        if (!Here(paragraph)) {
+            size_t from;
+            int b = 0;
+            const Para* p = ParaOf(paragraph, from, &b);
+            if (!p || p->cont || p->list == LT_NONE) return L"";
+            if (p->list == LT_BULLET) return L"\x2022 ";
+            int n = ItemNumberOf(b);
+            return n ? std::to_wstring(n) + L". " : L"item ";
+        }
+        paragraph -= begin[page];
         WORD kind = 0;
         if (IsOwnEditor(g_edit)) {
             CHARFORMAT2W c{};
@@ -5759,13 +6001,16 @@ static struct DocText : TextSource {
     }
     POINT Where(size_t at) override {
         POINTL p{0, 0};
+        if (at < begin[page] || at > begin[page] + len) return {0, at < begin[page] ? -30000 : 30000};
+        at -= begin[page];
         if (!IsOwnEditor(g_edit)) { SendMessageW(g_edit, EM_POSFROMCHAR, (WPARAM)&p, (LPARAM)at); return {p.x, p.y}; }
         return OwnWhere(g_edit, (LONG)at);
     }
     size_t At(POINT q) override {
-        if (IsOwnEditor(g_edit)) return (size_t)OwnAt(g_edit, q);
+        Text();
+        if (IsOwnEditor(g_edit)) return begin[page] + (size_t)OwnAt(g_edit, q);
         POINTL p{q.x, q.y};
-        return (size_t)SendMessageW(g_edit, EM_CHARFROMPOS, 0, (LPARAM)&p);
+        return begin[page] + (size_t)SendMessageW(g_edit, EM_CHARFROMPOS, 0, (LPARAM)&p);
     }
 } g_docText;
 
@@ -5928,7 +6173,7 @@ void WordMenu(const POINT* at) {
     CHARRANGE cr;
     SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
     if (at && !all) {
-        LONG c = (LONG)g_docText.At(*at);
+        LONG c = g_docText.InPage(g_page, g_docText.At(*at));
         if (cr.cpMin == cr.cpMax || c < cr.cpMin || c >= cr.cpMax) { Select(c, c); UpdateStatus(); SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr); }
     }
     if (!all) CommitPage();
@@ -5970,7 +6215,7 @@ void WordMenu(const POINT* at) {
     m.Line();
     m.Add({IDM_NAV_WHERE, IDG_COMMANDS});
     POINT p;
-    if (at) { p = *at; ClientToScreen(g_edit, &p); } else p = BelowInBox(g_edit, g_docText.Where(cr.cpMax));
+    if (at) { p = *at; ClientToScreen(g_edit, &p); } else p = BelowInBox(g_edit, g_docText.Where(g_docText.begin[g_page] + cr.cpMax));
     int id = m.Show(g_main, p);
     std::wstring with = word.Chosen(id);
     if (!with.empty()) {
@@ -6082,8 +6327,8 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             SendMessageW(h, EM_EXGETSEL, 0, (LPARAM)&cr);
             LONG line = (LONG)SendMessageW(h, EM_EXLINEFROMCHAR, 0, cr.cpMax);
             LONG lines = (LONG)SendMessageW(h, EM_GETLINECOUNT, 0, 0);
-            if (w == VK_DOWN && line >= lines - 1 && g_page + 1 < g_doc.PageCount()) { ShowPage(g_page + 1, 0, 2); return 0; }
-            if (w == VK_UP && line == 0 && g_page > 0) { ShowPage(g_page - 1, -2, 2); return 0; }
+            if (w == VK_DOWN && line >= lines - 1 && g_page + 1 < g_doc.PageCount()) { TurnPage(g_page + 1, 0); return 0; }
+            if (w == VK_UP && g_page > 0 && AtTop(RawText(h), cr.cpMax, true)) { TurnPage(g_page - 1, -2); return 0; }
         }
         // the page ends, the document goes on
         if (w >= VK_PRIOR && w <= VK_DOWN && !shift && !alt) {
@@ -6091,15 +6336,29 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             SendMessageW(h, EM_EXGETSEL, 0, (LPARAM)&cr);
             int last = g_doc.PageCount() - 1;
             LONG n = TextLength(), c = cr.cpMax;
-            if (ctrl && w == VK_HOME && g_page > 0) { ShowPage(0, 0, 2); return 0; }
-            if (ctrl && w == VK_END && g_page < last) { ShowPage(last, -1, 2); return 0; }
+            if (ctrl && w == VK_HOME && g_page > 0) { TurnPage(0, 0); return 0; }
+            if (ctrl && w == VK_END && g_page < last) { TurnPage(last, -1); return 0; }
             if (cr.cpMin == cr.cpMax && g_set.arrowTurn) {
-                auto lastPara = [&] { std::wstring t = RawText(h); size_t p = t.find(L'\r', c); return p == std::wstring::npos || p + 1 >= t.size(); };
+                std::wstring t = RawText(h);
                 LONG line = (LONG)SendMessageW(h, EM_EXLINEFROMCHAR, 0, c), lines = (LONG)SendMessageW(h, EM_GETLINECOUNT, 0, 0);
-                if (g_page < last && ((w == VK_NEXT && !ctrl && line >= lines - 1) || (w == VK_DOWN && ctrl && lastPara()) || (w == VK_RIGHT && c >= n))) { ShowPage(g_page + 1, 0, 2); return 0; }
-                if (g_page > 0 && w == VK_PRIOR && !ctrl && line == 0) { ShowPage(g_page - 1, -2, 2); return 0; }
-                if (g_page > 0 && w == VK_UP && ctrl && c == 0) { ShowPage(g_page - 1, -3, 2); return 0; }
-                if (g_page > 0 && w == VK_LEFT && c == 0) { ShowPage(g_page - 1, -1, 2); return 0; }
+                if (g_page < last && ((w == VK_NEXT && !ctrl && line >= lines - 1) || (w == VK_DOWN && ctrl && InLastParagraph(t, c)) || (w == VK_RIGHT && c >= n))) { TurnPage(g_page + 1, 0); return 0; }
+                if (g_page > 0 && w == VK_PRIOR && !ctrl && AtTop(t, c, true)) { TurnPage(g_page - 1, -2); return 0; }
+                if (g_page > 0 && w == VK_UP && ctrl && AtTop(t, c, false)) { TurnPage(g_page - 1, -3); return 0; }
+                if (g_page > 0 && w == VK_LEFT && AtTop(t, c, false)) {
+                    // Where a paragraph goes on, the end of the page before is the same place: on to the letter or word before it.
+                    if (!SoftPart(g_page)) { TurnPage(g_page - 1, -1); return 0; }
+                    bool reads = ReadsLooks(h);
+                    if (reads) Speak(PageWord(g_page - 1), false);
+                    ShowPage(g_page - 1, -1, 0);
+                    if (ctrl || !LetterArrow(false)) CallWindowProcW(g_editProc, h, m, w, l);
+                    if (!reads) SayPageAndLine();
+                    return 0;
+                }
+                if (w == VK_RIGHT && g_page < last && SoftPart(g_page + 1)) {
+                    if (ctrl || !LetterArrow(true)) CallWindowProcW(g_editProc, h, m, w, l);
+                    if (Caret() >= TextLength()) TurnPage(g_page + 1, 0);
+                    return 0;
+                }
             }
         }
         if (w >= VK_PRIOR && w <= VK_DOWN && shift && !alt && SelectOverEdge(w, ctrl)) return 0;

@@ -204,7 +204,11 @@ std::vector<RECT> Rects(HWND h, TextSource& s, size_t a, size_t b) {
     std::vector<RECT> v;
     RECT c;
     GetClientRect(h, &c);
-    size_t n = s.Text().size();
+    size_t n = s.Text().size(), from, to;
+    s.Shown(from, to);
+    if (a > to || b < from) return v;
+    a = std::max(a, from);
+    b = std::min(b, to);
     for (size_t at = a; at <= b && at <= n && v.size() < 200;) {
         size_t x, y;
         Unit(s, TextUnit_Line, at, x, y);
@@ -496,7 +500,10 @@ struct Edit : IRawElementProviderSimple, IRawElementProviderFragment, IRawElemen
     }
     HRESULT STDMETHODCALLTYPE GetVisibleRanges(SAFEARRAY** p) override {
         ITextRangeProvider* r = nullptr;
-        HRESULT hr = get_DocumentRange(&r);
+        Box* box = Of(h);
+        size_t a = 0, b = 0;
+        if (box) box->source->Shown(a, b);
+        HRESULT hr = box ? MakeRange(h, a, b, &r) : E_FAIL;
         if (SUCCEEDED(hr)) *p = Array({r});
         return hr;
     }

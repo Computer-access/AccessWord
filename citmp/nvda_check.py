@@ -23,9 +23,9 @@ def text(s):
 nv = [p for p in (glob.glob(r"C:\Program Files*\NVDA\nvda*.exe")) if "noUIAccess" in p or p.lower().endswith("nvda.exe")]
 print(nv)
 exe = next((p for p in nv if "noUIAccess" in p), nv[0])
-LOOK = {"usual": "", "on": "[documentFormatting]\n\tfontAttributeReporting = 1\n", "single": "[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "multi": "[documentNavigation]\n\tparagraphStyle = MULTI_LINE_BREAK\n", "off": "[documentFormatting]\n\treportHeadings = False\n\treportLinks = False\n"}[os.environ.get("LOOK", "usual")]
+LOOK = {"usual": "", "on": "[documentFormatting]\n\tfontAttributeReporting = 1\n", "single": "[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "say": "\t[[espeak]]\n\t\trate = 100\n\t\trateBoost = True\n", "multi": "[documentNavigation]\n\tparagraphStyle = MULTI_LINE_BREAK\n", "off": "[documentFormatting]\n\treportHeadings = False\n\treportLinks = False\n"}[os.environ.get("LOOK", "usual")]
 cfg = os.path.abspath("nvdacfg"); os.makedirs(cfg, exist_ok=True)
-open(cfg + r"\nvda.ini", "w").write("schemaVersion = 13\n[general]\n\tshowWelcomeDialogAtStartup = False\n\tsaveConfigurationOnExit = False\n[update]\n\taskedAllowUsageStats = True\n\tautoCheck = False\n[speech]\n\tsynth = silence\n[keyboard]\n\tspeakTypedCharacters = 0\n" + LOOK)
+open(cfg + r"\nvda.ini", "w").write("schemaVersion = 13\n[general]\n\tshowWelcomeDialogAtStartup = False\n\tsaveConfigurationOnExit = False\n[update]\n\taskedAllowUsageStats = True\n\tautoCheck = False\n[speech]\n\tsynth = " + os.environ.get("SYNTH", "silence") + "\n[keyboard]\n\tspeakTypedCharacters = 0\n" + LOOK)
 open(cfg + r"\gestures.ini", "w").write("[globalCommands.GlobalCommands]\n\ttoggleReportFontAttributes = kb:nvda+shift+q\n\ttoggleReportHeadings = kb:nvda+shift+w\n\ttoggleReportLinks = kb:nvda+shift+j\n")
 log = os.path.abspath("nvda.log")
 subprocess.run(["taskkill", "/f", "/im", "nvda.exe"], capture_output=True)
