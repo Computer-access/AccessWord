@@ -724,6 +724,74 @@ static void Background() {
     if (!PickColor(L"Background Color of This Slide", L"The design's own", rgb)) return;
     if (Change(L"background color", [&] { return g_deck.SetBackground(g_s, rgb); })) Say(rgb.empty() ? L"The background is the one of the design." : L"Background " + Utf8ToWide(Deck::ColorName(rgb)));
 }
+static void FillColor() {
+    pp::Obj o;
+    if (!NowObject(o)) return;
+    if (o.kind != OB_TEXT || o.IsFooter()) { Say(L"Only a shape or a text box has a color of its own."); return; }
+    std::string rgb;
+    if (!PickColor(L"Color of This " + g_deck.KindName(o), L"No color, see-through", rgb)) return;
+    if (Change(L"color of the shape", [&] { return g_deck.SetFill(g_s, g_o, rgb); }, true)) Say(rgb.empty() ? L"No color, see-through" : Utf8ToWide(Deck::ColorName(rgb)) + L" shape");
+}
+struct FootData { Deck::Feet f; bool notFirst = false, all = true; };
+static INT_PTR CALLBACK FootProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    auto* d = (FootData*)GetWindowLongPtrW(h, DWLP_USER);
+    if (m == WM_INITDIALOG) {
+        d = (FootData*)l;
+        SetWindowLongPtrW(h, DWLP_USER, l);
+        CheckDlgButton(h, IDC_FT_NUMBER, d->f.number);
+        CheckDlgButton(h, IDC_FT_DATE, d->f.date);
+        SetDlgItemTextW(h, IDC_FT_TEXT, d->f.text.c_str());
+        CheckDlgButton(h, IDC_FT_FIRST, d->notFirst);
+        CheckDlgButton(h, IDC_FT_ALL, d->all);
+        AutoCancel(h);
+        return TRUE;
+    }
+    if (m == WM_COMMAND && LOWORD(w) == IDOK) {
+        d->f.number = IsDlgButtonChecked(h, IDC_FT_NUMBER);
+        d->f.date = IsDlgButtonChecked(h, IDC_FT_DATE);
+        d->f.text = ItemText(h, IDC_FT_TEXT);
+        d->notFirst = IsDlgButtonChecked(h, IDC_FT_FIRST);
+        d->all = IsDlgButtonChecked(h, IDC_FT_ALL);
+        EndDialog(h, IDOK);
+        return TRUE;
+    }
+    if (m == WM_COMMAND && LOWORD(w) == IDCANCEL) { EndDialog(h, IDCANCEL); return TRUE; }
+    return FALSE;
+}
+static void Footers() {
+    FootData d;
+    int from = g_s == 0 && g_deck.Count() > 1 ? 1 : g_s;  // the first slide may be without
+    d.f = g_deck.FeetOf(from);
+    if (from != g_s) { auto a = g_deck.FeetOf(0); bool any = d.f.number || d.f.date || !d.f.text.empty(); d.notFirst = any && !a.number && !a.date && a.text.empty(); if (!any) d.f = a; }
+    std::wstring t;
+    if (TestInput(t)) {
+        d.f = Deck::Feet();
+        d.f.number = t.find(L"number") != std::wstring::npos;
+        d.f.date = t.find(L"date") != std::wstring::npos;
+        d.notFirst = t.find(L"notfirst") != std::wstring::npos;
+        d.all = t.find(L"here") == std::wstring::npos;
+        size_t k = t.find(L"text=");
+        if (k != std::wstring::npos) d.f.text = t.substr(k + 5);
+    } else if (Dialog(IDD_PFOOT, FootProc, (LPARAM)&d) != IDOK) return;
+    while (!d.f.text.empty() && iswspace(d.f.text.back())) d.f.text.pop_back();
+    int n = 0;
+    if (!Change(L"slide numbers and footer", [&] {
+            for (int s = 0; s < g_deck.Count(); ++s) {
+                if (!d.all && s != g_s) continue;
+                std::wstring no = g_deck.SetFeet(s, d.all && d.notFirst && s == 0 ? Deck::Feet() : d.f);
+                if (!no.empty()) return no;
+                ++n;
+            }
+            return std::wstring();
+        })) return;
+    std::wstring w;
+    auto add = [&](const std::wstring& x) { w += (w.empty() ? L"" : L", ") + x; };
+    if (d.f.number) add(L"slide numbers");
+    if (d.f.date) add(L"the date");
+    if (!d.f.text.empty()) add(L"the text " + d.f.text);
+    std::wstring where = !d.all ? L" on this slide" : d.notFirst ? L" on all slides but the first" : L" on all slides";
+    Say(w.empty() ? L"No numbers, date or footer" + where : L"Now " + w + where);
+}
 static void Colors() {
     std::vector<std::wstring> v;
     for (int i = 0; i < kSchemeCount; ++i) v.push_back(kSchemes[i].name);
@@ -1229,6 +1297,7 @@ static void Bullets(bool numbers) {
             return std::wstring();
         }, true)) Say(numbers ? (off ? L"Numbering off" : L"Numbering on") : off ? L"Bullets off" : L"Bullets on");
 }
+static void NextBox();
 static void ChangeLevel(int by) {
     size_t a, b;
     std::wstring name;
@@ -1382,6 +1451,7 @@ static void Details() {
     if (!name.empty()) t += L"Name: " + name + L"\r\n";
     Box b = g_deck.Place(g_s, o);
     if (b.ok) t += L"Place: " + PlaceWords(b) + (b.rot ? L", turned by " + Size(b.rot) + L" degrees" : L"") + L"\r\n";
+    if (o.kind == OB_TEXT && !o.IsFooter()) { std::string c = g_deck.FillOf(g_s, o); if (c.size() == 6) t += L"Color of the shape: " + Utf8ToWide(Deck::ColorName(c)) + L"\r\n"; }
     if (g_deck.CanType(Here())) t += TextDetails();
     else if (o.kind == OB_TEXT) t += TextDetails();
     if (o.kind == OB_TABLE) { pp::Table x = g_deck.TableOf(o); t += Many(x.rows, L"row", L"rows") + L", " + Many(x.cols, L"column", L"columns") + (x.head ? L", the first row has the headings" : L"") + L"\r\n"; }
@@ -1509,7 +1579,7 @@ static void Information() {
 
 static const wchar_t* kSlideKeys =
     L"The window has three parts: the list of slides, the objects on the slide, and the text of the object\r\n"
-    L"F6 or Tab: next part.  Shift+F6 or Shift+Tab: the part before (in the text, Tab changes the level)\r\n"
+    L"F6 or Tab: next part.  Shift+F6 or Shift+Tab: the part before (in the text, Tab changes the level; in a title, it goes to the text)\r\n"
     L"Enter: from the slides to the objects, from an object into its text.  Escape: back\r\n"
     L"Ctrl+Page Down / Ctrl+Page Up: next / previous slide from anywhere.  Alt+Home / Alt+End: first / last\r\n"
     L"Ctrl+G: go to a slide.  F4: speaker notes and back\r\n"
@@ -1528,6 +1598,7 @@ static const wchar_t* kSlideKeys =
     L"Ctrl+Shift+B: text box.  Ctrl+Shift+P: picture.  Ctrl+Shift+T: table.  Ctrl+Shift+C: chart\r\n"
     L"Ctrl+Shift+D: description for blind readers.  Ctrl+Shift+G: place and size\r\n"
     L"Ctrl+Shift+F8 or Enter on a chart: change its data.  Ctrl+Shift+A: appear one after another in the slide show\r\n"
+    L"Object menu, Color of the Shape.  Insert menu, Slide Numbers and Footer: numbers, the date or a text on all slides\r\n"
     L"The objects are in reading order; a later one lies in front of an earlier one\r\n"
     L"In a table: Tab / Shift+Tab: next / previous cell.  Ctrl+Alt+arrows: the cell in that direction\r\n"
     L"\r\nReading\r\n"
@@ -2142,6 +2213,8 @@ void SlideCommand(int id) {
     }
     case IDP_TRANSITION: SlideTransition(); break;
     case IDP_BACKGROUND: Background(); break;
+    case IDP_FOOTERS: Footers(); break;
+    case IDP_FILL: FillColor(); break;
     case IDP_COLORS: Colors(); break;
     case IDP_NEXTSLIDE: GoSlide(g_s + 1); break;
     case IDP_PREVSLIDE: GoSlide(g_s - 1); break;
@@ -2228,7 +2301,7 @@ void SlidesMenu(POINT p) {  // the list of slides
     hide.id = IDP_HIDE;
     hide.checked = g_deck.Hidden(g_s);
     m.items.push_back(hide);
-    m.Add({IDP_TRANSITION, IDP_BACKGROUND});
+    m.Add({IDP_TRANSITION, IDP_BACKGROUND, IDP_FOOTERS});
     m.Line();
     m.Add({IDP_READSLIDE, IDP_NOTES, IDP_COMMENT, IDP_SHOWHERE, IDG_COMMANDS});
     m.Show(g_slideWin, p);
@@ -2241,6 +2314,7 @@ void ObjectMenu(POINT p) {  // the list of objects, and the picture of the slide
     if (there) {
         if (o.kind == OB_CHART) m.Add({IDP_CHARTDATA});
         m.Add({IDP_ALT, IDP_PLACE, IDP_APPEAR});
+        if (o.kind == OB_TEXT && !o.IsFooter()) m.Add({IDP_FILL});
         m.Line();
         m.Add({IDP_CUT, IDP_COPY});
     } else if (notes) m.Add({IDP_COPY});
@@ -2493,7 +2567,13 @@ static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == VK_TAB) {
             if (ctrl) { if (!(GetWindowLongPtrW(h, GWL_STYLE) & ES_READONLY)) SendMessageW(h, EM_REPLACESEL, TRUE, (LPARAM)L"\t"); }
             else if (g_r >= 0) { if (!CellStep(0, shift ? -1 : 1, true)) { if (shift) Say(L"First cell"); else { pp::Obj o; NowObject(o); g_r = g_deck.TableOf(o).rows - 1; TableChange(true, true, true, 0); } } }
-            else ChangeLevel(shift ? -1 : 1);
+            else {
+                // a title has no levels: Tab goes on to the text of the slide
+                pp::Obj o;
+                bool more = false;
+                if (!shift && g_o != kNotes && NowObject(o) && o.IsTitle()) { auto v = g_deck.Objects(g_s); for (int i = g_o + 1; i < (int)v.size(); ++i) more |= v[i].kind == OB_TEXT && !v[i].IsFooter() && !v[i].depth && v[i].ph != "pic"; }
+                if (more) NextBox(); else ChangeLevel(shift ? -1 : 1);
+            }
             return 0;
         }
         if (w == VK_ESCAPE) { ListsNow(); EndTyping(); SetFocus(g_objList); if (g_autoTest) g_lastSpoken = ObjectLine(); return 0; }

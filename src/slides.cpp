@@ -577,6 +577,7 @@ std::wstring Deck::AddSlide(int at, const std::string& layout) {
     list->kids.insert(list->kids.begin() + k, e);
     FindSlides();
     SectionMove(e->attrs[0].second, at, false);
+    Renumber();
     return L"";
 }
 
@@ -624,6 +625,7 @@ std::wstring Deck::PasteSlide(const Deck& from, int s, int at) {
     list->kids.insert(list->kids.begin() + k, e);
     FindSlides();
     SectionMove(std::to_string(max + 1), at, false);
+    Renumber();
     return L"";
 }
 
@@ -653,6 +655,7 @@ std::wstring Deck::DeleteSlide(int s) {
     SectionMove(x.id, 0, true);
     DropUses(x.part);
     FindSlides();
+    Renumber();
     return L"";
 }
 std::wstring Deck::MoveSlide(int from, int to) {
@@ -668,6 +671,7 @@ std::wstring Deck::MoveSlide(int from, int to) {
     for (auto& k : old) if (!k->Is("p:sldId") && !k->name.empty()) list->kids.push_back(k);
     FindSlides();
     SectionMove(id, to, false);
+    Renumber();
     return L"";
 }
 void Deck::SetHidden(int s, bool on) { Node* d = Edit(slides_[s].part); if (on) d->Set("show", "0"); else d->Del("show"); }
@@ -1727,6 +1731,94 @@ std::wstring Deck::SetBackground(int s, const std::string& rgb) {
     c->Drop("p:bg");
     if (!rgb.empty()) c->kids.insert(c->kids.begin(), xd::Fragment("<p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"" + rgb + "\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>"));
     return L"";
+}
+static const char* kFeet[3] = {"dt", "ftr", "sldNum"};
+Deck::Feet Deck::FeetOf(int s) const {
+    Feet f;
+    for (auto& o : Objects(s)) {
+        if (o.ph == "sldNum") f.number = true;
+        if (o.ph == "dt") f.date = true;
+        if (o.ph == "ftr") f.text = PlainText(o.node->Kid("p:txBody"));
+    }
+    return f;
+}
+std::wstring Deck::SetFeet(int s, const Feet& f) {
+    bool want[3] = {f.date, !f.text.empty(), f.number};
+    Feet was = FeetOf(s);
+    for (int i = 0; i < 3; ++i) {
+        bool there = i == 0 ? was.date : i == 1 ? !was.text.empty() : was.number;
+        if (there && want[i] && (i != 1 || was.text == f.text)) continue;
+        for (bool again = true; again;) {  // an empty one too
+            again = false;
+            auto v = Objects(s);
+            for (size_t k = 0; k < v.size() && !again; ++k) if (v[k].ph == kFeet[i]) { std::wstring no = DeleteObject(s, (int)k); if (!no.empty()) return no; again = true; }
+        }
+        if (!want[i]) continue;
+        const Node* l = Dom(LayoutPart(s));
+        const Node* tree = l ? l->Way({"p:cSld", "p:spTree"}) : nullptr;
+        const Node* at = nullptr;
+        if (tree) for (auto& k : tree->kids) if (const Node* ph = k->name.empty() ? nullptr : PhOf(*k)) if (PhType(*ph) == kFeet[i]) at = ph;
+        P own = xd::Make("p:ph", {{"type", kFeet[i]}, {"sz", "quarter"}, {"idx", std::to_string(10 + i)}});
+        static const char* names[3] = {"Date Placeholder ", "Footer Placeholder ", "Slide Number Placeholder "};
+        int id = FreeId(s);
+        P n = NewPlaceholder(at ? *at : *own, id, names[i] + std::to_string(id - 1));
+        if (!at && !PlaceholderIn(MasterPart(s), kFeet[i], "", false)) {  // the design has no place for it
+            double w, h;
+            Size(w, h);
+            Box b;
+            b.x = w * (i == 0 ? 0.07 : i == 1 ? 0.33 : 0.7);
+            b.y = h * 0.927;
+            b.w = w * (i == 1 ? 0.34 : 0.23);
+            b.h = h * 0.053;
+            n->Kid("p:spPr")->Add(MakeXfrm("a:xfrm", b));
+        }
+        std::string in;
+        if (i == 0) {
+            SYSTEMTIME t;
+            GetLocalTime(&t);
+            char d[24];
+            snprintf(d, sizeof d, "%02d-%02d-%04d", t.wDay, t.wMonth, t.wYear);
+            in = std::string("<a:fld id=\"{5BCAD085-E8A6-4845-BD4E-CB4CCA059FC4}\" type=\"datetime1\"><a:rPr lang=\"en-IN\"/><a:t>") + d + "</a:t></a:fld>";
+        } else if (i == 1) in = "<a:r><a:rPr lang=\"en-IN\"/><a:t>" + XmlEscape(WideToUtf8(f.text)) + "</a:t></a:r>";
+        else in = "<a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-IN\"/><a:t>" + std::to_string(s + 1) + "</a:t></a:fld>";
+        Node* tx = n->Kid("p:txBody");
+        tx->Drop("a:p");
+        tx->Add(xd::Fragment("<a:p>" + in + "<a:endParaRPr lang=\"en-IN\"/></a:p>"));
+        Tree(s)->Add(n);
+    }
+    Renumber();
+    return L"";
+}
+void Deck::Renumber() {
+    const Node* p = Dom(pres_);
+    int first = p && p->Has("firstSlideNum") ? p->Int("firstSlideNum") : 1;
+    for (int s = 0; s < Count(); ++s) for (auto& o : Objects(s)) {
+        if (o.ph != "sldNum" || o.depth) continue;
+        std::string now = std::to_string(first + s);
+        const Node* f = nullptr;
+        if (const Node* b = o.node->Kid("p:txBody")) for (auto& k : b->kids) if (const Node* x = k->Is("a:p") ? k->Kid("a:fld") : nullptr) if (x->Attr("type") == "slidenum") f = x;
+        const Node* t = f ? f->Kid("a:t") : nullptr;
+        if (!t || t->Text() == now) continue;
+        Node* b = EditObj(s, o.way)->Kid("p:txBody");
+        for (auto& k : b->kids) if (Node* x = k->Is("a:p") ? k->Kid("a:fld") : nullptr) if (x->Attr("type") == "slidenum") { x->Drop("a:t"); x->Add(xd::Fragment("<a:t>" + now + "</a:t>")); }
+    }
+}
+static const std::vector<std::string> kFills = {"a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill"};
+std::wstring Deck::SetFill(int s, int i, const std::string& rgb) {
+    Obj o = Objects(s)[i];
+    if (o.kind != OB_TEXT || !o.node->Is("p:sp")) return L"Only a shape or a text box has a color of its own.";
+    Node* p = EditObj(s, o.way)->Need("p:spPr");
+    for (auto& f : kFills) p->Drop(f);
+    size_t at = 0;
+    for (size_t k = 0; k < p->kids.size(); ++k) if (p->kids[k]->Is("a:xfrm") || p->kids[k]->Is("a:custGeom") || p->kids[k]->Is("a:prstGeom")) at = k + 1;
+    p->kids.insert(p->kids.begin() + at, xd::Fragment(rgb.empty() ? "<a:noFill/>" : "<a:solidFill><a:srgbClr val=\"" + rgb + "\"/></a:solidFill>"));
+    return L"";
+}
+std::string Deck::FillOf(int s, const Obj& o) const {
+    const Node* p = o.node->Kid("p:spPr");
+    if (p) { if (const Node* f = p->Kid("a:solidFill")) return Color(s, f, ""); if (p->Kid("a:noFill")) return ""; for (auto& f : kFills) if (p->Kid(f)) return "?"; }
+    const Node* r = o.node->Way({"p:style", "a:fillRef"});
+    return r && r->Int("idx") > 0 ? Color(s, r, "") : "";
 }
 std::string Deck::MapColor(int s, const std::string& name) const {
     if (name != "bg1" && name != "bg2" && name != "tx1" && name != "tx2") return name;

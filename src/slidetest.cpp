@@ -394,6 +394,50 @@ static void TestMake(const std::wstring& dir) {
     CloseDeckWindow();
 }
 
+static void TestFeet(const std::wstring& dir) {
+    CloseDeckWindow();
+    NewDeck();
+    Type(L"Logic");
+    Key(VK_TAB);
+    Check(ObjectNow() == 1, L"Tab goes from the title to the text: " + g_lastSpoken);
+    Key(VK_TAB);
+    for (auto t : {L"One", L"Two", L"Three"}) { SlideCommand(IDP_NEWSLIDE); Type(t); }
+    std::vector<std::wstring> before = Words();
+    g_testInputs = {L"number date notfirst text=ಶೃಂಗೇರಿ & co"};
+    Is(Heard(IDP_FOOTERS), L"Now slide numbers, the date, the text ಶೃಂಗೇರಿ & co on all slides but the first", L"numbers and footer");
+    auto feet = [](int s) { std::wstring t; for (auto& o : g_deck.Objects(s)) if (o.IsFooter() && o.ph != "dt") t += g_deck.KindName(o) + L"=" + PlainText(o.node->Kid("p:txBody")) + L";"; return t; };
+    Is(feet(0) + L"|" + feet(2), L"|Footer=ಶೃಂಗೇರಿ & co;Slide number=3;", L"they are on the slides");
+    GoToObject(2, 0);
+    SetFocus(g_slideList);
+    SlideCommand(IDP_EARLIER);
+    Is(feet(1) + feet(2), L"Footer=ಶೃಂಗೇರಿ & co;Slide number=2;Footer=ಶೃಂಗೇರಿ & co;Slide number=3;", L"a moved slide gets its new number");
+    SlideCommand(IDP_NEWSLIDE);
+    Is(feet(2), L"Footer=ಶೃಂಗೇರಿ & co;Slide number=3;", L"a new slide has them too");
+    SlideCommand(IDP_UNDO);
+    SlideCommand(IDP_UNDO);
+    g_testInputs = {L"number"};
+    SlideCommand(IDP_FOOTERS);
+    Is(feet(0) + feet(3), L"Slide number=1;Slide number=4;", L"only numbers now");
+    g_testInputs = {L"none"};
+    SlideCommand(IDP_FOOTERS);
+    Check(Words() == before, L"and nothing at all again");
+    SlideCommand(IDP_UNDO);
+    Is(feet(3), L"Slide number=4;", L"undo of the footer");
+    GoToObject(1, 0);
+    SetFocus(g_objList);
+    g_testInputs = {L"Oval"};
+    SlideCommand(IDP_SHAPE);
+    g_testInputs = {L"Yellow"};
+    Has(Heard(IDP_FILL), L"Yellow shape", L"color of a shape");
+    int n = ObjectNow();
+    Is(Utf8ToWide(g_deck.FillOf(1, g_deck.Objects(1)[n])), L"FFFF00", L"the shape has it");
+    std::wstring p = dir + L"\\ppt_feet.pptx";
+    Check(SaveDeckTo(p) && g_deck.Check().empty(), L"saving numbers and colors");
+    CloseDeckWindow();
+    Check(OpenPath(p, false) && feet(3) == L"Slide number=4;" && g_deck.FillOf(1, g_deck.Objects(1)[n]) == "FFFF00", L"they are in the file");
+    CloseDeckWindow();
+}
+
 static void TestTrouble(const std::wstring& dir) {
     auto write = [&](const wchar_t* name, const std::string& data) {
         std::wstring p = dir + L"\\" + name;
@@ -433,5 +477,6 @@ void TestSlides(const std::wstring& dir, void (*check)(bool, const std::wstring&
     TestKeys();
     TestSample(dir);
     TestMake(dir);
+    TestFeet(dir);
     TestTrouble(dir);
 }
