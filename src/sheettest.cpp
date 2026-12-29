@@ -2,9 +2,12 @@
 
 #include "sheetui.h"
 
+#include <algorithm>
 #include <cmath>
+#include <random>
 
 #include "app.h"
+#include "pdfexport.h"
 #include "sheetdlg.h"
 #include "sheetres.h"
 #include "xml.h"
@@ -576,6 +579,87 @@ static void TestCsvKept(const std::wstring& dir) {
     Check(now == "\xEF\xBB\xBF" + was + "\r\n\xE0\xB2\xB9\xE0\xB3\x8A\xE0\xB2\xB8\r\n", L"what was not changed in a .csv file is written as it was: " + Utf8ToWide(now));
 }
 
+// The whole workbook in words
+static std::wstring Dump() {
+    std::wstring o;
+    for (int s = 0; s < (int)g_wb.sheets.size(); ++s) {
+        auto& sh = g_wb.sheets[s];
+        o += L"[" + sh.name + (sh.hidden ? L", hidden" : L"") + L"]";
+        int rows, cols;
+        g_wb.Extent(s, rows, cols);
+        for (int r = 0; r < rows; ++r) {
+            if (g_wb.RowHidden(s, r)) o += L"(row " + std::to_wstring(r + 1) + L" hidden)";
+            for (int c = 0; c < cols; ++c) {
+                std::wstring e = g_wb.EditText(s, r, c), look = CellLookWords(g_wb, g_wb.StyleAt(s, r, c)), link = g_wb.LinkAt(s, r, c), note = g_wb.CommentAt(s, r, c);
+                FontInfo f = g_wb.Font(g_wb.StyleAt(s, r, c));
+                if (f.b) look += L"b";
+                if (f.i) look += L"i";
+                if (e.empty() && look.empty() && link.empty() && note.empty()) continue;
+                o += Addr(r, c) + L"=" + e + L"/" + g_wb.Shown(s, r, c) + L"/" + g_wb.FormatCode(g_wb.StyleAt(s, r, c)) + L"/" + look + L"/" + link + L"/" + note + L";";
+            }
+        }
+        for (int c = 0; c < 40; ++c) if (g_wb.ColHidden(s, c)) o += L"(column " + ColName(c) + L" hidden)";
+        std::vector<std::wstring> m;
+        for (auto& a : sh.merges) m.push_back(Addr(a.r1, a.c1) + L":" + Addr(a.r2, a.c2));
+        std::sort(m.begin(), m.end());
+        for (auto& x : m) o += L"(" + x + L" merged)";
+    }
+    return o;
+}
+static std::wstring Differs(const std::wstring& a, const std::wstring& b) {
+    size_t i = 0;
+    while (i < a.size() && i < b.size() && a[i] == b[i]) ++i;
+    size_t f = i > 60 ? i - 60 : 0;
+    return a == b ? L"" : L" ..." + a.substr(f, 160) + L" <> ..." + b.substr(f, 160);
+}
+// Everyday commands one after another in any order: undo goes back over all of them, redo does them again, and the file has it all.
+static void TestAnyOrder(const std::wstring& dir) {
+    std::mt19937 rnd(35);
+    auto pick = [&](int n) { return (int)(rnd() % (unsigned)n); };
+    for (int round = 0; round < 6; ++round) {
+        CloseWorkbookWindow();
+        NewWorkbook();
+        std::vector<std::wstring> was{Dump()}, done;
+        std::wstring wrong;
+        for (int i = 0; i < 60; ++i) {
+            int r = pick(12), c = pick(7), h = pick(3), w = pick(3);
+            std::wstring cell = Addr(r, c), area = cell + L":" + Addr(r + h, c + w), what;
+            static const wchar_t* values[] = {L"12", L"3.5", L"Asha", L"ರಾಮ", L"=A1+1", L"=SUM(A1:C4)", L"25%", L"5-3-2026", L"ಸೋಮವಾರ", L"=B2&\"x\"", L"Item 1"};
+            static const int plain[] = {IDX_BOLD, IDX_ITALIC, IDX_FILLDOWN, IDX_FILLRIGHT, IDX_CLEAR, IDX_ROWABOVE, IDX_COLLEFT, IDX_DELROWS, IDX_DELCOLS, IDX_MERGE, IDX_UNMERGE, IDX_BORDERALL, IDX_BORDERBOX, IDX_BORDERNONE, IDX_HIDEROWS, IDX_HIDECOLS, IDX_UNHIDE, IDX_SERIES, IDX_CENTER, IDX_WRAP};
+            int k = pick(12);
+            g_testInputs.clear();
+            if (k < 4) { what = values[pick(11)]; Put(cell, what); what = L"typing " + what; }
+            else if (k < 9) { int id = plain[pick(20)]; what = L"command " + std::to_wstring(id); Go(area); if (id == IDX_SERIES) g_testInputs = {L"4", L"yes"}; if (id == IDX_MERGE) g_testInputs = {L"yes"}; SheetCommand(id); }
+            else if (k == 9) { what = L"color"; Go(area); g_testInputs = {pick(2) ? L"Yellow" : L"Red"}; SheetCommand(pick(2) ? IDX_CELLCOLOR : IDX_TEXTCOLOR); }
+            else if (k == 10) { what = L"copy and paste"; Go(area); SheetCommand(pick(3) ? IDX_COPY : IDX_CUT); Go(Addr(pick(14), pick(8))); SheetCommand(pick(4) ? IDX_PASTE : IDX_PASTEVALUES); }
+            else { what = L"link or sheet"; Go(cell); int z = pick(4); g_testInputs = {z == 0 ? L"example.org" : L"S" + std::to_wstring(i)}; SheetCommand(z == 0 ? IDX_LINK : z == 1 ? IDX_COPYSHEET : z == 2 ? IDX_NEWSHEET : IDX_PREVSHEET); }
+            g_testInputs.clear();
+            std::wstring now = Dump();
+            if (now != was.back()) { was.push_back(now); done.push_back(what + L" at " + area); }
+        }
+        std::wstring all = was.back();
+        // undo: each step may only lead to a state that was there, in order
+        int at = (int)was.size() - 1, steps = 0;
+        while (g_wb.CanUndo() && steps++ < 400) {
+            SheetCommand(IDX_UNDO);
+            std::wstring now = Dump();
+            if (now == was[at]) continue;  // a command that changed nothing to be seen
+            if (at && now == was[at - 1]) { --at; continue; }
+            wrong = L"undo of " + (at ? done[at - 1] : L"") + (at ? Differs(now, was[at - 1]) : L"");
+            break;
+        }
+        Check(wrong.empty() && at == 0, L"round " + std::to_wstring(round + 1) + L": undo goes back over " + std::to_wstring(done.size()) + L" steps " + wrong);
+        steps = 0;
+        while (g_wb.CanRedo() && steps++ < 400) SheetCommand(IDX_REDO);
+        std::wstring now = Dump();
+        Check(now == all, L"and redo does them again" + Differs(now, all));
+        std::wstring file = dir + L"\\excel_any.xlsx";
+        bool ok = SaveWorkbookTo(file) && OpenPath(file, true);
+        now = Dump();
+        Check(ok && now == all, L"and the file has it all" + Differs(now, all));
+    }
+}
+
 static void TestTrouble(const std::wstring& dir) {
     // another program writes the file while it is open here (the self-test answers No)
     std::wstring shared = dir + L"\\excel_shared.xlsx";
@@ -615,6 +699,7 @@ void TestWorkbooks(const std::wstring& dir, void (*check)(bool, const std::wstri
     TestBig(dir);
     TestLists(dir);
     TestLooks(dir);
+    TestAnyOrder(dir);
     TestCsvKept(dir);
     TestTrouble(dir);
 }

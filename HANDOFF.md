@@ -1,4 +1,4 @@
-# Accessible Office 3.1.0 – handoff
+# Accessible Office 3.5.0 – handoff
 
 Accessible Office is the name of the program; its four programs are Doc (documents), Sheet (workbooks), Slide (presentations) and PDF (a reader).
 Up to 3.0.0 `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and ProductName had the first name, AccessWord.
@@ -44,6 +44,20 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - A paragraph on two pages: `Para::cont` on the first block of the page. Everything that works on the whole document and not on pages must take
   whole paragraphs (`Whole` in main.cpp, `JoinParts`); `SaveDocx` joins them itself. Its parts are always dirty, so no original XML can be written for
   half a paragraph; only paragraphs that are written again anyway are divided (`CutOf`, `DivideOwn`). `flowtest.cpp` compares with plain text.
+
+## Work over pages (3.5.0)
+- Undo in Doc: the editor's own undo first (this visit of the page), then `g_docUndo`. `CommitPage` keeps the paragraphs of the page as they were
+  (`KeepWhileTyping`, `DocState::from/count/session`), commands keep the whole list (`KeepForUndo`). `soft` steps (text that flowed to another
+  page) are undone together with the one before. `PartOfStep` while a command takes the page over as part of its own step.
+- Selecting over pages: `g_all.part` with `g_all.from` as the other end; the screen shows the part on this page. `Picked`, `PickedBlocks`,
+  `ClearPicked` and `PastePart` do the work on the document; formats go through `RunChange` like Select All.
+- What an edited paragraph of a Word file keeps: `RunMore` (run properties that are not shown), `Para::marks` (bookmarks, ends of fields, deleted
+  text), `ind/spacing/jc`. `BalanceMarks` takes away halves of fields and bookmarks at saving, since Word does not open a file with them.
+- `contents.*`: the table of contents is a real TOC field; `Find` knows one of Word (nested PAGEREF fields) and, in .txt and .rtf, lines under the
+  word Contents. `Put` replaces it, `Number` writes the pages after `FlowPages`.
+- Sheet: `PointKey` and `FixReference` (sheetui.cpp) while a formula is written in the line box; `g_tabs` for Enter after Tab. `bookmore.cpp` has the
+  parts of styles, links, lists of values, hiding, sheets and `Series`. A number read from .csv keeps its writing in `Cell::str` (`CsvText`).
+- Slide: `Deck::SetFeet`, `Renumber` after every change of the order of slides, `SetFill`.
 
 ## Build and test
 - `build.cmd` – finds GCC (PATH or MSYS2 folders), compiles `src\*.cpp` and links the four programs in `build`,

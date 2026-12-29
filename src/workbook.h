@@ -178,6 +178,8 @@ public:
     void Begin(const std::wstring& what, bool everything = false);
     void End();
     void Cancel();                                      // puts back what was changed since Begin
+    bool CanUndo() const { return !undo_.empty(); }
+    bool CanRedo() const { return !redo_.empty(); }
     bool Undo(std::wstring& what, int& s, Area& where);
     bool Redo(std::wstring& what, int& s, Area& where);
     void TakeBack() { std::wstring w; int s; Area a; if (Undo(w, s, a)) redo_.pop_back(); }  // the last step was not wanted

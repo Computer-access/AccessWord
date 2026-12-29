@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.5.0
+Every feature of the four programs was tried by keyboard; what did not work is put right, and what was missing for everyday work is new.
+- Doc, new
+  - Table of Contents: every line leads to its heading (Alt+Enter), in Word too. The same command later renews the table with the pages as they are now,
+    also one that Word made. Check the Document says when it is out of date.
+  - A Table menu: rows above and below, columns to the left and right, delete a row, a column or the table. Merged cells are kept in order.
+  - Selecting with Shift goes on over the edge of a page. Copy, cut, delete, paste, typing and formats then work on all the pages that are selected.
+  - Undo and Redo go back step by step through all pages, and go to the page of the change. Before, Ctrl+Z knew only the page on the screen.
+- Doc, put right
+  - A text file with another ending (.md, .log, .csv ...) was saved as a Word document under the old name. It stays a text file.
+  - A long text file got an empty line between its pages when it was saved.
+  - A letter typed in a paragraph took away what the page does not show in it: highlight, small capitals, tracked changes, bookmarks, exact spacing.
+  - A link to a place in the document, as in every table of contents of Word, was refused. It goes there.
+  - Find finds words that go over the edge of a page, and says when it begins again; Replace All can be undone.
+  - Enter after a heading gives normal text, and Enter in an empty item ends a list, in both page editors.
+- Sheet, new
+  - While a formula is written, the arrow keys choose the cells: =SUM( then Up, and Shift+Up for more. What stands in the cell is said. F4 makes a cell
+    stay the same when the formula is copied. Closing brackets at the end may be left out.
+  - Fill in Order (Ctrl+Shift+D): 1, 2, 3 or 5, 10, 15, dates, days and months in English and Kannada, "Item 1".
+  - Font size, color of the text and of the cells, borders. F8 tells how a cell looks.
+  - Links (Ctrl+K), a list of allowed values for cells, hiding and showing rows, columns and sheets, copying and moving a sheet.
+- Sheet, put right
+  - After a row typed with Tab, Enter goes to the beginning of the next row. It went down under the last cell.
+  - A .csv file keeps the cells that were not changed as they were written: +91 numbers, 1.50, 2026-12-01. Before, they were written in another form.
+  - Replace All did nothing at all when one formula would have been broken by it. That formula stays and is named, the rest is replaced.
+- Slide, new: slide numbers, the date and a footer on all slides; the color of a shape. Tab goes from the title to the text.
+- The Replace window (Ctrl+H) always begins in the box for what to find.
+
 ## 3.2.0
 - A menu of what can be done at the cursor, in Doc, Sheet, Slide and PDF: the Applications key, Shift+F10 or the right mouse button. Up to 3.1.0 there
   was none; everything was only in the menu bar and in shortcuts. Each item says its shortcut.
