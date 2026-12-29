@@ -31,7 +31,7 @@ struct Piece { std::wstring text; CharLook look; double w = 0; };
 struct TextLine { std::vector<Piece> bits; double w = 0, up = 0, down = 0, x = 0, step = 0; int para = 0; std::wstring sign; double signX = 0; CharLook signLook; int align = 0; bool last = false; };
 
 static HFONT Font(const CharLook& c, double px) {
-    return CreateFontW(-std::max(1, (int)std::lround(px)), 0, 0, 0, c.b ? FW_BOLD : FW_NORMAL, c.i, c.u, FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, CLEARTYPE_QUALITY, 0, c.font.substr(0, 31).c_str());
+    return CreateFontW(-std::max(1, (int)std::lround(px)), 0, 0, 0, c.b ? FW_BOLD : FW_NORMAL, c.i, c.u, FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, g_smoothText ? ANTIALIASED_QUALITY : CLEARTYPE_QUALITY, 0, c.font.substr(0, 31).c_str());
 }
 static bool SameLook(const CharLook& a, const CharLook& b) { return a.b == b.b && a.i == b.i && a.u == b.u && a.size == b.size && a.font == b.font && a.color == b.color && a.baseline == b.baseline; }
 
@@ -167,6 +167,7 @@ static std::vector<TextLine> Lines(HDC dc, const Deck& d, int s, const Obj* o, c
 }
 
 thread_local TextSink* g_textSink;
+thread_local bool g_smoothText;
 static void DrawText2(HDC dc, const Deck& d, int s, const Obj* o, const Node* tx, BodyLook f, RECT box, double k, const char* color = nullptr, bool bold = false, const std::set<int>* skip = nullptr) {
     double w = box.right - box.left - (f.l + f.r) * k, h = 0;
     auto lines = Lines(dc, d, s, o, tx, f, w, k, h);

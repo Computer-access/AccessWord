@@ -46,6 +46,7 @@ UINT BackspaceWait();
 
 // used by the workbook window (sheetui.cpp)
 void SendSpeech(const std::wstring& s, bool interrupt);
+void HushSpeech();                     // stops the screen reader, from any thread
 void SpeakNow(const std::wstring& s);  // from any thread
 int Msg(const std::wstring& text, UINT flags, HWND owner = nullptr);
 bool Prompt(const std::wstring& title, const std::wstring& label, std::wstring& value, HWND owner = nullptr);

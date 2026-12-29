@@ -29,6 +29,7 @@
 #include "pdfexport.h"
 #include "pdfres.h"
 #include "sheetres.h"
+#include "narrui.h"
 #include "print.h"
 #include "slidedraw.h"
 #include "slideres.h"
@@ -1481,6 +1482,23 @@ static std::wstring SlideText(int s) {
     }
     return t.empty() ? L"The slide is empty." : t;
 }
+// The texts of a slide line by line, as the slide show reads them; without the title: for the narration
+static std::vector<std::wstring> SlideLines(int s, bool title) {
+    std::vector<std::wstring> v;
+    for (auto& o : g_deck.Objects(s)) {
+        if (o.IsFooter() || g_deck.Decorative(o) || (o.IsTitle() && !title)) continue;
+        if (o.kind == OB_TEXT) { std::wstring x = SpokenText(o.node->Kid("p:txBody")), l; for (size_t i = 0; i <= x.size(); ++i) if (i == x.size() || x[i] == L'\n') { l = OneLine(l); if (!l.empty()) v.push_back(l); l.clear(); } else l += x[i]; }
+        else if (o.kind == OB_TABLE) { pp::Table b = g_deck.TableOf(o); for (int r = 0; r < b.rows; ++r) { std::wstring l; for (int c = 0; c < b.cols; ++c) if (b.cells[r][c].node && !b.cells[r][c].merged) { std::wstring w = OneLine(SpokenText(b.cells[r][c].node->Kid("a:txBody"))); l += (l.empty() ? L"" : L", ") + (w.empty() ? L"blank" : w); } v.push_back(L"Table row " + std::to_wstring(r + 1) + L": " + l); } }
+        else if (o.kind != OB_GROUP && o.kind != OB_LINE) {
+            std::wstring w = g_deck.ObjWords(s, o);
+            if (!title) { w = OneLine(g_deck.Alt(o)); if (w.empty() && o.kind == OB_CHART) w = OneLine(g_deck.ChartWords(s, o)); if (w.empty()) continue; }  // to be said to others: only what describes it
+            v.push_back(w);
+        }
+    }
+    return v;
+}
+nar::Script ScriptOf(int s) { return {g_deck.Title(s), g_deck.Notes(s), SlideLines(s, false)}; }
+
 static std::vector<TextAt> AllTexts();
 void SlidesReadText() {
     if (!g_slideWin) return;
@@ -1610,6 +1628,9 @@ static const wchar_t* kSlideKeys =
     L"In it: Space, Enter, Right or Page Down: next.  Backspace, Left or Page Up: previous\r\n"
     L"Down / Up: read the slide line by line.  N: read the notes.  R: read the slide again.  B: black screen\r\n"
     L"A number and Enter: that slide\r\n"
+    L"\r\nA video with your voice\r\n"
+    L"Ctrl+F5: record what you say to each slide. The title and the notes are read to you sentence by sentence; Space records, Space ends. F1 there tells all keys\r\n"
+    L"Ctrl+Shift+F5: make a video (.mp4) of the slides with your voice, or with a voice of the computer\r\n"
     L"\r\nQuick work, in every window\r\n"
     L"Alt+Q: find a command. Type what you want to do, in English or Kannada, and press Enter\r\n"
     L"Applications key, Shift+F10 or the right mouse button: a menu of what can be done with the slide, the object or the text\r\n"
@@ -1834,6 +1855,7 @@ static ULONGLONG FileTimeOf(const std::wstring& p) {
 bool SaveDeckTo(const std::wstring& path) {
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     std::wstring err;
+    const std::wstring was = g_deck.path;
     bool ok = g_deck.Save(path, err);
     SetCursor(old);
     if (!ok) { Ask(L"Could not save " + path + L".\n" + err, MB_ICONERROR); return false; }
@@ -1843,6 +1865,11 @@ bool SaveDeckTo(const std::wstring& path) {
     AddRecent(path);
     RefreshRecentMenu();
     Title();
+    if (_wcsicmp(was.c_str(), path.c_str()) != 0 && nar::Store::Any(was)) {  // the recordings go along
+        auto copied = std::make_shared<bool>(false);
+        RunWork(g_slideWin, L"Copying the Recordings", std::make_shared<Work>(), [was, path, copied](Work&) { *copied = nar::Store::CopyAll(was, path); });
+        if (!*copied) Ask(L"The presentation is saved, but its recordings could not be copied. They are still in " + nar::Store::FolderOf(was) + L".", MB_ICONEXCLAMATION);
+    }
     return true;
 }
 static bool SaveDeck(bool ask) {
@@ -1897,6 +1924,7 @@ bool OpenDeck(const std::wstring& path, bool quiet) {
     if (!ok && err == kCancelled) return false;
     if (!ok) { Ask(L"Could not open " + path + L".\n" + err, MB_ICONERROR); return false; }
     g_deck = std::move(d);
+    g_deck.keepIds = nar::Store::TopSlide(path);
     g_fileTime = FileTimeOf(path);
     AddRecent(path);
     RefreshRecentMenu();
@@ -1933,13 +1961,7 @@ static void ShowSlide(int s, const std::wstring& before = L"") {
     g_at = s;
     g_black = false;
     g_line = -1;
-    g_lines.clear();
-    for (auto& o : g_deck.Objects(s)) {
-        if (o.IsFooter() || g_deck.Decorative(o)) continue;
-        if (o.kind == OB_TEXT) { std::wstring x = SpokenText(o.node->Kid("p:txBody")), l; for (size_t i = 0; i <= x.size(); ++i) if (i == x.size() || x[i] == L'\n') { l = OneLine(l); if (!l.empty()) g_lines.push_back(l); l.clear(); } else l += x[i]; }
-        else if (o.kind == OB_TABLE) { pp::Table b = g_deck.TableOf(o); for (int r = 0; r < b.rows; ++r) { std::wstring l; for (int c = 0; c < b.cols; ++c) if (b.cells[r][c].node && !b.cells[r][c].merged) { std::wstring w = OneLine(SpokenText(b.cells[r][c].node->Kid("a:txBody"))); l += (l.empty() ? L"" : L", ") + (w.empty() ? L"blank" : w); } g_lines.push_back(L"Table row " + std::to_wstring(r + 1) + L": " + l); } }
-        else if (o.kind != OB_GROUP && o.kind != OB_LINE) g_lines.push_back(g_deck.ObjWords(s, o));
-    }
+    g_lines = SlideLines(s, true);
     g_steps = g_deck.Steps(s);
     g_step = 0;
     g_unseen = g_steps.empty() ? pp::Unseen() : g_steps[0];
@@ -2099,6 +2121,34 @@ static void StartShow(int s) {
     g_showStarts = true;  // after the screen reader has said the window
     ShowSlide(s, v.two ? L"On the second screen. " : L"");
     g_showStarts = false;
+}
+
+// ---------------------------------------------------------------- narration and video
+static bool HasPlace() {  // the recordings lie beside the file, so there has to be one
+    if (!g_deck.path.empty() && !g_deck.origin.old) return true;
+    if (Ask(L"The recordings are kept in a folder beside the presentation. So the presentation has to be saved first. Save it now?", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return false;
+    return SaveDeck(false) && !g_deck.path.empty();
+}
+static void Narrate(bool video) {
+    EndTyping();
+    if (!HasPlace()) return;
+    std::wstring say;
+    for (;;) {
+        if (video) {
+            g_afterDialog = true;
+            say = MakeVideo(g_slideWin);
+            if (say.empty() || say[0] != L'\x1') break;
+            GoToObject(_wtoi(say.c_str() + 1), 0);
+            say.clear();
+        }
+        g_afterDialog = true;
+        NarrationEnd e = RecordNarration(g_slideWin, g_s);
+        GoToObject(e.slide, e.edit ? kNotes : 0);
+        if (e.edit) { GoToText(); Say(L"The notes of slide " + std::to_wstring(e.slide + 1) + L". Ctrl+F5 goes back to recording."); return; }
+        if (!e.video) { FocusOn(g_slideList); return; }
+        video = true;
+    }
+    if (!say.empty()) Say(say);
 }
 
 // ---------------------------------------------------------------- commands
@@ -2281,6 +2331,8 @@ void SlideCommand(int id) {
     case IDP_PREVPANE: NextPart(-1); break;
     case IDP_SHOW: StartShow(0); break;
     case IDP_SHOWHERE: StartShow(g_s); break;
+    case IDP_NARRATE: Narrate(false); break;
+    case IDP_VIDEO: Narrate(true); break;
     case IDP_KEYS: Show(L"Keyboard Shortcuts for Presentations", kSlideKeys); break;
     case IDP_ABOUT: g_afterDialog = true; ShowAbout(g_slideWin); break;
     }
@@ -2303,7 +2355,7 @@ void SlidesMenu(POINT p) {  // the list of slides
     m.items.push_back(hide);
     m.Add({IDP_TRANSITION, IDP_BACKGROUND, IDP_FOOTERS});
     m.Line();
-    m.Add({IDP_READSLIDE, IDP_NOTES, IDP_COMMENT, IDP_SHOWHERE, IDG_COMMANDS});
+    m.Add({IDP_READSLIDE, IDP_NOTES, IDP_COMMENT, IDP_SHOWHERE, IDP_NARRATE, IDP_VIDEO, IDG_COMMANDS});
     m.Show(g_slideWin, p);
 }
 void ObjectMenu(POINT p) {  // the list of objects, and the picture of the slide
@@ -2327,6 +2379,7 @@ void ObjectMenu(POINT p) {  // the list of objects, and the picture of the slide
     }
     m.Line();
     if (!notes) m.Sub(L"&Insert", {IDP_TEXTBOX, IDP_PICTURE, IDP_TABLE, IDP_CHART, IDP_SHAPE});
+    if (notes) m.Add({IDP_NARRATE, IDP_VIDEO});
     m.Add({IDP_COMMENT});
     if (there) m.Add({IDP_DETAILS});
     m.Add({IDP_WHERE, IDG_COMMANDS});
@@ -2534,6 +2587,7 @@ void SlideTextMenu(const POINT* at) {
         if (g_r >= 0) AddTableItems(m);
         m.Add({IDP_COMMENT});
     }
+    if (g_o == kNotes) m.Add({IDP_NARRATE, IDP_VIDEO});
     m.Add({IDP_WHERE, IDG_COMMANDS});
     POINT p;
     if (at) { p = *at; ClientToScreen(g_slideText, &p); } else p = BelowInBox(g_slideText, g_slideWords.Where(b));
@@ -2825,6 +2879,7 @@ void ShowDeck() {
 // The open presentation is a copy of unsaved work that belongs to this file.
 void DeckWasKept(const std::wstring& path) {
     g_deck.path = path;
+    g_deck.keepIds = std::max(g_deck.keepIds, nar::Store::TopSlide(path));
     g_deck.NeedsSaving();
     g_fileTime = FileTimeOf(path);
     Title();

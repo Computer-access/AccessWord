@@ -33,6 +33,7 @@ POWERPOINT PRESENTATIONS
 - Make, change and show presentations (.pptx, .pptm). Older presentations (.ppt) open too.
 - Write many slides at once from a plain text.
 - Check the slides for text that does not fit or is too small.
+- Record your voice to the slides, also while you read your notes on a braille display, and make a video of them.
 
 PDF FILES
 - Read a PDF file as one text, with its headings, links and tables.
@@ -86,6 +87,7 @@ POWERPOINT ಪ್ರೆಸೆಂಟೇಶನ್‌ಗಳು
 - ಪ್ರೆಸೆಂಟೇಶನ್‌ಗಳನ್ನು (.pptx, .pptm) ತಯಾರಿಸಿ, ಬದಲಿಸಿ, ಪ್ರದರ್ಶಿಸಿ. ಹಳೆಯ ಪ್ರೆಸೆಂಟೇಶನ್‌ಗಳೂ (.ppt) ತೆರೆಯುತ್ತವೆ.
 - ಸಾದಾ ಪಠ್ಯದಿಂದ ಒಮ್ಮೆಲೇ ಹಲವು ಸ್ಲೈಡ್‌ಗಳನ್ನು ಮಾಡಿ.
 - ಜಾಗದಲ್ಲಿ ಹಿಡಿಸದ ಅಥವಾ ತುಂಬಾ ಚಿಕ್ಕದಾದ ಪಠ್ಯ ಇದೆಯೇ ಎಂದು ಪರಿಶೀಲಿಸಿ.
+- ಸ್ಲೈಡ್‌ಗಳಿಗೆ ನಿಮ್ಮ ಧ್ವನಿ ರೆಕಾರ್ಡ್ ಮಾಡಿ, ಅವುಗಳಿಂದ ವಿಡಿಯೋ ತಯಾರಿಸಿ.
 
 PDF ಫೈಲ್‌ಗಳು
 - PDF ಫೈಲ್ ಅನ್ನು ಶೀರ್ಷಿಕೆ, ಕೊಂಡಿ, ಟೇಬಲ್‌ಗಳ ಜೊತೆ ಒಂದೇ ಪಠ್ಯವಾಗಿ ಓದಿ.

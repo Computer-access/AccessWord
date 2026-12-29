@@ -566,7 +566,7 @@ std::wstring Deck::AddSlide(int at, const std::string& layout) {
     AddType(part, kSlideType);
     AddRel(part, "slideLayout", layout);
     std::string rid = AddRel(pres_, "slide", part);
-    long max = 255;
+    long max = std::max(255L, keepIds);
     for (auto& s : slides_) max = std::max(max, atol(s.id.c_str()));
     Node* pr = Edit(pres_);
     Node* list = pr->Need("p:sldIdLst", {"p:sldMasterIdLst", "p:notesMasterIdLst", "p:handoutMasterIdLst", "p:sldIdLst", "p:sldSz", "p:notesSz"});
@@ -615,7 +615,7 @@ std::wstring Deck::PasteSlide(const Deck& from, int s, int at) {
     }
     xd::Walk(*Edit(part), [&](Node& n) { if (n.Is("p14:creationId")) n.Set("val", std::to_string(((unsigned)GetTickCount() * 2654435761u + (unsigned)next_ * 7919u + 1u) & 0x7FFFFFFF)); return true; });
     std::string rid = AddRel(pres_, "slide", part);
-    long max = 255;
+    long max = std::max(255L, keepIds);
     for (auto& x : slides_) max = std::max(max, atol(x.id.c_str()));
     P e = xd::Make("p:sldId", {{"id", std::to_string(max + 1)}, {"r:id", rid}});
     Node* list = Edit(pres_)->Need("p:sldIdLst", {"p:sldMasterIdLst", "p:notesMasterIdLst", "p:handoutMasterIdLst", "p:sldIdLst", "p:sldSz", "p:notesSz"});

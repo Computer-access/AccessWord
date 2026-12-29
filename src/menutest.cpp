@@ -114,7 +114,7 @@ static void InSheet(const std::wstring& dir) {
 static void InSlide(const std::wstring& dir) {
     if (!There(dir + L"\\powerpoint_sample.pptx") || !OpenPath(dir + L"\\powerpoint_sample.pptx", true) || !DeckOpen()) return;
     SetFocus(g_slideList);
-    Menu(Asked(g_slideList), L"New Slide|Duplicate Slide|Delete Slide|Hide in the Slide Show|From This Slide", L"Edit Text", L"on a slide");
+    Menu(Asked(g_slideList), L"New Slide|Duplicate Slide|Delete Slide|Hide in the Slide Show|From This Slide|Record Narration...|Make a Video...", L"Edit Text", L"on a slide");
     GoToObject(1, 1);
     SetFocus(g_objList);
     Menu(Asked(g_objList), L"Edit Text|Description...|Place and Size...|Duplicate Object|Delete|Text > Bold|About This...", L"Chart Data...|New Slide", L"on a text");
