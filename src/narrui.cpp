@@ -596,7 +596,7 @@ void Poll() {
     if (w.whole) {                                    // where the cursor was when; so it can go back with the sound
         if (back) {
             int from = w.rec.BackFrom();
-            while (w.lines_at.size() > 1 && w.lines_at.back().first > from + 50) w.lines_at.pop_back();
+            while (w.lines_at.size() > 1 && w.lines_at.back().first > from + 250) w.lines_at.pop_back();
             int line = w.lines_at.empty() ? 1 : w.lines_at.back().second;
             if (CursorLine() != line) CursorTo(line);
             while (w.lines_at.size() > 1 && w.lines_at.back().first > w.rec.Length()) w.lines_at.pop_back();

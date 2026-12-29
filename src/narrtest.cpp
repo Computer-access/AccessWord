@@ -287,14 +287,15 @@ static void TestInOneGo(const std::wstring& dir) {
     Check(!shown(l) && shown(box), L"in one go: the box in place of the list");
     Is(text(), L"Slide 1 of 3, not recorded\r\nThe first slide\r\nಸ್ವಾಗತ.\r\nಇದು ಎರಡನೆಯ ವಾಕ್ಯ.\r\nA new line.", L"in one go: each sentence on a line of its own");
     Check(!(SendMessageW(box, WM_GETDLGCODE, 0, 0) & DLGC_HASSETSEL), L"in one go: the text does not get selected");
-    // words at 0, 1000, 2000 ms; the third is a mistake
+    // recording begins in the first word: words to 330, from 830 to 1330 and from 1830 to 2330 ms; the third is a mistake.
+    // The cursor goes on in the middle of each pause
     key(VK_SPACE);
     Check(recording() && line() == 1, L"in one go: recording begins at the title");
-    pass(800);
+    pass(550);
     to(2);
     pass(1000);
     to(3);
-    pass(750);
+    pass(900);
     key(VK_BACK);
     Check(Until([&] { return g_lastSpoken.find(L"back to ") == 0; }), L"in one go: Backspace takes back the last words, " + g_lastSpoken);
     int kept = _wtoi(g_lastSpoken.c_str() + std::min<size_t>(8, g_lastSpoken.size()));
