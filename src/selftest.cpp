@@ -1989,6 +1989,7 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     Log(L"Accessible Office " APP_VERSION_W L" self-test");
     Log(IsOwnEditor(g_edit) ? L"Page editor: Doc's own. " + g_editorWhy : std::wstring(L"Page editor: Windows' Rich Edit"));
     ULONGLONG t0 = Now();
+    if (getenv("ONLYEDGE")) { void TestEdges(const std::wstring&, void (*)(bool, const std::wstring&)); TestEdges(workDir, Check); fclose(g_log); return 0; }
     TestZip();
     TestShortcuts();
     TestLetters();
