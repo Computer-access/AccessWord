@@ -2914,8 +2914,9 @@ static bool SelectOverEdge(WPARAM w, bool ctrl) {
         return true;
     }
     // the first and the last page: by paragraph, and from the last line to the end
-    if (w == VK_DOWN) return ctrl ? within(NextParagraph(t, c)) : line >= lines - 1 && within(n);
-    if (w == VK_UP) return ctrl ? within(ParagraphBefore(t, c)) : line == 0 && within(0);
+    if (ctrl && (w == VK_DOWN || w == VK_UP)) return within(w == VK_DOWN ? NextParagraph(t, c) : ParagraphBefore(t, c));
+    if (w == VK_DOWN || w == VK_NEXT) return line >= lines - 1 && within(n);
+    if (w == VK_UP || w == VK_PRIOR) return line == 0 && within(0);
     return false;
 }
 
@@ -6389,6 +6390,16 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
         }
         if (w == VK_RETURN && none && EndList()) { eatEnter = true; return 0; }
+        if ((w == VK_NEXT || w == VK_PRIOR) && !ctrl && !alt && IsOwnEditor(h)) {  // an edit box stays where it is when it shows the whole page
+            CHARRANGE was, now;
+            SendMessageW(h, EM_EXGETSEL, 0, (LPARAM)&was);
+            LRESULT r = CallWindowProcW(g_editProc, h, m, w, l);
+            SendMessageW(h, EM_EXGETSEL, 0, (LPARAM)&now);
+            if (now.cpMin != was.cpMin || now.cpMax != was.cpMax) return r;
+            LONG to = w == VK_PRIOR ? 0 : (LONG)EditLineIndex(h, std::max<LONG>(0, (LONG)SendMessageW(h, EM_GETLINECOUNT, 0, 0) - 1));
+            if (shift) SelectTo(g_all.on && g_all.part ? g_all.edge : g_selFrom, to); else SetCaret(to);
+            return 0;
+        }
     }
     if ((m == WM_KEYDOWN || m == WM_CHAR) && w == VK_RETURN && GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0) return EnterKey(h, m, l);
     return CallWindowProcW(g_editProc, h, m, w, l);

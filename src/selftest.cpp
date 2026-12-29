@@ -1049,7 +1049,7 @@ static void TestAsked(const std::wstring& dir) {
     r->Release();
     // a table: the line at the cursor is the cell
     ShowPage(1, -1, 0);
-    auto cell = [&](const wchar_t* what) { std::wstring s = at(what, TextUnit_Line); for (size_t i; (i = s.find(L"  ")) != std::wstring::npos;) s.erase(i, 2); return s; };  // without the marks of the row
+    auto cell = [&](const wchar_t* what) { std::wstring s = at(what, TextUnit_Line); for (size_t i; (i = s.find(L"  ")) != std::wstring::npos;) s.erase(i, s.compare(i, 3, L"  |") ? 2 : 3); return s; };  // without the marks of the row
     is(cell(L"Head"), L"b:Head/", L"a cell");
     is(cell(L"See "), L"See |l:site|/", L"the cell beside it");
     // what the program itself says follows what was asked for

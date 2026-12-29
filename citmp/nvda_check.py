@@ -59,7 +59,7 @@ open(cfg + r"\scratchpad\synthDrivers\quiet.py", "w").write(QUIET)
 open(cfg + r"\gestures.ini", "w").write("[globalCommands.GlobalCommands]\n\ttoggleReportFontAttributes = kb:nvda+shift+q\n\ttoggleReportHeadings = kb:nvda+shift+w\n\ttoggleReportLinks = kb:nvda+shift+j\n")
 log = os.path.abspath("nvda.log")
 subprocess.run(["taskkill", "/f", "/im", "nvda.exe"], capture_output=True)
-def nvda(): subprocess.Popen([exe, "-m", "-c", cfg, "--log-level=12", "--log-file=" + log, "--disable-addons"])
+def nvda(): subprocess.Popen([exe, "-m", "-c", cfg, "--log-level=" + os.environ.get("LOGLEVEL", "12"), "--log-file=" + log, "--disable-addons"])
 if "late" not in sys.argv[1]: nvda(); time.sleep(12)
 def read():
     try: return open(log, encoding="utf-8", errors="replace").read()
@@ -90,6 +90,7 @@ def step(what, wait=1.3):
     print(f"{what or 'start':22} -> {said()}", flush=True)
 print("start", said()[:300])
 app = None
+MARK = [0]
 EXES = {k: os.path.abspath("build\\" + v + ".exe") for k, v in dict(doc="AccessibleDoc", sheet="AccessibleSheet", slide="AccessibleSlide", pdf="AccessiblePDF").items()}
 def windows():
     out = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Process AccessibleDoc, AccessibleSheet, AccessibleSlide, AccessiblePDF -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + ' [' + $_.MainWindowTitle + ']' }"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
@@ -125,6 +126,8 @@ def run(line):
         h = u.GetForegroundWindow(); print("!query", u.SendMessageW(h, 0x11, 0, 1)); u.PostMessageW(h, 0x16, 1, 1); time.sleep(2); print("ended:", app.poll())
     elif c == "nvda": nvda(); time.sleep(12); print("!nvda ->", said(), flush=True)
     elif c == "say": print("#", rest)
+    elif c == "mark": MARK[0] = len(read())
+    elif c == "log": print("\n".join("   | " + x[:260] for x in read()[MARK[0]:].splitlines()[:int(rest)]), flush=True)
 for s in open(sys.argv[1], encoding="utf-8").read().splitlines():
     if s.startswith("!"): run(s)
     elif s and not s.startswith("#"): step(s)
