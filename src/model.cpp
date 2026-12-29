@@ -2,16 +2,24 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <cwctype>
+#include <map>
 #include <set>
 
 #include "chart.h"
+#include "render.h"
 #include "scripts.h"
 #include "table.h"
 
+static bool SameMore(const Run& a, const Run& b) {
+    if (a.more == b.more) return true;
+    if (!a.more || !b.more) return false;
+    return a.more->rpr == b.more->rpr && a.more->wrap == b.more->wrap;
+}
 bool SameFormat(const Run& a, const Run& b) {
     return a.kind == b.kind && a.flags == b.flags && a.halfPts == b.halfPts && a.font == b.font &&
-           a.color == b.color && a.link == b.link;
+           a.color == b.color && a.link == b.link && SameMore(a, b);
 }
 
 uint16_t StepSize(uint16_t halfPts, int step) {
@@ -75,6 +83,11 @@ uint8_t Document::LookOfPara(const std::string& styleId) const {
     return it == styleLook.end() || it->second.character ? 0 : it->second.on;
 }
 
+uint8_t Document::AlignOf(const std::string& styleId) const {
+    auto it = styleLook.find(styleId.empty() ? normalStyle : styleId);
+    return it == styleLook.end() || it->second.character || it->second.align < 0 ? (uint8_t)AL_LEFT : (uint8_t)it->second.align;
+}
+
 int Document::FontIndex(const std::wstring& name) {
     for (size_t i = 0; i < fonts.size(); ++i)
         if (_wcsicmp(fonts[i].c_str(), name.c_str()) == 0) return (int)i;
@@ -86,8 +99,167 @@ int Document::FontIndex(const std::wstring& name) {
 void KeepParaDetails(const Document& d, Para& n, const Para& o) {
     if (n.heading == o.heading) n.styleId = o.styleId;
     else if (!o.heading && !d.headingStyles.count(o.styleId) && !n.heading) n.styleId = o.styleId;
-    if (n.list == o.list && n.listLevel == o.listLevel) n.numId = o.numId;
+    if (n.list == o.list && n.listLevel == o.listLevel) { n.numId = o.numId; n.ind = o.ind; }
     n.extra = o.extra;
+    n.spacing = o.spacing;
+    n.jc = o.jc;
+}
+
+std::vector<Run> ShownRuns(const std::vector<Run>& runs, int usual) {
+    std::vector<Run> out;
+    out.reserve(runs.size());
+    for (auto& r : runs) {
+        if (r.kind == RK_TEXT && r.text.empty() && r.ref == -1) continue;
+        out.push_back(r);
+        Run& n = out.back();
+        n.more.reset();
+        if (n.kind != RK_TEXT) continue;
+        if (n.halfPts == usual) n.halfPts = 0;
+        if (out.size() > 1 && out[out.size() - 2].kind == RK_TEXT && out[out.size() - 2].ref == n.ref && SameFormat(out[out.size() - 2], n)) {
+            out[out.size() - 2].text += n.text;
+            out.pop_back();
+        }
+    }
+    return out;
+}
+
+int UnitsOf(const std::vector<Run>& runs) {
+    size_t n = 0;
+    for (auto& r : runs) n += r.kind == RK_TEXT ? r.text.size() : 1;
+    return (int)n;
+}
+
+bool EndMark(const std::string& x) {
+    for (const char* t : {"<w:bookmarkEnd", "<w:commentRangeEnd", "<w:permEnd", "<w:moveFromRangeEnd", "<w:moveToRangeEnd"}) if (x.compare(0, strlen(t), t) == 0) return true;
+    return x.find("w:fldCharType=\"end\"") != std::string::npos && x.find("w:fldCharType=\"begin\"") == std::string::npos;
+}
+
+uint64_t CellSign(const std::vector<Para>& cell) {
+    uint64_t h = 1469598103934665603ull;
+    auto add = [&](uint64_t v) { h ^= v; h *= 1099511628211ull; };
+    auto text = [&](const auto& s) { for (auto c : s) add((uint64_t)c); add(0x10001); };
+    for (auto& p : cell) {
+        for (int v : {(int)p.heading, (int)p.align, (int)p.list, (int)p.listLevel, p.indLeft, p.indFirst, p.line, p.spBefore, p.spAfter, p.numId, (int)p.brBefore, (int)p.brAfter}) add((uint64_t)(int64_t)v);
+        text(p.styleId);
+        for (auto& r : p.runs) {
+            for (int v : {(int)r.kind, (int)r.flags, (int)r.halfPts, (int)r.font, (int)r.color, r.ref}) add((uint64_t)(int64_t)v);
+            text(r.text);
+            text(r.link);
+        }
+        add(0x20002);
+    }
+    return h;
+}
+
+// ---- letter by letter
+// Which letter of a each letter of b was, or -1: the shortest way from a to b (Myers). false when they have too little in common.
+static bool Match(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b, size_t a0, size_t a1, size_t b0, size_t b1, std::vector<int>& to) {
+    while (a0 < a1 && b0 < b1 && a[a0] == b[b0]) { to[b0++] = (int)a0++; }
+    while (a0 < a1 && b0 < b1 && a[a1 - 1] == b[b1 - 1]) { to[--b1] = (int)--a1; }
+    long n = (long)(a1 - a0), m = (long)(b1 - b0), most = std::min<long>(n + m, 1200);
+    if (!n || !m) return true;
+    std::vector<std::vector<int>> trace;
+    std::vector<int> v(2 * most + 3, 0);
+    long off = most + 1, found = -1;
+    for (long d = 0; d <= most && found < 0; ++d) {
+        trace.emplace_back(v.begin() + (off - d - 1), v.begin() + (off + d + 2));
+        for (long k = -d; k <= d; k += 2) {
+            long x = k == -d || (k != d && v[off + k - 1] < v[off + k + 1]) ? v[off + k + 1] : v[off + k - 1] + 1, y = x - k;
+            while (x < n && y < m && a[a0 + x] == b[b0 + y]) { ++x; ++y; }
+            v[off + k] = (int)x;
+            if (x >= n && y >= m) { found = d; break; }
+        }
+    }
+    if (found < 0) return false;
+    long x = n, y = m;
+    for (long d = found; d > 0; --d) {
+        auto& t = trace[d];  // v before step d, from -d-1 to d+1
+        auto at = [&](long k) { return (long)t[k + d + 1]; };
+        long k = x - y, pk = k == -d || (k != d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1, px = at(pk), py = px - pk;
+        while (x > px && y > py) { --x; --y; to[b0 + y] = (int)(a0 + x); }
+        x = px;
+        y = py;
+    }
+    while (x > 0 && y > 0) { --x; --y; to[b0 + y] = (int)(a0 + x); }
+    return true;
+}
+
+void CarryKept(const std::vector<const Para*>& was, const std::vector<Para*>& now, int normal) {
+    bool any = false;
+    for (auto p : was) { any |= !p->marks.empty(); for (auto& r : p->runs) any |= r.more || !r.link.empty() || r.halfPts; }
+    if (!any) return;
+    std::vector<uint32_t> a, b;
+    std::vector<const Run*> from;
+    std::vector<size_t> startA, startB;
+    auto put = [](std::vector<uint32_t>& v, const Para& p, std::vector<const Run*>* f) {
+        for (auto& r : p.runs) {
+            if (r.kind != RK_TEXT) { v.push_back(0x10000u * (1 + r.kind) + (uint32_t)(r.ref + 1)); if (f) f->push_back(&r); }
+            else for (wchar_t c : r.text) { v.push_back((uint32_t)c); if (f) f->push_back(&r); }
+        }
+        v.push_back(L'\r');
+        if (f) f->push_back(nullptr);
+    };
+    for (auto p : was) { startA.push_back(a.size()); put(a, *p, &from); }
+    for (auto p : now) { startB.push_back(b.size()); put(b, *p, nullptr); }
+    std::vector<int> to(b.size(), -1);
+    if (!Match(a, b, 0, a.size(), 0, b.size(), to)) {
+        // written anew for the most part: paragraph by paragraph, when there are as many
+        if (was.size() != now.size()) std::fill(to.begin(), to.end(), -1);
+        for (size_t i = 0; was.size() == now.size() && i < was.size(); ++i)
+            Match(a, b, startA[i], i + 1 < was.size() ? startA[i + 1] : a.size(), startB[i], i + 1 < now.size() ? startB[i + 1] : b.size(), to);
+    }
+    std::map<const RunMore*, std::shared_ptr<const RunMore>> bare;
+    auto typed = [&](const Run* r) -> std::shared_ptr<const RunMore> {  // for new letters next to r: they were not in the insertion of someone else
+        if (!r || !r->more) return nullptr;
+        if (r->more->wrap.empty()) return r->more;
+        auto& x = bare[r->more.get()];
+        if (!x && !r->more->rpr.empty()) x = std::make_shared<RunMore>(RunMore{r->more->rpr, ""});
+        return x;
+    };
+    for (size_t i = 0; i < now.size(); ++i) {
+        Para& p = *now[i];
+        p.marks.clear();
+        size_t at = startB[i], end = i + 1 < now.size() ? startB[i + 1] : b.size();
+        int usual = p.heading ? HeadingHalfPts(p.heading, normal) : normal;
+        const Run* left = nullptr;
+        for (size_t k = at; k + 1 < end && !left; ++k) if (to[k] >= 0 && from[to[k]] && from[to[k]]->kind == RK_TEXT) left = from[to[k]];
+        std::vector<Run> out;
+        for (auto& r : p.runs) {
+            if (r.kind != RK_TEXT) { out.push_back(std::move(r)); ++at; continue; }
+            if (r.text.empty()) { out.push_back(std::move(r)); continue; }  // the place of a new page break
+            bool linkLook = r.link.empty() && r.color == kLinkColor && (r.flags & RF_UNDERLINE);
+            for (wchar_t c : r.text) {
+                const Run* o = to[at] >= 0 ? from[to[at]] : nullptr;
+                ++at;
+                bool same = o && o->kind == RK_TEXT;
+                if (same) left = o;
+                Run n = r;
+                n.text.assign(1, c);
+                n.more = same ? o->more : typed(left);
+                if (left && !n.halfPts && left->halfPts == usual) n.halfPts = left->halfPts;
+                if (linkLook && left && !left->link.empty()) { n.link = left->link; n.flags = left->flags; n.color = left->color; }
+                if (!out.empty() && out.back().kind == RK_TEXT && out.back().ref == n.ref && SameFormat(out.back(), n)) out.back().text += c;
+                else out.push_back(std::move(n));
+            }
+        }
+        p.runs = std::move(out);
+    }
+    // the marks
+    std::vector<int> back(a.size(), -1);
+    for (size_t k = 0; k < to.size(); ++k) if (to[k] >= 0) back[to[k]] = (int)k;
+    for (size_t i = 0; i < was.size(); ++i) {
+        long s = (long)startA[i], e = (long)(i + 1 < was.size() ? startA[i + 1] : a.size()) - 1;  // e: the end of the paragraph
+        for (auto& m : was[i]->marks) {
+            long at = std::min(e, s + std::max(0, m.first)), place = -1;
+            auto before = [&] { for (long k = at - 1; k >= s && place < 0; --k) if (back[k] >= 0) place = back[k] + 1; };
+            auto after = [&] { for (long k = at; k <= e && place < 0; ++k) place = back[k]; };
+            if (EndMark(m.second)) { before(); after(); } else { after(); before(); }
+            if (place < 0) continue;
+            size_t j = std::upper_bound(startB.begin(), startB.end(), (size_t)place) - startB.begin() - 1;
+            now[j]->marks.push_back({place - (int)startB[j], m.second});
+        }
+    }
+    for (auto p : now) std::stable_sort(p->marks.begin(), p->marks.end(), [](auto& x, auto& y) { return x.first < y.first; });
 }
 
 static bool CellEmpty(const std::vector<Para>& cell) {
@@ -119,7 +291,7 @@ int SameRows(const Table& a, const Table& b) {
     return n;
 }
 
-void KeepTableDetails(const Document& d, Table& n, const Table& o) {
+void KeepTableDetails(const Document& d, Table& n, const Table& o, int normal) {
     std::vector<std::pair<int, int>> typed;  // cells that were empty
     n.tblPr = o.tblPr;
     n.tblGrid = o.tblGrid;
@@ -136,7 +308,8 @@ void KeepTableDetails(const Document& d, Table& n, const Table& o) {
         auto& row = n.rows[i];
         const auto& was = o.rows[q];
         for (size_t c = 0; c < row.size() && c < was.size(); ++c)
-            for (size_t k = 0; k < row[c].size() && k < was[c].size(); ++k) KeepParaDetails(d, row[c][k], was[c][k]);
+            if (SameCell(row[c], was[c], normal)) row[c] = was[c];
+            else for (size_t k = 0; k < row[c].size() && k < was[c].size(); ++k) KeepParaDetails(d, row[c][k], was[c][k]);
         if (!props || o.props[q].tc.size() != was.size() || row.size() < was.size()) continue;
         // the cells the editor added to fill the row go away again, unless something was typed there
         bool fill = true;
@@ -361,6 +534,8 @@ bool SoftBreak(const Document& d, int page) {
 
 // ---- a paragraph on two pages
 void JoinPara(Para& a, const Para& b) {
+    int units = b.marks.empty() ? 0 : UnitsOf(a.runs);
+    for (auto& m : b.marks) a.marks.push_back({units + m.first, m.second});
     for (auto& r : b.runs) {
         if (!a.runs.empty() && a.runs.back().kind == RK_TEXT && r.kind == RK_TEXT && a.runs.back().link == r.link && SameFormat(a.runs.back(), r)) a.runs.back().text += r.text;
         else a.runs.push_back(r);
@@ -481,12 +656,20 @@ void FlowPages(Document& d, int page, double limit, Spot* keep) {
             long off = OffsetOf(d, x.p, c.run, c.at);
             Block y;
             y.p = x.p;
+            if (!x.p.marks.empty()) {
+                int cut = UnitsOf(std::vector<Run>(x.p.runs.begin(), x.p.runs.begin() + c.run)) + (int)c.at;
+                x.p.marks.clear();
+                std::vector<std::pair<int, std::string>> all = std::move(y.p.marks);
+                y.p.marks.clear();
+                for (auto& m : all) if (m.first < cut || (m.first == cut && EndMark(m.second))) x.p.marks.push_back(m); else y.p.marks.push_back({m.first - cut, m.second});
+            }
             y.p.runs.assign(x.p.runs.begin() + c.run, x.p.runs.end());
             if (c.at) y.p.runs[0].text.erase(0, c.at);
             y.p.cont = true;
             y.p.brBefore = y.p.rbAtStart = false;
             y.p.list = LT_NONE;  // no second sign or number
             y.p.numId = 0;
+            y.p.ind.clear();
             y.p.indFirst = 0;
             y.p.spBefore = 0;
             y.p.rbInside = 0;

@@ -133,8 +133,14 @@ struct Ctx {
     std::map<int, int>* noteIndex;  // [2]
     const std::map<std::string, std::string>* rels;
     int rendered = 0;
-    std::vector<int> fields;  // 0 = in field code, 1 = in field result
-    std::vector<std::wstring> codes;  // of the same fields: first the code, then where a HYPERLINK leads
+    struct Field {
+        bool result = false;      // or still in the code of the field
+        std::wstring code;        // then where a HYPERLINK leads
+        std::string raw;          // the code as it is in the file, for a field that is not a link
+    };
+    std::vector<Field> fields;
+    std::string wrap;             // the w:ins that is open
+    std::map<std::string, std::shared_ptr<const RunMore>> mores;
     uint8_t under = 0;        // the letter formats that the style of the paragraph gives
     Ctx(Document& doc, const std::string& s, std::map<int, int>* ni, const std::map<std::string, std::string>* rl)
         : d(doc), src(s), r(s), noteIndex(ni), rels(rl) {}
@@ -167,6 +173,11 @@ std::wstring FieldLink(const std::wstring& code) {
     }
     if (url.empty()) return place.empty() ? L"" : L"#" + place;
     return place.empty() ? url : url + L"#" + place;
+}
+
+void Mark(Para& p, const std::string& xml) {
+    int at = UnitsOf(p.runs);
+    p.marks.push_back({at, xml});
 }
 
 void ParseRPr(Ctx& c, const XTok& start, Run& r) {
@@ -254,14 +265,27 @@ void ParseRun(Ctx& c, const XTok& start, Para& p, const std::wstring& link, bool
     base.link = link;
     base.flags = c.under;
     std::wstring text;
+    std::string rpr;
     bool hasObj = false;
     Obj obj;
+    auto inCode = [&]() { for (auto& f : c.fields) if (!f.result) return true; return false; };
+    // a part of a field: kept as it is, unless the field is a link, which is written as one
+    auto part = [&](const XTok& t, size_t e) { return "<w:r>" + (rpr.empty() ? "" : "<w:rPr>" + rpr + "</w:rPr>") + c.src.substr(t.begin, e - t.begin) + "</w:r>"; };
+    auto keepPart = [&](const std::string& x) {
+        for (size_t i = c.fields.size(); i-- > 0;) if (!c.fields[i].result) { c.fields[i].raw += x; return; }
+        Mark(p, x);
+    };
     auto flush = [&]() {
         if (text.empty()) return;
-        if (!c.fields.empty() && c.fields.back() == 0) { text.clear(); return; }
+        if (inCode()) { text.clear(); return; }
         Run r = base;
-        for (size_t i = c.codes.size(); i-- > 0 && r.link.empty();) if (c.fields[i] == 1) r.link = c.codes[i];
+        for (size_t i = c.fields.size(); i-- > 0 && r.link.empty();) r.link = c.fields[i].code;
         r.text = text;
+        if (!rpr.empty() || !c.wrap.empty()) {
+            auto& m = c.mores[c.wrap + rpr];
+            if (!m) m = std::make_shared<RunMore>(RunMore{rpr, c.wrap});
+            r.more = m;
+        }
         AppendRun(p, r);
         text.clear();
         sawText = true;
@@ -272,7 +296,13 @@ void ParseRun(Ctx& c, const XTok& start, Para& p, const std::wstring& link, bool
         if (t.type == XTok::END) { if (t.name == "w:r") break; continue; }
         if (t.type != XTok::START) continue;
         std::string_view n = t.name;
-        if (n == "w:rPr") { ParseRPr(c, t, base); continue; }
+        if (n == "w:rPr") {
+            size_t from = t.end;
+            bool any = !t.selfClose;
+            ParseRPr(c, t, base);
+            if (any) rpr = c.src.substr(from, c.src.rfind("</", c.r.Pos() - 1) - from);
+            continue;
+        }
         if (n == "w:t") {
             if (t.selfClose) continue;
             XTok x;
@@ -340,20 +370,38 @@ void ParseRun(Ctx& c, const XTok& start, Para& p, const std::wstring& link, bool
             continue;
         }
         if (n == "w:fldChar") {
-            std::string_view ty = t.Attr("w:fldCharType");
+            std::string ty(t.Attr("w:fldCharType"));
             flush();
-            if (ty == "begin") { c.fields.push_back(0); c.codes.emplace_back(); }
-            else if (ty == "separate") { if (!c.fields.empty()) { c.fields.back() = 1; c.codes.back() = FieldLink(c.codes.back()); } }
-            else if (ty == "end") { if (!c.fields.empty()) { c.fields.pop_back(); c.codes.pop_back(); } }
-            c.r.SkipElement(t);
+            size_t e = c.r.SkipElement(t);
+            std::string x = part(t, e);
+            if (ty == "begin") { c.fields.emplace_back(); c.fields.back().raw = x; }
+            else if (c.fields.empty()) Mark(p, x);  // its beginning is in a paragraph before, or in none
+            else if (ty == "separate") {
+                Ctx::Field& f = c.fields.back();
+                if (f.result) continue;
+                f.raw += x;
+                f.result = true;
+                f.code = FieldLink(f.code);
+                std::string raw = std::move(f.raw);
+                f.raw.clear();
+                if (f.code.empty()) keepPart(raw);
+            } else if (ty == "end") {
+                Ctx::Field f = std::move(c.fields.back());
+                c.fields.pop_back();
+                if (!f.result) keepPart(f.raw + x);  // a field without a result
+                else if (f.code.empty()) keepPart(x);
+            }
             continue;
         }
-        if (n == "w:instrText" && !t.selfClose && !c.fields.empty() && c.fields.back() == 0) {
+        if (n == "w:instrText" && !t.selfClose && !c.fields.empty() && !c.fields.back().result) {
             XTok x;
+            size_t e = t.end;
             while (c.r.Next(x)) {
-                if (x.type == XTok::TEXT) c.codes.back() += Utf8ToWide(XmlUnescape(x.text));
+                e = x.end;
+                if (x.type == XTok::TEXT) c.fields.back().code += Utf8ToWide(XmlUnescape(x.text));
                 else if (x.type == XTok::END) break;
             }
+            c.fields.back().raw += part(t, e);
             continue;
         }
         c.r.SkipElement(t);  // delText, footnoteRef, separator, ...
@@ -365,6 +413,29 @@ void ParseRun(Ctx& c, const XTok& start, Para& p, const std::wstring& link, bool
         return;
     }
     flush();
+}
+
+uint8_t AlignOfWord(std::string_view v) {
+    return v == "center" ? AL_CENTER : v == "right" || v == "end" ? AL_RIGHT : v == "both" || v == "distribute" ? AL_JUSTIFY : AL_LEFT;
+}
+XTok FirstTag(const std::string& raw) {
+    XmlReader r(raw);
+    XTok t;
+    while (r.Next(t) && t.type != XTok::START) {}
+    return t;
+}
+void ReadInd(const std::string& raw, int& left, int& first) {
+    XTok t = FirstTag(raw);
+    std::string_view l = t.Attr("w:left");
+    if (l.empty()) l = t.Attr("w:start");
+    left = ToInt(l);
+    first = t.Has("w:hanging") ? -ToInt(t.Attr("w:hanging")) : ToInt(t.Attr("w:firstLine"));
+}
+void ReadSpacing(const std::string& raw, int& line, int& before, int& after) {
+    XTok t = FirstTag(raw);
+    line = ToInt(t.Attr("w:line"));
+    before = ToInt(t.Attr("w:before"));
+    after = ToInt(t.Attr("w:after"));
 }
 
 void ParsePPr(Ctx& c, const XTok& start, Para& p, bool& numZero) {
@@ -384,10 +455,8 @@ void ParsePPr(Ctx& c, const XTok& start, Para& p, bool& numZero) {
             auto it = c.d.headingStyles.find(v);
             if (it != c.d.headingStyles.end()) p.heading = (uint8_t)it->second;
         } else if (name == "w:jc") {
-            if (v == "center") p.align = AL_CENTER;
-            else if (v == "right" || v == "end") p.align = AL_RIGHT;
-            else if (v == "both" || v == "distribute") p.align = AL_JUSTIFY;
-            else p.align = AL_LEFT;
+            p.align = AlignOfWord(v);
+            p.jc = raw;
         } else if (name == "w:numPr") {
             XmlReader sub(raw);
             XTok x;
@@ -397,17 +466,13 @@ void ParsePPr(Ctx& c, const XTok& start, Para& p, bool& numZero) {
                 else if (x.name == "w:numId") { p.numId = ToInt(x.Attr("w:val")); if (p.numId == 0) numZero = true; }
             }
         } else if (name == "w:ind") {
-            std::string_view l = head.Attr("w:left");
-            if (l.empty()) l = head.Attr("w:start");
-            p.indLeft = ToInt(l);
-            if (head.Has("w:firstLine")) p.indFirst = ToInt(head.Attr("w:firstLine"));
-            if (head.Has("w:hanging")) p.indFirst = -ToInt(head.Attr("w:hanging"));
+            ReadInd(raw, p.indLeft, p.indFirst);
+            p.ind = raw;
         } else if (name == "w:spacing") {
             std::string_view rule = head.Attr("w:lineRule");
             if (!rule.empty() && rule != "auto") { p.extra += raw; continue; }
-            p.line = ToInt(head.Attr("w:line"));
-            p.spBefore = ToInt(head.Attr("w:before"));
-            p.spAfter = ToInt(head.Attr("w:after"));
+            ReadSpacing(raw, p.line, p.spBefore, p.spAfter);
+            p.spacing = raw;
         } else if (name == "w:pageBreakBefore") {
             if (!(v == "0" || v == "false")) p.brBefore = true;
         } else if (name == "w:sectPr") {
@@ -434,7 +499,12 @@ void ParseInline(Ctx& c, std::string_view endName, Para& p, const std::wstring& 
         if (t.type == XTok::END) { if (t.name == endName) return; continue; }
         if (t.type != XTok::START) continue;
         std::string_view n = t.name;
-        if (n == "w:pPr") { ParsePPr(c, t, p, numZero); c.under = p.heading ? 0 : c.d.LookOfPara(p.styleId); continue; }
+        if (n == "w:pPr") {
+            ParsePPr(c, t, p, numZero);
+            c.under = p.heading ? 0 : c.d.LookOfPara(p.styleId);
+            if (p.jc.empty()) p.align = c.d.AlignOf(p.styleId);
+            continue;
+        }
         if (n == "w:r") { ParseRun(c, t, p, link, sawText); continue; }
         if (n == "w:hyperlink") {
             if (t.selfClose) continue;
@@ -450,7 +520,21 @@ void ParseInline(Ctx& c, std::string_view endName, Para& p, const std::wstring& 
         }
         if (n == "w:smartTag" || n == "w:customXml" || n == "w:sdt" || n == "w:sdtContent" || n == "w:ins" ||
             n == "w:moveTo" || n == "w:fldSimple" || n == "w:dir" || n == "w:bdo") {
-            if (!t.selfClose) { std::string name(n); std::wstring to = n == "w:fldSimple" ? FieldLink(Utf8ToWide(XmlUnescape(t.Attr("w:instr")))) : L""; ParseInline(c, name, p, to.empty() ? link : to, sawText, numZero); }
+            if (t.selfClose) continue;
+            std::string name(n), was = c.wrap, end;
+            std::wstring to;
+            if (n == "w:ins") c.wrap = c.src.substr(t.begin, t.end - t.begin);
+            if (n == "w:fldSimple") {
+                std::string code = XmlUnescape(t.Attr("w:instr"));
+                to = FieldLink(Utf8ToWide(code));
+                if (to.empty()) {
+                    Mark(p, "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\">" + XmlEscape(code) + "</w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>");
+                    end = "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
+                }
+            }
+            ParseInline(c, name, p, to.empty() ? link : to, sawText, numZero);
+            if (!end.empty()) Mark(p, end);
+            c.wrap = was;
             continue;
         }
         if (n == "m:oMathPara" || n == "m:oMath") {
@@ -464,7 +548,9 @@ void ParseInline(Ctx& c, std::string_view endName, Para& p, const std::wstring& 
             sawText = true;
             continue;
         }
-        c.r.SkipElement(t);
+        bool spelling = n == "w:proofErr" || n == "w:fldData";
+        size_t b = t.begin, e = c.r.SkipElement(t);
+        if (!spelling) Mark(p, c.src.substr(b, e - b));  // a bookmark, text deleted while changes were tracked ...
     }
 }
 
@@ -486,6 +572,7 @@ void FinishPara(Document& d, Para& p, bool numZero) {
 void ParsePara(Ctx& c, const XTok& start, Para& p) {
     bool sawText = false, numZero = false;
     c.under = c.d.LookOfPara("");
+    p.align = c.d.AlignOf("");
     if (!start.selfClose) ParseInline(c, "w:p", p, L"", sawText, numZero);
     FinishPara(c.d, p, numZero);
 }
@@ -517,6 +604,8 @@ void ParseTable(Ctx& c, const XTok& start, Table& tb) {
                 if (u.name != "w:tc") continue;
                 row.emplace_back();
                 props.tc.emplace_back();
+                props.raw.emplace_back();
+                size_t cellAt = u.end;  // what follows the properties
                 auto& cell = row.back();
                 if (u.selfClose) continue;
                 XTok v;
@@ -533,9 +622,11 @@ void ParseTable(Ctx& c, const XTok& start, Table& tb) {
                     } else if (v.name == "w:tcPr") {
                         size_t e = c.r.SkipElement(v);
                         props.tc.back() = c.src.substr(v.begin, e - v.begin);
+                        cellAt = e;
                     }
                 }
                 if (cell.empty()) cell.emplace_back();
+                props.raw.back() = c.src.substr(cellAt, c.src.rfind("</", c.r.Pos() - 1) - cellAt);
             }
             if (row.empty()) { row.emplace_back(); row.back().emplace_back(); }
         }
@@ -559,6 +650,11 @@ void ParseBody(Ctx& c) {
             b.isTable = true;
             ParseTable(c, t, b.t);
             NormalizeGrid(b.t);
+            for (size_t r = 0; r < b.t.props.size() && r < b.t.rows.size(); ++r) {
+                auto& p = b.t.props[r];
+                p.sign.clear();
+                for (auto& cell : b.t.rows[r]) p.sign.push_back(CellSign(cell));
+            }
             b.raw = c.src.substr(t.begin, c.r.Pos() - t.begin);
             b.dirty = false;
             c.d.blocks.push_back(std::move(b));
@@ -709,6 +805,7 @@ void ParseStyles(Document& d, const std::string& xml) {
             else if (in && t.name == "w:b") flag(RF_BOLD);
             else if (in && t.name == "w:i") flag(RF_ITALIC);
             else if (in && t.name == "w:u") flag(RF_UNDERLINE);
+            else if (in && t.name == "w:jc") look.align = AlignOfWord(t.Attr("w:val"));
             else if (in && (t.name == "w:strike" || t.name == "w:dstrike")) flag(RF_STRIKE);
             else if (in && t.name == "w:vertAlign") {
                 std::string_view v = t.Attr("w:val");
@@ -744,6 +841,7 @@ void ParseStyles(Document& d, const std::string& xml) {
             at = b->second;
             auto o = own.find(at);
             if (o == own.end()) break;
+            if (l.align < 0) l.align = o->second.align;
             uint8_t known = l.on | l.off;
             if (known & (RF_SUPER | RF_SUB)) known |= RF_SUPER | RF_SUB;
             l.on |= o->second.on & ~known;
@@ -1025,27 +1123,79 @@ std::string PatchSectPr(SaveCtx& s, const std::string& raw) {
     return x + "</w:sectPr>";
 }
 
-// under: what the style of the paragraph gives; a run without it has to say so
-std::string TextRunXml(SaveCtx& s, const Run& r, uint8_t under) {
-    std::string rpr;
-    if (!r.link.empty() && s.d.styleIds.count("Hyperlink")) rpr += "<w:rStyle w:val=\"Hyperlink\"/>";
-    if (r.font >= 0 && r.font < (int)s.d.fonts.size()) {
-        std::string f = XmlEscapeW(s.d.fonts[r.font], true);
-        rpr += "<w:rFonts w:ascii=\"" + f + "\" w:hAnsi=\"" + f + "\" w:cs=\"" + f + "\"/>";
+// Letters that a w:rPr gives, over what the style of the paragraph gives.
+Run LookOf(Document& d, const std::string& rpr, uint8_t under, bool link) {
+    std::string x = "<w:rPr>" + rpr + "</w:rPr>";
+    Run r;
+    r.flags = under;
+    if (link) r.link = L"-";
+    if (rpr.empty()) return r;
+    Ctx c(d, x, nullptr, nullptr);
+    XTok t;
+    if (c.r.Next(t)) ParseRPr(c, t, r);
+    return r;
+}
+int RPrOrder(const std::string& n);
+
+// under: what the style of the paragraph gives; a run without it has to say so. What the file said of the run stays (RunMore), but
+// for what was changed since.
+std::string TextRunXml(SaveCtx& s, const Run& r, uint8_t under, bool heading = false) {
+    std::vector<std::pair<std::string, std::string>> props;
+    std::string old = r.more ? r.more->rpr : std::string(), rpr;
+    bool link = !r.link.empty();
+    if (!old.empty()) props = SplitSeq(old);
+    auto drop = [&](std::initializer_list<const char*> names) {
+        props.erase(std::remove_if(props.begin(), props.end(), [&](auto& k) { for (auto n : names) if (k.first == n) return true; return false; }), props.end());
+    };
+    auto put = [&](const char* name, const std::string& attr) { props.push_back({name, std::string("<") + name + attr + "/>"}); };
+    Run was = LookOf(s.d, old, under, link);
+    if (link && s.d.styleIds.count("Hyperlink") && std::none_of(props.begin(), props.end(), [](auto& k) { return k.first == "w:rStyle"; })) put("w:rStyle", " w:val=\"Hyperlink\"");
+    if (was.font != r.font) {
+        drop({"w:rFonts"});
+        if (r.font >= 0 && r.font < (int)s.d.fonts.size()) {
+            std::string f = XmlEscapeW(s.d.fonts[r.font], true);
+            put("w:rFonts", " w:ascii=\"" + f + "\" w:hAnsi=\"" + f + "\" w:cs=\"" + f + "\"");
+        }
     }
-    if (r.flags & RF_BOLD) rpr += "<w:b/><w:bCs/>"; else if (under & RF_BOLD) rpr += "<w:b w:val=\"0\"/><w:bCs w:val=\"0\"/>";
-    if (r.flags & RF_ITALIC) rpr += "<w:i/><w:iCs/>"; else if (under & RF_ITALIC) rpr += "<w:i w:val=\"0\"/><w:iCs w:val=\"0\"/>";
-    if (r.flags & RF_STRIKE) rpr += "<w:strike/>"; else if (under & RF_STRIKE) rpr += "<w:strike w:val=\"0\"/>";
-    if (r.color != kAutoColor) {
-        char buf[16];
-        snprintf(buf, sizeof buf, "%06X", r.color & 0xFFFFFF);
-        rpr += std::string("<w:color w:val=\"") + buf + "\"/>";
+    uint8_t diff = was.flags ^ r.flags;
+    if (heading) diff &= (uint8_t)~RF_BOLD;  // is always bold here, and the file may say so of the letters too
+    if (diff & RF_BOLD) drop({"w:b", "w:bCs"});
+    if (diff & RF_ITALIC) drop({"w:i", "w:iCs"});
+    if (diff & RF_STRIKE) drop({"w:strike", "w:dstrike"});
+    if (diff & RF_UNDERLINE) drop({"w:u"});
+    if (diff & (RF_SUPER | RF_SUB)) drop({"w:vertAlign"});
+    if (diff) {
+        std::string left;
+        for (auto& k : props) left += k.second;
+        uint8_t now = LookOf(s.d, left, under, link).flags;  // from the styles alone
+        auto flag = [&](uint8_t f, const char* a, const char* b) {
+            if (!(diff & f) || (now & f) == (r.flags & f)) return;
+            std::string v = r.flags & f ? "" : " w:val=\"0\"";
+            put(a, v);
+            if (b) put(b, v);
+        };
+        flag(RF_BOLD, "w:b", "w:bCs");
+        flag(RF_ITALIC, "w:i", "w:iCs");
+        flag(RF_STRIKE, "w:strike", nullptr);
+        if ((diff & RF_UNDERLINE) && (now & RF_UNDERLINE) != (r.flags & RF_UNDERLINE)) {
+            if (r.flags & RF_UNDERLINE) put("w:u", " w:val=\"single\""); else if (!link) put("w:u", " w:val=\"none\"");
+        }
+        if ((diff & (RF_SUPER | RF_SUB)) && ((now ^ r.flags) & (RF_SUPER | RF_SUB)))
+            put("w:vertAlign", r.flags & RF_SUPER ? " w:val=\"superscript\"" : r.flags & RF_SUB ? " w:val=\"subscript\"" : " w:val=\"baseline\"");
     }
-    if (r.halfPts) rpr += "<w:sz w:val=\"" + std::to_string(r.halfPts) + "\"/><w:szCs w:val=\"" + std::to_string(r.halfPts) + "\"/>";
-    if (r.flags & RF_UNDERLINE) rpr += "<w:u w:val=\"single\"/>"; else if (under & RF_UNDERLINE && r.link.empty()) rpr += "<w:u w:val=\"none\"/>";
-    if (r.flags & RF_SUPER) rpr += "<w:vertAlign w:val=\"superscript\"/>";
-    else if (r.flags & RF_SUB) rpr += "<w:vertAlign w:val=\"subscript\"/>";
-    else if (under & (RF_SUPER | RF_SUB)) rpr += "<w:vertAlign w:val=\"baseline\"/>";
+    if (was.color != r.color) {
+        drop({"w:color"});
+        char buf[32];
+        snprintf(buf, sizeof buf, " w:val=\"%06X\"", (unsigned)(r.color & 0xFFFFFF));
+        if (r.color != kAutoColor) put("w:color", buf);
+    }
+    if (was.halfPts != r.halfPts) {
+        drop({"w:sz", "w:szCs"});
+        std::string v = " w:val=\"" + std::to_string(r.halfPts) + "\"";
+        if (r.halfPts) { put("w:sz", v); put("w:szCs", v); }
+    }
+    std::stable_sort(props.begin(), props.end(), [](auto& a, auto& b) { return RPrOrder(a.first) < RPrOrder(b.first); });
+    for (auto& k : props) rpr += k.second;
     std::string x = "<w:r>";
     if (!rpr.empty()) x += "<w:rPr>" + rpr + "</w:rPr>";
     std::wstring seg;
@@ -1060,7 +1210,9 @@ std::string TextRunXml(SaveCtx& s, const Run& r, uint8_t under) {
         else seg += c;
     }
     flush();
-    return x + "</w:r>";
+    x += "</w:r>";
+    if (r.more && !r.more->wrap.empty()) x = r.more->wrap + x + "</w:ins>";
+    return x;
 }
 
 std::string CommentRef(int id) {
@@ -1170,15 +1322,50 @@ std::string NoteRefXml(SaveCtx& s, int ref) {
            std::to_string(id) + "\"/></w:r>";
 }
 
-std::string RunsXml(SaveCtx& s, const std::vector<Run>& runs, uint8_t under = 0) {
+std::string RunsXml(SaveCtx& s, std::vector<Run> runs, uint8_t under = 0, bool heading = false, const std::vector<std::pair<int, std::string>>& marks = {}) {
+    // the runs are divided where a mark stands; before[i]: what comes before run i, the ends first
+    std::vector<std::pair<std::string, std::string>> before(runs.size() + 1);
+    if (!marks.empty()) {
+        std::vector<Run> cut;
+        before.assign(1, {});
+        size_t m = 0;
+        int at = 0;
+        auto here = [&](int place, bool all) {
+            for (; m < marks.size() && (all || marks[m].first <= place); ++m) {
+                auto& q = before.back();
+                (q.second.empty() && EndMark(marks[m].second) ? q.first : q.second) += marks[m].second;
+            }
+        };
+        for (auto& r : runs) {
+            int len = r.kind == RK_TEXT ? (int)r.text.size() : 1, done = 0;
+            while (done < len) {
+                here(at + done, false);
+                int next = m < marks.size() ? std::min(len, marks[m].first - at) : len;
+                Run piece = r;
+                if (r.kind == RK_TEXT) piece.text = r.text.substr(done, next - done);
+                cut.push_back(std::move(piece));
+                before.emplace_back();
+                done = next;
+            }
+            at += len;
+        }
+        here(at, true);
+        runs = std::move(cut);
+    }
     std::string x;
     size_t i = 0;
     while (i < runs.size()) {
         const Run& r = runs[i];
+        x += before[i].first + before[i].second;
         if (r.kind == RK_TEXT && !r.link.empty()) {
             size_t j = i;
             std::string inner;
-            while (j < runs.size() && runs[j].kind == RK_TEXT && runs[j].link == r.link) inner += TextRunXml(s, runs[j++], under);
+            while (j < runs.size() && runs[j].kind == RK_TEXT && runs[j].link == r.link) {
+                if (j > i) inner += before[j].first + before[j].second;
+                inner += TextRunXml(s, runs[j++], under, heading);
+            }
+            inner += before[j].first;
+            before[j].first.clear();
             if (r.link[0] == L'#')
                 x += "<w:hyperlink w:anchor=\"" + XmlEscapeW(r.link.substr(1), true) + "\" w:history=\"1\">" + inner + "</w:hyperlink>";
             else
@@ -1186,12 +1373,12 @@ std::string RunsXml(SaveCtx& s, const std::vector<Run>& runs, uint8_t under = 0)
             i = j;
             continue;
         }
-        if (r.kind == RK_TEXT) x += TextRunXml(s, r, under);
+        if (r.kind == RK_TEXT) x += TextRunXml(s, r, under, heading);
         else if (r.kind == RK_NOTE && r.ref >= 0 && r.ref < (int)s.d.notes.size()) x += NoteRefXml(s, r.ref);
-        else if (r.kind == RK_OBJECT && r.ref >= 0 && r.ref < (int)s.d.objs.size()) x += ObjXml(s, r.ref);
+        else if (r.kind == RK_OBJECT && r.ref >= 0 && r.ref < (int)s.d.objs.size()) x += s.d.objs[r.ref].paraLevel ? s.d.objs[r.ref].raw : ObjXml(s, r.ref);
         ++i;
     }
-    return x;
+    return x + before[runs.size()].first + before[runs.size()].second;
 }
 
 const char* kMarker = "<w:r><w:lastRenderedPageBreak/></w:r>";
@@ -1202,7 +1389,8 @@ const wchar_t kPageHere = L'\xF8FD';  // stands for it in the text until the XML
 std::string ParaPropsXml(SaveCtx& s, const Para& p) {
     Document& d = s.d;
     std::vector<std::pair<int, std::string>> kids;
-    for (auto& [n, x] : SplitSeq(p.extra)) kids.push_back({PPrOrder(n), x});
+    bool spaced = p.line > 0 || p.spBefore > 0 || p.spAfter > 0;
+    for (auto& [n, x] : SplitSeq(p.extra)) if (n != "w:spacing" || !spaced) kids.push_back({PPrOrder(n), x});
     std::string style;
     if (p.heading) {
         auto it = d.headingStyles.find(p.styleId);
@@ -1229,21 +1417,28 @@ std::string ParaPropsXml(SaveCtx& s, const Para& p) {
             kids.push_back({6, "<w:numPr><w:ilvl w:val=\"" + std::to_string(p.listLevel) + "\"/><w:numId w:val=\"" +
                                    std::to_string(numId) + "\"/></w:numPr>"});
     }
-    if (p.line > 0 || p.spBefore > 0 || p.spAfter > 0) {
+    int was[3] = {0, 0, 0};
+    if (!p.spacing.empty()) ReadSpacing(p.spacing, was[0], was[1], was[2]);
+    if (!p.spacing.empty() && was[0] == p.line && was[1] == p.spBefore && was[2] == p.spAfter) kids.push_back({21, p.spacing});
+    else if (spaced || !p.spacing.empty()) {
         std::string x = "<w:spacing";
-        if (p.spBefore > 0) x += " w:before=\"" + std::to_string(p.spBefore) + "\"";
-        if (p.spAfter > 0) x += " w:after=\"" + std::to_string(p.spAfter) + "\"";
+        if (p.spBefore > 0 || was[1]) x += " w:before=\"" + std::to_string(p.spBefore) + "\"";
+        if (p.spAfter > 0 || was[2]) x += " w:after=\"" + std::to_string(p.spAfter) + "\"";
         if (p.line > 0) x += " w:line=\"" + std::to_string(p.line) + "\" w:lineRule=\"auto\"";
-        kids.push_back({21, x + "/>"});
+        if (x.size() > 10) kids.push_back({21, x + "/>"});
     }
-    if (p.list == LT_NONE && (p.indLeft || p.indFirst)) {
+    int left = 0, first = 0;
+    if (!p.ind.empty()) ReadInd(p.ind, left, first);
+    if (!p.ind.empty() && (p.list != LT_NONE || (left == p.indLeft && first == p.indFirst))) kids.push_back({22, p.ind});
+    else if (p.list == LT_NONE && (p.indLeft || p.indFirst || left || first)) {
         std::string x = "<w:ind w:left=\"" + std::to_string(p.indLeft) + "\"";
         if (p.indFirst > 0) x += " w:firstLine=\"" + std::to_string(p.indFirst) + "\"";
         else if (p.indFirst < 0) x += " w:hanging=\"" + std::to_string(-p.indFirst) + "\"";
         kids.push_back({22, x + "/>"});
     }
-    if (p.align != AL_LEFT) {
-        const char* v = p.align == AL_CENTER ? "center" : p.align == AL_RIGHT ? "right" : "both";
+    if (!p.jc.empty() && AlignOfWord(AttrOf(p.jc, "w:val")) == p.align) kids.push_back({26, p.jc});
+    else if (p.align != d.AlignOf(style)) {
+        const char* v = p.align == AL_CENTER ? "center" : p.align == AL_RIGHT ? "right" : p.align == AL_JUSTIFY ? "both" : "left";
         kids.push_back({26, std::string("<w:jc w:val=\"") + v + "\"/>"});
     }
     if (!p.sectPr.empty()) kids.push_back({34, PatchSectPr(s, p.sectPr)});
@@ -1259,20 +1454,7 @@ std::string ParaXml(SaveCtx& s, const Para& p, bool pageStart) {
     std::string x = "<w:p>" + ParaPropsXml(s, p);
     if (p.brBefore) x += "<w:r><w:br w:type=\"page\"/></w:r>";
     if (pageStart) x += kMarker;
-    // a paragraph-level object (equation) goes directly into the paragraph
-    for (size_t i = 0; i < p.runs.size();) {
-        const Run& r = p.runs[i];
-        if (r.kind == RK_OBJECT && r.ref >= 0 && r.ref < (int)d.objs.size() && d.objs[r.ref].paraLevel) {
-            x += d.objs[r.ref].raw;
-            ++i;
-            continue;
-        }
-        size_t j = i;
-        while (j < p.runs.size() && !(p.runs[j].kind == RK_OBJECT && p.runs[j].ref >= 0 &&
-                                      p.runs[j].ref < (int)d.objs.size() && d.objs[p.runs[j].ref].paraLevel)) ++j;
-        x += RunsXml(s, std::vector<Run>(p.runs.begin() + i, p.runs.begin() + j), p.heading ? 0 : s.d.LookOfPara(p.styleId));
-        i = j;
-    }
+    x += RunsXml(s, p.runs, p.heading ? 0 : d.LookOfPara(p.styleId), p.heading > 0, p.marks);
     if (p.brAfter) x += "<w:r><w:br w:type=\"page\"/></w:r>";
     return x + "</w:p>";
 }
@@ -1474,6 +1656,26 @@ std::string ChangedXml(SaveCtx& s, const Block& b) {
     return x;
 }
 
+// Notes and objects that raw XML has in it still have to be written.
+void VisitRaw(SaveCtx& s, const Para& p) {
+    for (auto& r : p.runs) {
+        if (r.kind == RK_NOTE && r.ref >= 0 && r.ref < (int)s.d.notes.size()) {
+            Note& n = s.d.notes[r.ref];
+            int kind = n.endnote ? 1 : 0;
+            if (!s.notesSeen.count(r.ref)) {
+                s.notesSeen.insert(r.ref);
+                s.writtenId[r.ref] = n.id;
+                s.noteOrder[kind].push_back(r.ref);
+            }
+        } else if (r.kind == RK_OBJECT && r.ref >= 0 && r.ref < (int)s.d.objs.size()) {
+            Obj& o = s.d.objs[r.ref];
+            s.objSeen.insert(r.ref);
+            if (o.kind == OK_COMMENT && o.dirty && !o.isNew) s.comments.push_back(o);
+            if (o.kind == OK_CHART && o.dirty && !o.chartPart.empty()) s.newParts[o.chartPart] = ChartXml(o.chart);
+        }
+    }
+}
+
 std::string RawXml(SaveCtx& s, const Block& b, const std::string& raw, bool pageStart) {
     std::string x = raw;
     ReplaceAll(x, kMarker, "");
@@ -1485,31 +1687,22 @@ std::string RawXml(SaveCtx& s, const Block& b, const std::string& raw, bool page
             if (at != std::string::npos) x.replace(at, b.p.sectPr.size(), patched);
         }
     }
-    // notes and objects referenced by raw XML still have to be written
-    auto visit = [&](const Para& p) {
-        for (auto& r : p.runs) {
-            if (r.kind == RK_NOTE && r.ref >= 0 && r.ref < (int)s.d.notes.size()) {
-                Note& n = s.d.notes[r.ref];
-                int kind = n.endnote ? 1 : 0;
-                if (!s.notesSeen.count(r.ref)) {
-                    s.notesSeen.insert(r.ref);
-                    s.writtenId[r.ref] = n.id;
-                    s.noteOrder[kind].push_back(r.ref);
-                }
-            } else if (r.kind == RK_OBJECT && r.ref >= 0 && r.ref < (int)s.d.objs.size()) {
-                Obj& o = s.d.objs[r.ref];
-                s.objSeen.insert(r.ref);
-                if (o.kind == OK_COMMENT && o.dirty && !o.isNew) s.comments.push_back(o);
-                if (o.kind == OK_CHART && o.dirty && !o.chartPart.empty()) s.newParts[o.chartPart] = ChartXml(o.chart);
-            }
-        }
-    };
+    auto visit = [&](const Para& p) { VisitRaw(s, p); };
     if (b.isTable) { for (auto& row : b.t.rows) for (auto& c : row) for (auto& p : c) visit(p); }
     else visit(b.p);
     if (pageStart) InsertMarker(x);
     return x;
 }
 
+// Is what the file has for this cell still all there is to say?
+bool CellAsItWas(SaveCtx& s, const Table::RowProps& p, size_t c, const std::vector<Para>& cell) {
+    if (c >= p.raw.size() || c >= p.sign.size() || p.raw[c].empty() || CellSign(cell) != p.sign[c]) return false;
+    for (auto& q : cell) for (auto& r : q.runs) {
+        if (r.kind == RK_NOTE && (r.ref < 0 || r.ref >= (int)s.d.notes.size() || s.d.notes[r.ref].id <= 0 || s.notesSeen.count(r.ref))) return false;
+        if (r.kind == RK_OBJECT && (r.ref < 0 || r.ref >= (int)s.d.objs.size() || s.d.objs[r.ref].isNew || s.d.objs[r.ref].dirty || s.objSeen.count(r.ref))) return false;
+    }
+    return true;
+}
 std::string TableXml(SaveCtx& s, const Table& t, bool pageStart) {
     size_t cols = std::max<size_t>(1, t.Columns());
     int textW = std::max(1440, s.d.page.width - s.d.page.left - s.d.page.right);
@@ -1553,7 +1746,15 @@ std::string TableXml(SaveCtx& s, const Table& t, bool pageStart) {
                 if (c + 1 == cells && grid > cells) x += "<w:gridSpan w:val=\"" + std::to_string(grid - cells + 1) + "\"/>";
                 x += "</w:tcPr>";
             }
-            if (c < row.size() && !row[c].empty()) {
+            if (rp && c < row.size() && CellAsItWas(s, *rp, c, row[c])) {
+                std::string in = rp->raw[c];
+                ReplaceAll(in, kMarker, "");
+                ReplaceAll(in, "<w:lastRenderedPageBreak/>", "");
+                for (auto& p : row[c]) VisitRaw(s, p);
+                if (first && pageStart) InsertMarker(in);
+                first = false;
+                x += in;
+            } else if (c < row.size() && !row[c].empty()) {
                 for (auto& p : row[c]) { x += ParaXml(s, p, first && pageStart); first = false; }
             } else {
                 x += first && pageStart ? std::string("<w:p>") + kMarker + "</w:p>" : "<w:p/>";
@@ -1612,6 +1813,59 @@ std::string CleanRanges(const std::string& x, const std::set<std::string>& bad) 
         done = e;
     }
     return o + x.substr(done);
+}
+
+// Marks that go together (the beginning and the end of a bookmark or a field) where one of them went away with its paragraph, or
+// came twice: what is left of them goes too, since Word does not open a file with half a field.
+void BalanceMarks(std::vector<std::string>& xml) {
+    struct Piece { size_t block, b, e; };
+    std::vector<Piece> gone;
+    std::map<std::string, std::vector<Piece>> open;  // by kind and number
+    std::set<std::string> done;
+    struct Field { std::vector<Piece> parts; bool result = false; };
+    std::vector<Field> fields;
+    for (size_t i = 0; i < xml.size(); ++i) {
+        const std::string& x = xml[i];
+        if (x.find("w:fldChar") == std::string::npos && x.find("w:bookmark") == std::string::npos && x.find("RangeStart") == std::string::npos && x.find("RangeEnd") == std::string::npos && x.find("w:perm") == std::string::npos) continue;
+        XmlReader r(x);
+        XTok t;
+        while (r.Next(t)) {
+            if (t.type != XTok::START) continue;
+            std::string n(t.name);
+            if (n == "w:drawing" || n == "w:pict" || n == "w:object" || n == "mc:AlternateContent") { r.SkipElement(t); continue; }  // with a text of its own
+            if (n == "w:fldChar") {
+                std::string ty(t.Attr("w:fldCharType"));
+                Piece p{i, t.begin, t.end};
+                p.e = r.SkipElement(t);
+                if (ty == "begin") { fields.emplace_back(); fields.back().parts.push_back(p); }
+                else if (fields.empty()) gone.push_back(p);
+                else if (ty == "separate") { if (fields.back().result) gone.push_back(p); else { fields.back().parts.push_back(p); fields.back().result = true; } }
+                else fields.pop_back();
+                continue;
+            }
+            if (n == "w:instrText") {
+                Piece p{i, t.begin, t.end};
+                p.e = r.SkipElement(t);
+                if (fields.empty()) gone.push_back(p); else fields.back().parts.push_back(p);
+                continue;
+            }
+            for (const char* k : {"w:bookmark", "w:moveFromRange", "w:moveToRange", "w:perm"}) {
+                std::string kind = k;
+                if (n != kind + "Start" && n != kind + "End") continue;
+                Piece p{i, t.begin, t.end};
+                std::string key = kind + std::string(t.Attr("w:id"));
+                p.e = r.SkipElement(t);
+                auto& o = open[key];
+                if (n == kind + "Start") { if (done.count(key) || !o.empty()) gone.push_back(p); else o.push_back(p); }
+                else if (o.empty()) gone.push_back(p);
+                else { o.clear(); done.insert(key); }
+            }
+        }
+    }
+    for (auto& f : fields) gone.insert(gone.end(), f.parts.begin(), f.parts.end());
+    for (auto& o : open) gone.insert(gone.end(), o.second.begin(), o.second.end());
+    std::sort(gone.begin(), gone.end(), [](const Piece& a, const Piece& b) { return a.block != b.block ? a.block > b.block : a.b > b.b; });
+    for (auto& p : gone) xml[p.block].erase(p.b, p.e - p.b);
 }
 
 // The part with the comments: changed and new ones are written, ones that are no longer in the text leave it.
@@ -1928,6 +2182,7 @@ static bool SaveParts(Document& d, const std::wstring& path, std::string* data, 
         for (auto& e : ends) if (e.second != 3) s.badRanges.insert(e.first);
         if (!s.badRanges.empty()) for (auto& x : blockXml) if (x.find("commentRange") != std::string::npos) x = CleanRanges(x, s.badRanges);
     }
+    BalanceMarks(blockXml);
     for (auto& x : blockXml) doc += x;
     if (d.blocks.empty() || d.blocks.back().isTable) doc += "<w:p/>";
     std::string sect = PatchSectPr(s, d.bodySectPr);

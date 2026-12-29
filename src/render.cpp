@@ -103,7 +103,7 @@ struct Writer {
     }
 
     void Runs(const Para& p) {
-        for (const Run& r : p.runs) {
+        for (const Run& r : ShownRuns(p.runs, p.heading ? HeadingHalfPts(p.heading, o.halfPts) : o.halfPts)) {
             if (r.kind == RK_NOTE) {
                 if (o.exportMode && o.noteMarks) {
                     out += "{\\super " + RtfText(MarkerText(d, r, nums)) + "}";
@@ -271,6 +271,19 @@ static void Append(Para& p, Run r) {
     p.runs.push_back(std::move(r));
 }
 
+// Is the text from here on made of links that are still to be found, one after another?
+static bool LinksFill(const RenderMap& map, const std::vector<bool>& used, const std::wstring& t, size_t at) {
+    std::vector<bool> u = used;
+    while (at < t.size()) {
+        size_t k = 0;
+        while (k < map.links.size() && (u[k] || map.links[k].text.empty() || t.compare(at, map.links[k].text.size(), map.links[k].text) != 0)) ++k;
+        if (k == map.links.size()) return false;
+        u[k] = true;
+        at += map.links[k].text.size();
+    }
+    return true;
+}
+
 std::vector<Block> ReadBack(HWND h, Document& d, const RenderMap& map, const RenderOptions& o) {
     std::wstring t = RawText(h);
     const LONG n = (LONG)t.size();
@@ -382,14 +395,27 @@ std::vector<Block> ReadBack(HWND h, Document& d, const RenderMap& map, const Ren
                 continue;
             }
             if (r.color == kLinkColor && (r.flags & RF_UNDERLINE)) {
-                for (size_t k = 0; k < map.links.size(); ++k) {
-                    if (linkUsed[k] || map.links[k].text != text) continue;
-                    linkUsed[k] = true;
-                    r.link = map.links[k].url;
-                    r.flags = map.links[k].flags;
-                    r.color = map.links[k].color;
-                    break;
+                // two links next to each other come back as one piece
+                size_t done = 0;
+                for (bool more = true; more && done < text.size();) {
+                    more = false;
+                    for (size_t k = 0; k < map.links.size(); ++k) {
+                        const std::wstring& lt = map.links[k].text;
+                        if (linkUsed[k] || lt.empty() || (done ? text.compare(done, lt.size(), lt) != 0 : lt != text && (lt.size() >= text.size() || text.compare(0, lt.size(), lt) != 0 || !LinksFill(map, linkUsed, text, 0)))) continue;
+                        linkUsed[k] = true;
+                        Run n = r;
+                        n.link = map.links[k].url;
+                        n.flags = map.links[k].flags;
+                        n.color = map.links[k].color;
+                        n.text = lt;
+                        Append(p, n);
+                        done += lt.size();
+                        more = true;
+                        break;
+                    }
                 }
+                if (done >= text.size()) continue;
+                text.erase(0, done);
             }
             r.text = text;
             Append(p, r);
@@ -460,9 +486,18 @@ static bool SamePara(const Para& a, const Para& b, int normal) {
         auto nb = [](int v) { return (v >= 241 && v <= 249) ? 240 : v; };
         if (nb(a.spBefore) != nb(b.spBefore) || a.spAfter != b.spAfter) return false;
     }
-    if (a.runs.size() != b.runs.size()) return false;
     int def = a.heading ? HeadingHalfPts(a.heading, normal) : normal;
-    for (size_t i = 0; i < a.runs.size(); ++i) if (!SameRun(a.runs[i], b.runs[i], def)) return false;
+    auto same = [&](const std::vector<Run>& x, const std::vector<Run>& y) {
+        if (x.size() != y.size()) return false;
+        for (size_t i = 0; i < x.size(); ++i) if (!SameRun(x[i], y[i], def)) return false;
+        return true;
+    };
+    return same(a.runs, b.runs) || same(ShownRuns(a.runs, def), ShownRuns(b.runs, def));
+}
+
+bool SameCell(const std::vector<Para>& a, const std::vector<Para>& b, int normal) {
+    if (a.size() != b.size()) return false;
+    for (size_t k = 0; k < a.size(); ++k) if (!SamePara(a[k], b[k], normal)) return false;
     return true;
 }
 

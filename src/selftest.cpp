@@ -1165,7 +1165,7 @@ static void TestReading(const std::wstring& dir) {
     x = xml();
     size_t p = x.find("XQuoted"), e = x.find("</w:p>", p == std::string::npos ? 0 : p);
     std::string q = p == std::string::npos ? "" : x.substr(p, e - p);
-    Check(q.find("<w:b/>") != std::string::npos && q.find("<w:i w:val=\"0\"/>") != std::string::npos && x.rfind("Quote\"", p) != std::string::npos, L"an edited paragraph keeps what differs from its style: " + Utf8ToWide(q));
+    Check(q.find("w:val=\"Strong\"") != std::string::npos && q.find("<w:i w:val=\"0\"/>") != std::string::npos && x.rfind("Quote\"", p) != std::string::npos, L"an edited paragraph keeps what differs from its style: " + Utf8ToWide(q));
     OpenPath(saved, true);
     SetCaret((LONG)EditorText().find(L"now"));
     is(key(VK_DOWN), L"italic  XQuoted bold  strong not bold not italic  not", L"and reads the same when it is opened again");

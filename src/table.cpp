@@ -126,8 +126,9 @@ void NormalizeGrid(Table& t) {
         p.covered.clear();
         if (s.empty()) continue;
         std::vector<std::vector<Para>> row;
-        std::vector<std::string> tc;
-        auto cover = [&](int n) { for (; n > 0; --n) { row.emplace_back(1); tc.emplace_back(); p.covered.push_back(1); } };
+        std::vector<std::string> tc, raw;
+        p.raw.resize(p.tc.size());
+        auto cover = [&](int n) { for (; n > 0; --n) { row.emplace_back(1); tc.emplace_back(); raw.emplace_back(); p.covered.push_back(1); } };
         cover(col[s[0]]);
         if (cols < grid) {
             SetTrInt(p.tr, "w:gridBefore", col[s[0]]);
@@ -137,11 +138,13 @@ void NormalizeGrid(Table& t) {
             int span = col[s[c + 1]] - col[s[c]];
             row.push_back(std::move(t.rows[r][c]));
             tc.push_back(span == s[c + 1] - s[c] ? std::move(p.tc[c]) : SetTc(p.tc[c], span, 0, VMerge(p.tc[c])));
+            raw.push_back(std::move(p.raw[c]));
             p.covered.push_back(0);
             cover(span - 1);
         }
         t.rows[r] = std::move(row);
         p.tc = std::move(tc);
+        p.raw = std::move(raw);
     }
 }
 

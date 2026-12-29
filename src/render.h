@@ -38,6 +38,7 @@ int HeadingHalfPts(int level, int normal);
 std::string RenderRtf(const Document& d, int b0, int b1, const Numbers& nums, const RenderOptions& o, RenderMap& map);
 std::vector<Block> ReadBack(HWND rich, Document& d, const RenderMap& map, const RenderOptions& o);
 bool SameBlock(const Block& a, const Block& b, int normalHalfPts);
+bool SameCell(const std::vector<Para>& a, const std::vector<Para>& b, int normalHalfPts);
 void StreamInRtf(HWND rich, const std::string& rtf, bool selection);
 std::string StreamOutRtf(HWND rich);
 std::wstring RawText(HWND rich);  // text with table marks (U+FFF9, U+0007, U+FFFB)

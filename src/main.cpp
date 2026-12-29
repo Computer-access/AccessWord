@@ -577,6 +577,11 @@ static void PrepareRich(HWND h) {
 
 static DWORD g_eventMask = ENM_CHANGE | ENM_SELCHANGE | ENM_PROTECTED;
 
+template <class F>
+static void ForParas(const Block& b, F f);
+template <class F>
+static bool ChangeParas(Block& b, F f);
+
 // Merge blocks read back from the editor into the document, keeping unchanged blocks as they were.
 static void MergePage(std::vector<Block> nb) {
     Document& d = g_doc;
@@ -622,9 +627,14 @@ static void MergePage(std::vector<Block> nb) {
             if (same > most) { most = same; from = q; }
         }
         if (from >= oldT.size()) continue;
-        KeepTableDetails(d, t, d.blocks[oldT[from]].t);
+        KeepTableDetails(d, t, d.blocks[oldT[from]].t, g_opt.halfPts);
         oldT[from] = -1;
     }
+    std::vector<const Para*> was;
+    std::vector<Para*> now;
+    for (int j = 0; j < om; ++j) ForParas(d.blocks[a + pre + j], [&](const Para& p) { was.push_back(&p); });
+    for (int j = 0; j < nm; ++j) ChangeParas(nb[pre + j], [&](Para& p) { now.push_back(&p); return false; });
+    CarryKept(was, now, g_opt.halfPts);
     if (!sects.empty()) {
         // section breaks stay at the end of the changed part
         std::vector<int> targets;
@@ -2602,7 +2612,8 @@ static std::vector<Block> CopiedBlocks() {
             p.sectNewPage = false;
             p.rbAtStart = false;
             p.rbInside = 0;
-            if (!same) { p.styleId.clear(); p.extra.clear(); }
+            p.marks.clear();
+            if (!same) { p.styleId.clear(); p.extra.clear(); p.ind.clear(); p.jc.clear(); }
             for (auto& r : p.runs) {
                 if (r.font >= 0) r.font = r.font < (int)font.size() ? (int16_t)font[r.font] : (int16_t)-1;
                 if (r.kind == RK_NOTE && r.ref >= 0) {
@@ -2645,6 +2656,7 @@ static std::vector<Block> CopiedBlocks() {
             return true;
         });
         if (b.isTable && !same) b.t.tblPr.clear();  // names a style of the other file
+        for (auto& q : b.t.props) q.raw.clear();
         b.raw.clear();
         b.dirty = true;
         b.runChanges.clear();
