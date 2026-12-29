@@ -277,8 +277,12 @@ def key(combination, pause=0.5):
     time.sleep(pause)
 
 
-def write(text, pause=0.5):
+def write(text, pause=0.5, into=None):
+    """into: the window that gets it. When Windows puts another one in front meanwhile, that is said, and writing goes on in the right one."""
     for c in text:
+        if into and u.GetForegroundWindow() != into:
+            print(f"      another window came in front before {c!r}: {title(u.GetForegroundWindow())!r}")
+            front(into)
         send(0, ord(c), 4)
         send(0, ord(c), 6)
         time.sleep(0.02)
@@ -335,9 +339,9 @@ def use(package):
     key("esc")
 
     front(main)  # the text window may take a while to go
-    write(first)
+    write(first, into=main)
     key("enter")
-    write(second, 1)
+    write(second, 1, into=main)
     typed = control(main, edit)
     check(first in typed and second in typed, f"both lines are written: {typed!r}")
     time.sleep(75)  # a copy of unsaved work is made after a minute
