@@ -5,6 +5,7 @@
 #include <random>
 
 #include "app.h"
+#include "contents.h"
 #include "docx.h"
 #include "files.h"
 #include "ownedit.h"
@@ -304,6 +305,105 @@ static void TestKept(const std::wstring& dir) {
     Reset();
 }
 
+static std::wstring HereLine() {  // the paragraph of the cursor
+    std::wstring t = RawText(g_edit);
+    size_t c = std::min((size_t)Caret(), t.size()), a = c ? t.rfind(L'\r', c - 1) : std::wstring::npos;
+    a = a == std::wstring::npos ? 0 : a + 1;
+    return t.substr(a, t.find(L'\r', a) - a);
+}
+// The table of contents: its lines, "Two 5|Three 7|"
+static std::wstring Toc() {
+    CommitPage();
+    toc::Range r = toc::Find(g_doc);
+    std::wstring s;
+    for (int i = r.from; i >= 0 && i < r.to; ++i) { std::wstring t = g_doc.blocks[i].p.Text(); std::replace(t.begin(), t.end(), L'\t', L' '); s += t + L"|"; }
+    return s;
+}
+// and the pages the headings are on
+static std::wstring Wanted() {
+    std::wstring s;
+    toc::Range r = toc::Find(g_doc);
+    for (int p = 0; p < g_doc.PageCount(); ++p) for (int i = g_doc.PageBegin(p); i < g_doc.PageEnd(p); ++i) if (const Block& b = g_doc.blocks[i]; !b.isTable && b.p.heading && b.p.heading < 4 && !b.p.cont && (i < r.from || i >= r.to)) s += b.p.Text() + L" " + N(g_doc.wordPage[p]) + L"|";
+    return s;
+}
+static void TestContents(const std::wstring& dir) {
+    Reset();
+    for (int i = 1; i <= 6; ++i) {
+        HandleCommand(i % 3 ? IDM_FMT_H1 : IDM_FMT_H1 + 1);
+        Letters(L"Part " + N(i));
+        Enter();
+        std::wstring t;
+        for (int k = 0; k < 25; ++k) t += L"Some words of the text " + N(k) + L"\r";
+        SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)t.c_str());
+        CommitPage();
+        HandleCommand(IDM_TOOLS_REPAGINATE);
+        HandleCommand(IDM_NAV_LASTPAGE);
+        SetCaret(1 << 30);
+    }
+    std::wstring all = All();
+    int pages = g_doc.PageCount();
+    HandleCommand(IDM_NAV_FIRSTPAGE);
+    SetCaret(0);
+    std::wstring s = Said(IDM_INS_TOC);
+    Check(s.find(L"Table of contents inserted with 6 headings.") == 0 && Toc() == Wanted(), L"a table of contents on " + N(pages) + L" pages: " + s + L" " + Toc() + L" for " + Wanted());
+    Check(RawText(g_edit).find(L"Contents\rPart 1\t") == 0, L"it stands where the cursor was: " + RawText(g_edit).substr(0, 60));
+    // a line leads to its heading
+    SetCaret((LONG)RawText(g_edit).find(L"Part 5") + 2);
+    s = Said(IDM_REF_OPENLINK);
+    Check(HereLine().find(L"Part 5") == 0 && g_page > 1, L"a line of it leads to the heading: " + s);
+    // another page before the heading: the table says so, and is renewed
+    HandleCommand(IDM_INS_PAGEBREAK);
+    CommitPage();
+    std::wstring old = Toc();
+    g_testInputs.clear();
+    Check(old != Wanted(), L"after a page break the numbers are old: " + old + L" for " + Wanted());
+    s = Said(IDM_INS_TOC);
+    Check(s.find(L"The table of contents is up to date, with 6 headings.") == 0 && Toc() == Wanted(), L"it is renewed: " + s + L" " + Toc() + L" for " + Wanted());
+    int n = 0;
+    for (auto& b : g_doc.blocks) n += !b.isTable && b.p.Text() == L"Contents";
+    Check(n == 1, L"and not put in twice");
+    std::wstring file = dir + L"\\contents.docx", want = Toc();
+    Check(SaveTo(file), L"it is saved");
+    std::string x = XmlOf(file);
+    auto count = [&](const char* k) { int c = 0; for (size_t at = 0; (at = x.find(k, at)) != std::string::npos; ++at) ++c; return c; };
+    Check(count("w:fldCharType=\"begin\"") == 1 && count("w:fldCharType=\"end\"") == 1 && count(" TOC \\o") == 1 && count("<w:bookmarkStart") == 6 && count("<w:hyperlink w:anchor=\"_Toc") == 6, L"as a field of Word, with a mark at each heading");
+    Check(OpenPath(file, true) && Toc() == want, L"and opens again: " + Toc());
+    // one that Word made: in a frame of its own, each line with fields inside, the end in an empty paragraph
+    Document d;
+    NewDocument(d);
+    d.blocks.clear();
+    auto entry = [](const std::string& head, int k) {
+        std::string a = "_Toc10" + std::to_string(k);
+        return "<w:p><w:pPr><w:pStyle w:val=\"TOC1\"/></w:pPr>" + head + "<w:hyperlink w:anchor=\"" + a + "\" w:history=\"1\"><w:r><w:t>Chapter " + std::to_string(k) + "</w:t></w:r><w:r><w:tab/></w:r><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>"
+               "<w:r><w:instrText xml:space=\"preserve\"> PAGEREF " + a + " \\h </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>9</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:hyperlink></w:p>";
+    };
+    std::vector<std::string> xs = {
+        "<w:p><w:r><w:t>Contents</w:t></w:r></w:p>",
+        entry("<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\"> TOC \\o \"1-3\" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>", 1), entry("", 2),
+        "<w:p><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>"};
+    for (int k = 1; k <= 3; ++k) {
+        xs.push_back("<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>" + (k < 3 ? "<w:bookmarkStart w:id=\"" + std::to_string(k) + "\" w:name=\"_Toc10" + std::to_string(k) + "\"/>" : std::string()) + "<w:r><w:t>Chapter " + std::to_string(k) + "</w:t></w:r>" +
+                     (k < 3 ? "<w:bookmarkEnd w:id=\"" + std::to_string(k) + "\"/>" : std::string()) + "</w:p>");
+        xs.push_back("<w:p><w:r><w:t>Text</w:t></w:r><w:r><w:br w:type=\"page\"/></w:r></w:p>");
+    }
+    xs.push_back("<w:p><w:r><w:t>End</w:t></w:r></w:p>");
+    for (auto& k : xs) { Block b; b.raw = k; b.dirty = false; d.blocks.push_back(b); }
+    file = dir + L"\\contents_word.docx";
+    std::wstring err;
+    Check(SaveDocx(d, file, err) && OpenPath(file, true) && Toc() == L"Chapter 1 9|Chapter 2 9|", L"the table of contents of Word is known: " + Toc());
+    SetCaret((LONG)RawText(g_edit).find(L"Chapter 2") + 2);
+    s = Said(IDM_REF_OPENLINK);
+    Check(HereLine().find(L"Chapter 2") == 0 && g_page == 1, L"its lines lead to the headings: " + s);
+    s = Said(IDM_INS_TOC);
+    Check(s.find(L"The table of contents is up to date, with 3 headings.") == 0 && Toc() == L"Chapter 1 1|Chapter 2 2|Chapter 3 3|", L"and it is renewed: " + s + L" " + Toc());
+    Check(SaveTo(file), L"and saved");
+    x = XmlOf(file);
+    Check(count("w:fldCharType=\"begin\"") == 1 && count("w:fldCharType=\"end\"") == 1 && count("<w:bookmarkStart") == 3 && count("<w:bookmarkEnd") == 3, L"with one field and three marks");
+    HandleCommand(IDM_EDIT_UNDO);
+    Check(Toc() == L"Chapter 1 9|Chapter 2 9|", L"undo brings the old one back: " + Toc());
+    Reset();
+}
+
 static void TestText(const std::wstring& dir) {
     // a text file stays a text file, whatever its name ends with
     std::wstring file = dir + L"\\notes.md", again;
@@ -341,5 +441,6 @@ void TestWork(const std::wstring& dir, void (*check)(bool, const std::wstring&))
     TestTable(dir);
     TestLists();
     TestKept(dir);
+    TestContents(dir);
     TestText(dir);
 }

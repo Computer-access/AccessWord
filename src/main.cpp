@@ -22,6 +22,7 @@
 
 #include "app.h"
 #include "apps.h"
+#include "contents.h"
 #include "context.h"
 #include "chart.h"
 #include "check.h"
@@ -2196,6 +2197,12 @@ static void OpenLink(bool copy) {
     std::wstring url = LinkAtCaret(L);
     if (url.empty()) { Speak(L"No link at the cursor. F7 lists the links of the document."); return; }
     if (copy) { Speak(PutOnClipboard(g_main, url) ? L"Copied: " + url : L"The clipboard is in use by another program."); return; }
+    if (url[0] == L'#') {  // a place in this document
+        int b = toc::BlockOfMark(g_doc, url.substr(1));
+        if (b < 0) { Speak(L"The place that this link leads to is no longer in the document."); return; }
+        GoTo(Target{b, nullptr}, g_doc.blocks[b].isTable ? TableText(g_doc.blocks[b]) : Shorten(g_doc.blocks[b].p.Text(), 300));
+        return;
+    }
     std::wstring no = OpenAddress(g_main, url);
     if (!no.empty()) Speak(no);
 }
@@ -4780,6 +4787,14 @@ static void CheckDocument() {
     size_t c = 0;
     for (size_t i = 0; i < g_doc.objs.size(); ++i) c += n.obj[i] && g_doc.objs[i].kind == OK_COMMENT;
     if (c) v.push_back({-2, std::to_wstring(c) + (c == 1 ? L" comment is" : L" comments are") + L" in the text"});
+    if (toc::Range r = toc::Find(g_doc); r.from >= 0) {
+        Document copy;  // only what the numbers need
+        copy.blocks = g_doc.blocks;
+        copy.pageStart = g_doc.pageStart;
+        copy.wordPage = g_doc.wordPage;
+        int wrong = toc::Number(copy, r);
+        if (wrong || toc::Headings(g_doc, r) != r.to - r.from) v.push_back({r.from, L"The table of contents is not up to date. Insert menu, Table of Contents, renews it"});
+    }
     if (v.empty()) { Speak(L"Nothing found. The headings follow one another, and pictures and tables are described."); return; }
     std::vector<QuickItem> items;
     for (auto& f : v) items.push_back({f.text + (f.block >= 0 ? L", page " + std::to_wstring(PrintedPage(g_doc.PageOfBlock(f.block))) : L""), L"", 0});
@@ -4793,18 +4808,30 @@ static void CheckDocument() {
 
 static void InsertToc() {
     CommitPage();
-    std::wstring s = L"Contents\r";
-    int count = 0;
-    for (int pg = 0; pg < g_doc.PageCount(); ++pg)
-        for (int b = g_doc.PageBegin(pg); b < g_doc.PageEnd(pg); ++b) {
-            const Block& bl = g_doc.blocks[b];
-            if (bl.isTable || !bl.p.heading || bl.p.heading > 3) continue;
-            s += std::wstring((bl.p.heading - 1), L'\t') + Shorten(bl.p.Text(), 200) + L"\t" + std::to_wstring(g_doc.wordPage[pg]) + L"\r";
-            ++count;
-        }
+    toc::Range old = toc::Find(g_doc);
+    int count = toc::Headings(g_doc, old);
     if (!count) { Speak(L"No headings found. Use Heading 1, 2 or 3 from the Format menu first."); return; }
-    SendMessageW(g_edit, EM_REPLACESEL, TRUE, (LPARAM)s.c_str());
-    Speak(L"Table of contents inserted with " + std::to_wstring(count) + L" headings.");
+    KeepForUndo(Caret(), old.from >= 0 ? L"The table of contents is as it was." : L"The table of contents is taken out.");
+    PartOfStep part;
+    Spot here = SpotOf(Caret());
+    int at = here.block;
+    if (old.from < 0) {
+        // before an empty paragraph or one with the cursor at its beginning, else after it
+        while (at > 0 && g_doc.blocks[at].p.cont) --at;
+        const Block& b = g_doc.blocks[at];
+        if (!b.isTable && b.p.HasContent() && (at != here.block || here.off > 0)) for (++at; at < (int)g_doc.blocks.size() && g_doc.blocks[at].p.cont; ++at) {}
+    }
+    int page = at > 0 && at >= (int)g_doc.blocks.size() ? g_doc.PageCount() - 1 : at > here.block ? g_doc.PageOfBlock(at - 1) : g_doc.PageOfBlock(at);
+    toc::Range now = toc::Put(g_doc, at, page, true);
+    Spot spot{now.from, 0};
+    page = g_doc.PageOfBlock(now.from);
+    if (PageLines(g_doc, page) > LinesPerPage(g_doc)) FlowPages(g_doc, page, LinesPerPage(g_doc), &spot);
+    toc::Number(g_doc, now);
+    g_nums = ComputeNumbers(g_doc);
+    ShowSpot(spot);
+    UpdateTitle();
+    std::wstring n = std::to_wstring(count) + (count == 1 ? L" heading. " : L" headings. ");
+    Speak((old.from >= 0 ? L"The table of contents is up to date, with " : L"Table of contents inserted with ") + n + PageOf(g_page) + L".");
 }
 
 static void Repaginate(bool speak) {

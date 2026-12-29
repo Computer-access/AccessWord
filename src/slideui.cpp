@@ -730,7 +730,7 @@ static void FillColor() {
     if (o.kind != OB_TEXT || o.IsFooter()) { Say(L"Only a shape or a text box has a color of its own."); return; }
     std::string rgb;
     if (!PickColor(L"Color of This " + g_deck.KindName(o), L"No color, see-through", rgb)) return;
-    if (Change(L"color of the shape", [&] { return g_deck.SetFill(g_s, g_o, rgb); }, true)) Say(rgb.empty() ? L"No color, see-through" : Utf8ToWide(Deck::ColorName(rgb)) + L" shape");
+    if (Change(L"color of the shape", [&] { return g_deck.SetFill(g_s, g_o, rgb); }, true)) Say(rgb.empty() ? L"No color, see-through" : L"Now " + Utf8ToWide(Deck::ColorName(rgb)));
 }
 struct FootData { Deck::Feet f; bool notFirst = false, all = true; };
 static INT_PTR CALLBACK FootProc(HWND h, UINT m, WPARAM w, LPARAM l) {

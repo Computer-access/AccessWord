@@ -428,7 +428,7 @@ static void TestFeet(const std::wstring& dir) {
     g_testInputs = {L"Oval"};
     SlideCommand(IDP_SHAPE);
     g_testInputs = {L"Yellow"};
-    Has(Heard(IDP_FILL), L"Yellow shape", L"color of a shape");
+    Has(Heard(IDP_FILL), L"Now yellow", L"color of a shape");
     int n = ObjectNow();
     Is(Utf8ToWide(g_deck.FillOf(1, g_deck.Objects(1)[n])), L"FFFF00", L"the shape has it");
     std::wstring p = dir + L"\\ppt_feet.pptx";
