@@ -13,6 +13,13 @@ enter
 *4 ctrl+shift+down
 *4 ctrl+shift+up
 ctrl+home
+*2 pagedown
+*2 pageup
+*2 shift+pagedown
+*2 shift+pageup
+ctrl+end
+*3 ctrl+shift+up
+ctrl+home
 insert+down
 !wait 5
 ctrl

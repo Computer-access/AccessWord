@@ -133,6 +133,10 @@ for s in open(sys.argv[1], encoding="utf-8").read().splitlines():
     elif s and not s.startswith("#"): step(s)
 if app and app.poll() is None: app.kill()
 seen=set()
+seen = set()
+for m in re.finditer(r"^ERROR - extensionPoints.*?(?=^\w+ - )", read(), re.M|re.S):
+    k = m.group(0).split("\n", 1)[1]
+    if k not in seen: seen.add(k); print("@@@@", m.group(0)[:3000])
 for m in re.finditer(r"^Traceback.*?(?=^\w+ - )", read(), re.M|re.S):
     k=m.group(0)
     if k not in seen and len(seen)<4: seen.add(k); print("====", k[-1500:])
