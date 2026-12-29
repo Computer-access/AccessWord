@@ -47,6 +47,8 @@ Every feature of the four programs was tried by keyboard; what did not work is p
   - Make a Video (Ctrl+Shift+F5): an .mp4 file, each slide as long as its sound. It says first which slides have no recording, tells how far it is, can be
     stopped, and checks picture, sound and length at the end. Points that appear one after another do so in the video too.
 - Slide, new: slide numbers, the date and a footer on all slides; the color of a shape. Tab goes from the title to the text.
+- Slide, put right: in a text, Ctrl+Shift+Down and Ctrl+Shift+Up select by paragraph, Shift+Down on the last line and Shift+Up on the first select it, and
+  Page Down works in a text that is shown whole. Up and Down in a table: a cell was read twice.
 - The Replace window (Ctrl+H) always begins in the box for what to find.
 
 ## 3.2.0

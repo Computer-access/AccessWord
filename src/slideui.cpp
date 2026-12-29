@@ -1320,7 +1320,7 @@ static bool TableNow(pp::Obj& o, pp::Table& t) {
     t = g_deck.TableOf(o);
     return t.rows && t.cols;
 }
-static void SayCell(int fr, int fc) {
+static void SayCell(int fr, int fc, bool read = false) {  // read: NVDA reads the line itself after this key
     pp::Obj o;
     if (!NowObject(o)) return;
     pp::Table t = g_deck.TableOf(o);
@@ -1328,10 +1328,11 @@ static void SayCell(int fr, int fc) {
     const pp::Cell& c = t.cells[g_r][g_c];
     if (g_r != fr) s += L"Row " + std::to_wstring(g_r + 1) + L", ";
     if (fc < g_c || fc >= g_c + c.span) { s += L"Column " + std::to_wstring(g_c + 1) + L", "; if (t.head && g_r > 0) { h = OneLine(PlainText(t.cells[0][g_c].node ? t.cells[0][g_c].node->Kid("a:txBody") : nullptr)); if (!h.empty()) s += h + L", "; } }
+    if (read && g_r != fr && NvdaReads() && g_model.find_first_of(L"\n\v") == std::wstring::npos) x = s.substr(0, s.size() - 2), s.clear();
     Say(s + (x.empty() ? L"blank" : x) + (c.span > 1 || c.down > 1 ? L", merged" : L""));
 }
 // One cell over, past merged ones as a whole. wrap: Tab goes on in the next row.
-static bool CellStep(int dr, int dc, bool wrap, bool say = true) {
+static bool CellStep(int dr, int dc, bool wrap, bool say = true, bool read = false) {
     pp::Obj o;
     pp::Table t;
     if (!TableNow(o, t)) return true;
@@ -1355,7 +1356,7 @@ static bool CellStep(int dr, int dc, bool wrap, bool say = true) {
     if (dc) column = c;
     FillText();
     if (dc < 0 || dr < 0) Select(0, 0);
-    if (say) SayCell(fr, fc);
+    if (say) SayCell(fr, fc, read);
     return true;
 }
 static void CellKey(int dr, int dc) {
@@ -2603,6 +2604,38 @@ void SlideTextMenu(const POINT* at) {
     }
     if (id == CX_LEARN) { SpellLearn(word.word); SayAfter(word.word + L" is in the dictionary."); }
 }
+static size_t ParaAfter(size_t b) { size_t p = g_model.find(L'\n', b); return p == std::wstring::npos ? g_model.size() : p + 1; }
+static size_t ParaStart(size_t b) {  // of this paragraph, or of the one before when b is there already
+    size_t p = b ? g_model.rfind(L'\n', b - 1) : std::wstring::npos;
+    p = p == std::wstring::npos ? 0 : p + 1;
+    if (p == b && p) { p = p > 1 ? g_model.rfind(L'\n', p - 2) : std::wstring::npos; p = p == std::wstring::npos ? 0 : p + 1; }
+    return p;
+}
+// What an ordinary edit box leaves out: Ctrl+Shift with Up and Down by paragraphs, Shift with Up in the first line and
+// Down in the last one, Page Up and Page Down in a text that is shown as a whole. False: the box does it.
+static bool MoveInText(HWND h, WPARAM w, bool ctrl, bool shift) {
+    static size_t from;  // where the selection began
+    size_t a, b;
+    Selection(a, b);
+    if (a == b) from = a;
+    bool down = w == VK_DOWN || w == VK_NEXT, page = w == VK_NEXT || w == VK_PRIOR;
+    if ((!page && w != VK_DOWN && w != VK_UP) || (!page && !shift) || (page && ctrl)) return false;
+    size_t c = b == from ? a : b, to;
+    int line = (int)SendMessageW(h, EM_LINEFROMCHAR, BoxPlace(c), 0), lines = (int)SendMessageW(h, EM_GETLINECOUNT, 0, 0);
+    if (ctrl) to = down ? ParaAfter(c) : ParaStart(c);
+    else if (down ? line >= lines - 1 : line == 0) { if (!shift) return false; to = down ? g_model.size() : 0; }
+    else if (page) {
+        RECT rc;
+        GetClientRect(h, &rc);
+        POINTL p{};
+        LRESULT end = SendMessageW(h, EM_POSFROMCHAR, SendMessageW(h, EM_LINEINDEX, lines - 1, 0), 0);
+        p.y = end == -1 ? rc.bottom : (short)HIWORD(end);
+        if (SendMessageW(h, EM_GETFIRSTVISIBLELINE, 0, 0) > 0 || p.y >= rc.bottom) return false;
+        to = down ? FromBox(g_shown, SendMessageW(h, EM_LINEINDEX, lines - 1, 0)) : 0;
+    } else return false;
+    Select(shift ? c == b && a != b ? a : from : to, to);
+    return true;
+}
 static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     POINT mouse;
     if (ContextAsk ask = AsksMenu(h, m, w, l, mouse)) { if (ask != CA_MINE) SlideTextMenu(ask == CA_MOUSE ? &mouse : nullptr); return 0; }
@@ -2638,9 +2671,7 @@ static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             int before = ParaNumber(b);
             LooksKey(h);
             if (ctrl && (w == VK_UP || w == VK_DOWN) && !shift) {  // by paragraph
-                size_t p;
-                if (w == VK_DOWN) { p = g_model.find(L'\n', b); p = p == std::wstring::npos ? g_model.size() : p + 1; }
-                else { p = b ? g_model.rfind(L'\n', b - 1) : std::wstring::npos; p = p == std::wstring::npos ? 0 : p + 1; if (p == b && p) { p = p > 1 ? g_model.rfind(L'\n', p - 2) : std::wstring::npos; p = p == std::wstring::npos ? 0 : p + 1; } }
+                size_t p = w == VK_DOWN ? ParaAfter(b) : ParaStart(b);
                 Select(p, p);
                 EndTyping();
                 TellMove(w, true, before, b);
@@ -2651,10 +2682,10 @@ static LRESULT CALLBACK TextProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SendMessageW(h, EM_GETSEL, (WPARAM)&x, (LPARAM)&y);
             int line = (int)SendMessageW(h, EM_LINEFROMCHAR, y, 0), lines = (int)SendMessageW(h, EM_GETLINECOUNT, 0, 0);
             if (g_r >= 0 && !shift && !ctrl && ((w == VK_UP && line == 0) || (w == VK_DOWN && line >= lines - 1))) {
-                if (!CellStep(w == VK_UP ? -1 : 1, 0, false)) Say(w == VK_UP ? L"First row" : L"Last row");
+                if (!CellStep(w == VK_UP ? -1 : 1, 0, false, true, true)) Say(w == VK_UP ? L"First row" : L"Last row");
                 return 0;
             }
-            LRESULT r = CallWindowProcW(g_textProc, h, m, w, l);
+            LRESULT r = MoveInText(h, w, ctrl, shift) ? 0 : CallWindowProcW(g_textProc, h, m, w, l);
             g_next.on = false;
             if (!shift) TellMove(w, ctrl, before, b);
             size_t c, d;

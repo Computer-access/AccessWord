@@ -244,6 +244,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - A list box that gets the focus sends two focus events, the window's and its line's; when 20 ms lie between them NVDA reads the line
   twice. `ListProc` keeps WM_SETFOCUS from the list box until the next key or change of line (`g_asleep`, `Awake`). `Own` marks the
   words of the chosen line in a message, and `Say` leaves them out when the list reads that line itself (`g_listReads`).
+- `MoveInText` does the keys an ordinary edit box leaves out: Ctrl+Shift+Up/Down, Shift+Up/Down at the first and last line, Page Up/Down in a short text.
 - Backspace inside a letter works as in the Word window (`BackspaceSign`). The slide show has the role "graphic", or NVDA would read
   the drawn letters as well. All of this was checked with the real NVDA (its log, 2026-12-26, synthesizer "silence").
 - The box shows \r\n; `TakeTyping` (EN_CHANGE) finds what is different and changes only that in the presentation.
