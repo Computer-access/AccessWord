@@ -392,8 +392,9 @@ def use(package):
     p.wait(10)
     # Windows keeps new files with the package, and lets the program go on with files that were there before
     used = settings if os.path.isfile(settings) else os.path.join(plain, "settings.ini")
-    with open(used, encoding="utf-8", errors="replace") as f:
-        text = f.read()
+    with open(used, "rb") as f:
+        raw = f.read()
+    text = raw.decode("utf-16" if raw[:2] == b"\xff\xfe" else "utf-8", "replace")
     check("Size=20" in text and "ArrowTurn=" in text, f"the settings of the setup version are taken over ({used})")
 
 
@@ -500,7 +501,7 @@ def nvda(package):
     path = os.path.join(documents(), "nvda.docx")
     write(path)
     key("enter", 3)
-    said("saving", "Saved.")
+    said("saving", "Saved as nvda.docx.")
     key("alt+q", 1.5)
     write("ಮುದ್ರಿಸು", 2)
     said("Alt+Q: a command found by a Kannada word", "Print")
