@@ -462,7 +462,7 @@ def nvda(package):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "nvda.ini"), "w") as f:
         f.write("schemaVersion = 13\n[general]\n\tshowWelcomeDialogAtStartup = False\n\tsaveConfigurationOnExit = False\n[update]\n\taskedAllowUsageStats = True\n"
-                "\tautoCheck = False\n[speech]\n\tsynth = silence\n[keyboard]\n\tspeakTypedCharacters = 0\n[documentFormatting]\n\tfontAttributeReporting = 1\n")
+                "\tautoCheck = False\n[speech]\n\tsynth = silence\n[keyboard]\n\tspeakTypedCharacters = 0\n[documentFormatting]\n\tfontAttributeReporting = 1\n[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n")
     log = os.path.join(folder, "nvda.log")
     subprocess.Popen([exe, "-m", "-c", folder, "--log-level=12", "--log-file=" + log, "--disable-addons"])
     time.sleep(12)
@@ -525,6 +525,20 @@ def nvda(package):
         key(keys, 1.5)
         said(keys, words)
         p.kill()
+    # At the edge of a page. With this setting NVDA moves by paragraph itself, and Ctrl+Down never comes to the program.
+    p = package.start(f'"{os.path.join(WORK, "page_edges.docx")}"', app="App")
+    time.sleep(4)
+    said("page_edges.docx opens")
+    key("ctrl+down", 1.5)
+    said("Ctrl+Down: the next paragraph", "One last.")
+    key("ctrl+down", 1.5)
+    said("Ctrl+Down at the end of a page: the first paragraph of the next one", "Page 2", "Two first.")
+    key("ctrl+up", 1.5)
+    said("Ctrl+Up: back to the page before", "Page 1", "One last.")
+    for _ in range(4):
+        key("shift+down", 1)
+    said("Shift+Down over the edge of a page", "One last.", "Page 2", "Two last.", "selected")
+    p.kill()
     subprocess.run([exe, "-q"])
 
 

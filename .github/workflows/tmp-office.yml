@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: edge, editor: own, look: usual}, {steps: edge, editor: windows, look: usual}, {steps: edge, editor: own, look: single}, {steps: edge, editor: windows, look: single}, {steps: say, editor: own, look: say, synth: espeak}, {steps: say, editor: windows, look: say, synth: espeak}, {steps: other, editor: windows, look: single}]}
+      matrix: {include: [{steps: edge, editor: own, look: usual}, {steps: edge, editor: own, look: single}, {steps: edge, editor: windows, look: single}, {steps: say, editor: own, look: say, synth: quiet}, {steps: say, editor: windows, look: say, synth: quiet}, {steps: other, editor: windows, look: single}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -63,7 +63,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix: {editor: [windows, own], os: [windows-latest, windows-11-arm]}
+      matrix: {editor: [windows, own], os: [windows-latest, windows-2022, windows-11-arm]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

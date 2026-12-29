@@ -315,7 +315,10 @@ void TestEdges(const std::wstring& dir, void (*check)(bool, const std::wstring&)
     TestTexts(dir);
     TestReader(dir);
     TestSpeed(dir);
+    ShowWindow(g_main, SW_SHOWNOACTIVATE);  // an edit box moves by what it shows
+    UpdateWindow(g_main);
     TestShift(dir);
     TestMoves(dir);
+    ShowWindow(g_main, SW_HIDE);
     ResetDocument();
 }

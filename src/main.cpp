@@ -2754,10 +2754,18 @@ static void SelectTo(LONG from, LONG to) {
     }
 }
 
+// Is this the end of the editor's selection where the page before or after goes on? On a page that begins with a table a Rich Edit puts
+// the beginning into the first cell while nothing or only a part of this cell is selected.
+static bool AtEdge(LONG c) {
+    if (c == g_all.edge) return true;
+    if (g_all.edge != 0 || c > 2) return false;
+    std::wstring t = RawText(g_edit);
+    return !t.empty() && t[0] == 0xFFF9;
+}
 // The end of the editor's selection that moves with Shift and the arrow keys.
 static LONG ActiveEnd(const CHARRANGE& cr) {
-    LONG from = g_all.on && g_all.part ? g_all.edge : g_selFrom;
-    return cr.cpMax == from ? cr.cpMin : cr.cpMax;
+    if (g_all.on && g_all.part) return AtEdge(cr.cpMax) ? AtEdge(cr.cpMin) ? g_all.edge : cr.cpMin : cr.cpMax;
+    return cr.cpMax == g_selFrom ? cr.cpMin : cr.cpMax;
 }
 
 static void ShowPart(const Spot& from, LONG caret) {  // the caret is on the page that is shown
@@ -4186,10 +4194,11 @@ static std::wstring SyncTableState() {
 }
 
 // words for a move from one cell to another: only what changed, then the cell text
-static std::wstring MoveWords(const std::wstring& t, const TCell& from, const TCell& to) {
+static std::wstring MoveWords(const std::wstring& t, const TCell& from, const TCell& to, bool text = true) {
     std::wstring s;
     if (to.g.r1 != from.g.r1 || to.g.r2 != from.g.r2) s = RowWords(to.g);
     if (to.g.c1 != from.g.c1 || to.g.c2 != from.g.c2) s += s.empty() ? Capital(ColumnWords(to.g)) : L", " + ColumnWords(to.g);
+    if (!text) return s;
     return (s.empty() ? L"" : s + L", ") + CellText(t, to);
 }
 
@@ -4267,7 +4276,10 @@ static void TableMove(int dr, int dc) {
     }
     if (cells[target].Hidden()) target = CellNo(cells, cells[target].g.r1, cells[target].g.c1);
     QuietCaret(cells[target].s);
-    Speak(MoveWords(t, cells[k], cells[target]));
+    if (g_arrowKey && ReadsLooks(g_edit)) {  // NVDA reads the cell
+        std::wstring s = MoveWords(t, cells[k], cells[target], false);
+        if (!s.empty()) Speak(s, false);
+    } else Speak(MoveWords(t, cells[k], cells[target]));
 }
 
 // Left and Right arrows in a table. Between two cells the caret stops once at the
@@ -6627,7 +6639,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (nh->code == EN_SELCHANGE && !g_busy) {
             SELCHANGE* sc = (SELCHANGE*)lp;
             if (sc->chrg.cpMin != g_all.shown.cpMin || sc->chrg.cpMax != g_all.shown.cpMax) {
-                if (g_all.part && (sc->chrg.cpMin == g_all.edge || sc->chrg.cpMax == g_all.edge)) { g_all.caret = ActiveEnd(sc->chrg); g_all.shown = sc->chrg; }
+                if (g_all.part && (AtEdge(sc->chrg.cpMin) || AtEdge(sc->chrg.cpMax))) { g_all.caret = ActiveEnd(sc->chrg); g_all.shown = sc->chrg; }
                 else EndAllPages(false);
             }
             if (sc->chrg.cpMin == sc->chrg.cpMax) {
