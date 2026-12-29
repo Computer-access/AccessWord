@@ -184,6 +184,8 @@ public:
     void Begin(const std::wstring& what, const Where& w, const std::string& key = "");
     void End(const Where& w);
     void Cancel();
+    bool CanUndo() const { return !undo_.empty(); }
+    bool CanRedo() const { return !redo_.empty(); }
     bool Undo(std::wstring& what, Where& w);
     bool Redo(std::wstring& what, Where& w);
     void EndTyping() { if (!undo_.empty()) undo_.back().key.clear(); }

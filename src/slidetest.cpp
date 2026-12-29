@@ -2,6 +2,7 @@
 
 #include "slideui.h"
 
+#include <random>
 #include <algorithm>
 
 #include "app.h"
@@ -438,6 +439,98 @@ static void TestFeet(const std::wstring& dir) {
     CloseDeckWindow();
 }
 
+static std::wstring Deck1() {
+    std::wstring o;
+    for (int s = 0; s < g_deck.Count(); ++s) {
+        o += L"\n#" + g_deck.LayoutName(s) + (g_deck.Hidden(s) ? L" hidden" : L"") + L" " + g_deck.Transition(s) + L": ";
+        int i = 0;
+        for (auto& x : g_deck.Objects(s)) {
+            Box b = g_deck.Place(s, x);
+            o += g_deck.ObjWords(s, x) + L"/" + Utf8ToWide(x.kind == OB_TEXT ? g_deck.FillOf(s, x) : "") + L"/" + std::to_wstring((long long)b.x) + L"," + std::to_wstring((long long)b.y) + L"/";
+            if (x.kind == OB_TEXT) for (auto& p : g_deck.ParaLooks({s, i})) o += std::to_wstring(p.level) + L"." + std::to_wstring(p.bullet) + L" ";
+            o += L"|";
+            ++i;
+        }
+        o += L" N:" + g_deck.Notes(s);
+    }
+    return o;
+}
+static std::wstring Differs(const std::wstring& a, const std::wstring& b) {
+    size_t i = 0;
+    while (i < a.size() && i < b.size() && a[i] == b[i]) ++i;
+    size_t f = i > 60 ? i - 60 : 0;
+    return a == b ? L"" : L" ..." + a.substr(f, 200) + L" <> ..." + b.substr(f, 200);
+}
+// Everyday commands one after another in any order: undo goes back over all of them, redo does them again, and the file has it all.
+static void TestAnyOrder(const std::wstring& dir) {
+    std::mt19937 rnd(35);
+    auto pick = [&](int n) { return (int)(rnd() % (unsigned)n); };
+    for (int round = 0; round < 5; ++round) {
+        CloseDeckWindow();
+        NewDeck();
+        std::vector<std::wstring> was{Deck1()}, done;
+        std::wstring wrong, broken;
+        for (int i = 0; i < 50; ++i) {
+            int s = pick(g_deck.Count()), n = (int)g_deck.Objects(s).size();
+            GoToObject(s, n ? pick(n) : 0);
+            g_testInputs.clear();
+            std::wstring what;
+            int k = pick(10);
+            if (k < 4) {
+                GoToText();
+                if (GetFocus() == g_slideText) {
+                    Sel(1000, 1000);
+                    static const wchar_t* words[] = {L"Point", L"ಅಂಶ ಒಂದು", L"More text here"};
+                    Type(words[pick(3)]);
+                    if (pick(2)) { Key(VK_RETURN); Type(L"next"); }
+                    if (pick(3) == 0) SlideCommand(pick(2) ? IDP_LOWER : IDP_HIGHER);
+                    if (pick(4) == 0) SlideCommand(pick(2) ? IDP_BULLETS : IDP_NUMBERING);
+                    if (pick(4) == 0) { Sel(0, 3); SlideCommand(IDP_BOLD); }
+                    what = L"typing";
+                }
+            } else {
+                static const int ids[] = {IDP_NEWSLIDE, IDP_DUPSLIDE, IDP_DELSLIDE, IDP_EARLIER, IDP_LATER, IDP_HIDE, IDP_TEXTBOX, IDP_SHAPE, IDP_TABLE, IDP_DUPLICATE, IDP_DELETE, IDP_FILL, IDP_FOOTERS, IDP_BACKGROUND, IDP_ROWBELOW, IDP_COLRIGHT, IDP_DELROW, IDP_LAYOUT, IDP_PLACE, IDP_TRANSITION};
+                int id = ids[pick(20)];
+                if (id == IDP_DELSLIDE && g_deck.Count() < 3) continue;
+                static const wchar_t* feet[] = {L"number", L"number date text=Sringeri", L"none", L"text=A & B notfirst"};
+                if (id == IDP_SHAPE) g_testInputs = {L"Oval"};
+                if (id == IDP_TABLE) g_testInputs = {L"2 x 3"};
+                if (id == IDP_FILL || id == IDP_BACKGROUND) g_testInputs = {pick(2) ? L"Yellow" : L"Blue"};
+                if (id == IDP_FOOTERS) g_testInputs = {feet[pick(4)]};
+                if (id == IDP_LAYOUT) g_testInputs = {pick(2) ? L"Title Only" : L"Title and Content"};
+                if (id == IDP_TRANSITION) g_testInputs = {L"Fade"};
+                SetFocus(pick(2) ? g_slideList : g_objList);
+                SlideCommand(id);
+                what = L"command " + std::to_wstring(id);
+            }
+            std::wstring now = Deck1();
+            if (now != was.back()) { was.push_back(now); done.push_back(what); }
+            std::wstring bad = g_deck.Check();
+            if (!bad.empty() && broken.empty()) broken = what + L": " + bad;
+        }
+        Check(broken.empty(), L"the package is whole after each step " + broken);
+        std::wstring all = was.back();
+        // typing may be several steps of undo; all the same every kept state must come by, in order
+        int at = (int)was.size() - 1, steps = 0;
+        while (g_deck.CanUndo() && steps++ < 1000) {
+            SlideCommand(IDP_UNDO);
+            std::wstring now = Deck1();
+            if (at && now == was[at - 1]) --at;
+        }
+        Check(at == 0 && Deck1() == was[0], L"slides, round " + std::to_wstring(round + 1) + L": undo goes back over " + std::to_wstring(done.size()) + L" steps" + (at ? L", but not before " + done[at - 1] : L"") + Differs(Deck1(), was[0]));
+        steps = 0;
+        while (g_deck.CanRedo() && steps++ < 1000) SlideCommand(IDP_REDO);
+        std::wstring now = Deck1(), file = dir + L"\\ppt_any.pptx";
+        Check(now == all, L"and redo does them again" + Differs(now, all));
+        bool ok = SaveDeckTo(file);
+        CloseDeckWindow();
+        ok = ok && OpenPath(file, false);
+        now = Deck1();
+        Check(ok && now == all, L"and the file has it all" + Differs(now, all));
+    }
+    CloseDeckWindow();
+}
+
 static void TestTrouble(const std::wstring& dir) {
     auto write = [&](const wchar_t* name, const std::string& data) {
         std::wstring p = dir + L"\\" + name;
@@ -478,5 +571,6 @@ void TestSlides(const std::wstring& dir, void (*check)(bool, const std::wstring&
     TestSample(dir);
     TestMake(dir);
     TestFeet(dir);
+    TestAnyOrder(dir);
     TestTrouble(dir);
 }
