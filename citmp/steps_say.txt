@@ -4,8 +4,22 @@ up
 up
 !mark
 insert+down
-!wait 12
-!log 260
+!wait 15
+ctrl
+!wait 1
+up
+!log 60
+!kill
+!start build\test\page_edges.docx
+insert+down
+!wait 15
+ctrl
+!wait 1
+up
+!kill
+!start build\edge\long.docx
+insert+down
+!wait 25
 ctrl
 !wait 1
 up

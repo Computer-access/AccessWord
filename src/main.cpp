@@ -6397,6 +6397,8 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             SendMessageW(h, EM_EXGETSEL, 0, (LPARAM)&now);
             if (now.cpMin != was.cpMin || now.cpMax != was.cpMax) return r;
             LONG to = w == VK_PRIOR ? 0 : (LONG)EditLineIndex(h, std::max<LONG>(0, (LONG)SendMessageW(h, EM_GETLINECOUNT, 0, 0) - 1));
+            LONG at = shift ? ActiveEnd(now) : now.cpMax;
+            if (w == VK_PRIOR ? to >= at : to <= at) return r;
             if (shift) SelectTo(g_all.on && g_all.part ? g_all.edge : g_selFrom, to); else SetCaret(to);
             return 0;
         }

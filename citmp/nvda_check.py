@@ -59,7 +59,7 @@ open(cfg + r"\scratchpad\synthDrivers\quiet.py", "w").write(QUIET)
 open(cfg + r"\gestures.ini", "w").write("[globalCommands.GlobalCommands]\n\ttoggleReportFontAttributes = kb:nvda+shift+q\n\ttoggleReportHeadings = kb:nvda+shift+w\n\ttoggleReportLinks = kb:nvda+shift+j\n")
 log = os.path.abspath("nvda.log")
 subprocess.run(["taskkill", "/f", "/im", "nvda.exe"], capture_output=True)
-def nvda(): subprocess.Popen([exe, "-m", "-c", cfg, "--log-level=" + os.environ.get("LOGLEVEL", "12"), "--log-file=" + log, "--disable-addons"])
+def nvda(): subprocess.Popen([exe, "-m", "-c", cfg, "--log-level=" + os.environ.get("LOGLEVEL", "12"), "--log-file=" + log] + ([] if os.environ.get("LOOK") == "say" else ["--disable-addons"]))
 if "late" not in sys.argv[1]: nvda(); time.sleep(12)
 def read():
     try: return open(log, encoding="utf-8", errors="replace").read()
