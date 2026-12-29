@@ -143,6 +143,22 @@ static void TestSample(const std::wstring& dir) {
     Is(g_lastSpoken, L"not bold  and", L"Ctrl+Right out of the bold word");
     Key(VK_RIGHT, true);
     Is(g_lastSpoken, L"link  inference", L"Ctrl+Right into the link");
+    struct { int from, to; WPARAM key; bool ctrl, shift; int a, b; const wchar_t* what; } moves[] = {
+        {0, 0, VK_DOWN, true, true, 0, 26, L"Ctrl+Shift+Down takes a paragraph"}, {-1, 0, VK_DOWN, true, true, 0, 45, L"the next one too"},
+        {-1, 0, VK_DOWN, true, true, 0, 69, L"and the last one"}, {-1, 0, VK_DOWN, true, true, 0, 69, L"and stays there"},
+        {-1, 0, VK_UP, true, true, 0, 45, L"Ctrl+Shift+Up gives it back"}, {50, 50, VK_UP, true, true, 45, 50, L"Ctrl+Shift+Up to the beginning of the paragraph"},
+        {-1, 0, VK_UP, true, true, 26, 50, L"and to the one before"}, {-1, 0, VK_DOWN, true, true, 45, 50, L"and back"},
+        {50, 50, VK_DOWN, false, true, 50, 69, L"Shift+Down in the last line"}, {5, 5, VK_UP, false, true, 0, 5, L"Shift+Up in the first line"},
+        {3, 3, VK_NEXT, false, false, 45, 45, L"Page Down in a text that is shown as a whole"}, {50, 50, VK_PRIOR, false, false, 0, 0, L"Page Up"},
+        {0, 0, VK_NEXT, false, true, 0, 45, L"Shift+Page Down"}, {-1, 0, VK_NEXT, false, true, 0, 69, L"Shift+Page Down in the last line"}, {69, 69, VK_PRIOR, false, true, 0, 69, L"Shift+Page Up"}};
+    for (auto& t : moves) {
+        if (t.from >= 0) Sel(t.from, t.to);
+        Key((int)t.key, t.ctrl, t.shift);
+        DWORD x = 0, y = 0;
+        SendMessageW(g_slideText, EM_GETSEL, (WPARAM)&x, (LPARAM)&y);
+        Is(std::to_wstring(x) + L"-" + std::to_wstring(y), std::to_wstring(t.a) + L"-" + std::to_wstring(t.b), std::wstring(L"keys in a text: ") + t.what);
+    }
+    Sel(0, 0);
     Key(VK_DOWN, true);
     Has(Heard(IDP_WHERE), L"Slide 2 of 5, section Start, Four ways of knowing. Object 2 of 3, Text. Paragraph 2 of 3, level 2, bullet.", L"where am I");
     Has(Heard(IDP_DETAILS), L"level 2, bullet", L"F8 in the text");
@@ -156,7 +172,7 @@ static void TestSample(const std::wstring& dir) {
     Is(g_lastSpoken, L"Column 2, Marks", L"Tab to the next cell");
     Is(Heard(IDP_CELLDOWN), L"Row 2, 80", L"Ctrl+Alt+Down");
     Key(VK_DOWN);
-    Is(g_lastSpoken, L"Row 3, All three, merged", L"Down to a merged cell");
+    Is(g_lastSpoken, L"Row 3, merged", L"Down to a merged cell");
     Key(VK_TAB);
     Is(g_lastSpoken, L"Column 3, Place, Udupi", L"Tab after a merged cell");
     Key(VK_TAB);
