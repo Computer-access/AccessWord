@@ -151,6 +151,13 @@
 #define IDM_FMT_MINUS1     40443
 #define IDM_FMT_MERGE      40450
 #define IDM_FMT_SPLIT      40451
+#define IDM_TAB_ROWABOVE   40452
+#define IDM_TAB_ROWBELOW   40453
+#define IDM_TAB_COLLEFT    40454
+#define IDM_TAB_COLRIGHT   40455
+#define IDM_TAB_DELROW     40456
+#define IDM_TAB_DELCOL     40457
+#define IDM_TAB_DELETE     40458
 
 /* References */
 #define IDM_REF_READ       40501

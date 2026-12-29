@@ -23,4 +23,5 @@ LONG OwnLook(HWND h, LONG at, LONG end, DWORD& effects, COLORREF& color);
 void OwnFormat(HWND h, LONG at, CHARFORMAT2W& f, PARAFORMAT2& p);
 POINT OwnWhere(HWND h, LONG at);                // of the letter, in the window
 LONG OwnAt(HWND h, POINT p);
+void OwnSelect(HWND h, LONG from, LONG to);     // to: where the caret is, also before from
 void OwnGroup(HWND h, bool on);                 // several changes between on and off are one step of undo

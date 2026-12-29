@@ -162,9 +162,20 @@ BEGIN
             MENUITEM "1.&5",                     IDM_FMT_LS_15
             MENUITEM "&Double",                  IDM_FMT_LS_2
         END
+    END
+    POPUP "T&able"
+    BEGIN
+        MENUITEM "Insert Row &Above",             IDM_TAB_ROWABOVE
+        MENUITEM "Insert Row &Below",             IDM_TAB_ROWBELOW
+        MENUITEM "Insert Column to the &Left",    IDM_TAB_COLLEFT
+        MENUITEM "Insert Column to the Ri&ght",   IDM_TAB_COLRIGHT
+        MENUITEM SEPARATOR
+        MENUITEM "Delete &Row",                   IDM_TAB_DELROW
+        MENUITEM "Delete &Column",                IDM_TAB_DELCOL
+        MENUITEM "&Delete Table",                 IDM_TAB_DELETE
         MENUITEM SEPARATOR
         MENUITEM "&Merge Table Cells...\tCtrl+Shift+J", IDM_FMT_MERGE
-        MENUITEM "Split Merged Cell",             IDM_FMT_SPLIT
+        MENUITEM "&Split Merged Cell",            IDM_FMT_SPLIT
     END
     POPUP "&References"
     BEGIN

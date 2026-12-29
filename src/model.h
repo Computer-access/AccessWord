@@ -242,5 +242,6 @@ bool SoftBreak(const Document& d, int page);       // the page begins where the 
 long ParaLength(const Document& d, const Para& p, const Numbers& n);  // as the editor shows it
 void JoinPara(Para& a, const Para& b);             // b is put at the end of a
 bool AnyParts(const Document& d);                  // is any paragraph divided by a page?
+size_t SplitRuns(const Document& d, Para& p, long at, const Numbers& n);  // the run that begins at this place; a run around it becomes two
 void JoinParts(Document& d, const std::vector<Spot*>& keep = {});  // whole paragraphs again, for all that is not the page on screen
 void NewDocument(Document& d);

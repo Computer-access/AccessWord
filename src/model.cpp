@@ -525,6 +525,22 @@ long ParaLength(const Document& d, const Para& p, const Numbers& n) {
     for (auto& r : p.runs) len += r.kind == RK_TEXT ? TextLength(r.text) : (long)MarkerText(d, r, n).size();
     return len;
 }
+size_t SplitRuns(const Document& d, Para& p, long at, const Numbers& n) {
+    for (size_t k = 0; k < p.runs.size(); ++k) {
+        if (at <= 0) return k;
+        Run& r = p.runs[k];
+        long len = r.kind == RK_TEXT ? TextLength(r.text) : (long)MarkerText(d, r, n).size();
+        if (at >= len || r.kind != RK_TEXT) { at -= len; continue; }
+        size_t i = 0;
+        for (; i < r.text.size() && at > 0; ++i) if (TextLength(r.text.substr(i, 1))) --at;
+        Run rest = r;
+        rest.text.erase(0, i);
+        r.text.resize(i);
+        p.runs.insert(p.runs.begin() + k + 1, std::move(rest));
+        return k + 1;
+    }
+    return p.runs.size();
+}
 static bool HardAfter(const Block& b) { return !b.isTable && (b.p.brAfter || (!b.p.sectPr.empty() && b.p.sectNewPage)); }
 bool SoftBreak(const Document& d, int page) {
     if (page <= 0 || page >= d.PageCount()) return false;

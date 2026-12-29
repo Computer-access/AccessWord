@@ -27,6 +27,12 @@ CellRegion WholeRegion(const Table& t, CellRegion g);
 bool MergeRegion(Table& t, CellRegion g, int textWidth);
 // Cells again in place of a merged cell; the text stays in the first one.
 bool SplitRegion(Table& t, int r, int c, int textWidth);
+// A new row before row `at` (at the end: at = number of rows), with the look of row `like`.
+void InsertTableRow(Table& t, int at, int like, int textWidth);
+void InsertTableColumn(Table& t, int at, int like, int textWidth);
+// Rows and columns from .. to, both included. A merged cell that goes on past them stays, with its text.
+void DeleteTableRows(Table& t, int from, int to);
+void DeleteTableColumns(Table& t, int from, int to, int textWidth);
 // Text was typed in a cell that is not shown (covered, or merged with the one above): it
 // becomes a cell of its own, so nothing typed is lost.
 void ShowHiddenCell(Table& t, int r, int c, int textWidth);

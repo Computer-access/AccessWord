@@ -1,6 +1,7 @@
 #include "table.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include "xml.h"
 
@@ -313,4 +314,145 @@ void ShowHiddenCell(Table& t, int r, int c, int textWidth) {
     p.tc[g.c1] = SetTc(own, c - g.c1, Sum(w, g.c1, c - 1), VM_NONE);
     p.tc[c] = SetTc(own, g.c2 - c + 1, Sum(w, c, g.c2), VM_NONE);
     p.covered[c] = 0;
+}
+
+// ---------------------------------------------------------------- rows and columns
+// An empty cell that looks like this one: the alignment and indents of its first paragraph.
+static std::vector<Para> EmptyLike(const std::vector<Para>& cell) {
+    std::vector<Para> v(1);
+    if (cell.empty()) return v;
+    const Para& p = cell[0];
+    v[0].align = p.align;
+    v[0].jc = p.jc;
+    v[0].line = p.line;
+    v[0].spacing = p.spacing;
+    v[0].spBefore = p.spBefore;
+    v[0].spAfter = p.spAfter;
+    if (!p.heading) v[0].styleId = p.styleId;
+    return v;
+}
+static void ClearRaw(Table::RowProps& p) { p.raw.assign(p.tc.size(), ""); p.sign.assign(p.tc.size(), 0); }
+
+void InsertTableRow(Table& t, int at, int like, int textWidth) {
+    int cols = (int)t.Columns(), rows = (int)t.rows.size();
+    if (at < 0 || at > rows || like < 0 || like >= rows) return;
+    bool props = t.props.size() == t.rows.size() && !t.props.empty();
+    if (props) FillGrid(t, GridWidths(t, cols, textWidth));
+    std::vector<std::vector<Para>> row;
+    for (int c = 0; c < cols; ++c) row.push_back(c < (int)t.rows[like].size() ? EmptyLike(t.rows[like][c]) : std::vector<Para>(1));
+    if (props) {
+        Table::RowProps p;
+        const Table::RowProps& from = t.props[like];
+        p.tr = from.tr;
+        SetTrInt(p.tr, "w:tblHeader", 0);
+        for (const char* h : {"<w:tblHeader/>", "<w:tblHeader w:val=\"true\"/>", "<w:tblHeader w:val=\"1\"/>"}) { size_t k = p.tr.find(h); if (k != std::string::npos) p.tr.erase(k, strlen(h)); }
+        p.covered = from.covered;
+        for (int c = 0; c < cols; ++c) {
+            if (from.covered[c]) { p.tc.emplace_back(); continue; }
+            CellRegion g = RegionAt(t, like, c);
+            bool through = g.r1 < at && at <= g.r2;  // a cell merged down over the place of the new row
+            p.tc.push_back(SetTc(from.tc[c], g.c2 - g.c1 + 1, 0, through ? VM_BELOW : VM_NONE));
+        }
+        ClearRaw(p);
+        t.props.insert(t.props.begin() + at, std::move(p));
+    }
+    t.rows.insert(t.rows.begin() + at, std::move(row));
+}
+
+void DeleteTableRows(Table& t, int from, int to) {
+    int rows = (int)t.rows.size();
+    from = std::max(0, from);
+    to = std::min(to, rows - 1);
+    if (from > to) return;
+    bool props = t.props.size() == t.rows.size() && !t.props.empty();
+    if (props && to + 1 < rows && RowHasProps(t, to + 1))
+        for (int c = 0; c < (int)t.rows[to + 1].size(); ++c) {
+            CellRegion g = RegionAt(t, to + 1, c);
+            if (g.c1 != c || t.props[to + 1].covered[c] || g.r1 < from || g.r1 > to) continue;
+            // the cell begins in a row that goes: its text and its beginning are in the next row now
+            t.rows[to + 1][c] = std::move(t.rows[g.r1][c]);
+            t.props[to + 1].tc[c] = SetTc(t.props[g.r1].tc[c], g.c2 - g.c1 + 1, 0, g.r2 > to + 1 ? VM_START : VM_NONE);
+            if (c < (int)t.props[to + 1].raw.size()) t.props[to + 1].raw[c].clear();
+        }
+    t.rows.erase(t.rows.begin() + from, t.rows.begin() + to + 1);
+    if (props) t.props.erase(t.props.begin() + from, t.props.begin() + to + 1);
+}
+
+// After columns came or went: the grid and the width of every cell. w: the widths, in twips.
+static void SetWidths(Table& t, const std::vector<int>& w) {
+    if (!t.tblGrid.empty() || !t.props.empty()) {
+        t.tblGrid = "<w:tblGrid>";
+        for (int x : w) t.tblGrid += "<w:gridCol w:w=\"" + std::to_string(x) + "\"/>";
+        t.tblGrid += "</w:tblGrid>";
+    }
+    for (int r = 0; r < (int)t.props.size(); ++r) {
+        auto& p = t.props[r];
+        int before = 0;
+        while (before < (int)p.covered.size() && p.covered[before]) ++before;
+        for (int c = before; c < (int)p.tc.size(); ++c) {
+            if (p.covered[c]) continue;
+            int e = c;
+            while (e + 1 < (int)p.covered.size() && p.covered[e + 1]) ++e;
+            p.tc[c] = SetTc(p.tc[c], e - c + 1, Sum(w, c, e), VMerge(p.tc[c]));
+        }
+        SetTrInt(p.tr, "w:gridBefore", before);
+        ClearRaw(p);
+    }
+}
+
+void InsertTableColumn(Table& t, int at, int like, int textWidth) {
+    int cols = (int)t.Columns();
+    if (at < 0 || at > cols || cols >= kMaxCols || like < 0 || like >= cols) return;
+    std::vector<int> w = GridWidths(t, cols, textWidth);
+    bool props = t.props.size() == t.rows.size() && !t.props.empty();
+    if (props) FillGrid(t, w);
+    for (int r = 0; r < (int)t.rows.size(); ++r) {
+        auto& row = t.rows[r];
+        while ((int)row.size() < cols) row.emplace_back(1);
+        std::vector<Para> cell = EmptyLike(row[like]);
+        if (props) {
+            auto& p = t.props[r];
+            CellRegion g = RegionAt(t, r, like);
+            bool through = at < cols && p.covered[at] && at > 0;  // inside a cell merged across, or in columns that the row leaves out
+            if (through) cell.assign(1, Para());
+            std::string own = p.tc[g.c1].empty() ? "" : SetTc(p.tc[g.c1], 1, 0, VM_NONE);
+            p.tc.insert(p.tc.begin() + at, through ? "" : own.empty() ? SetTc("", 1, w[like], VM_NONE) : own);
+            p.covered.insert(p.covered.begin() + at, through ? 1 : 0);
+        }
+        row.insert(row.begin() + at, std::move(cell));
+    }
+    int all = Sum(w, 0, cols - 1);  // the table stays as wide as it was
+    w.insert(w.begin() + at, w[like]);
+    int now = Sum(w, 0, cols), left = all;
+    for (int c = 0; c <= cols; ++c) { w[c] = c < cols ? (int)((long long)w[c] * all / std::max(1, now)) : left; left -= w[c]; }
+    SetWidths(t, w);
+}
+
+void DeleteTableColumns(Table& t, int from, int to, int textWidth) {
+    int cols = (int)t.Columns();
+    from = std::max(0, from);
+    to = std::min(to, cols - 1);
+    if (from > to || to - from + 1 >= cols) return;
+    std::vector<int> w = GridWidths(t, cols, textWidth);
+    bool props = t.props.size() == t.rows.size() && !t.props.empty();
+    if (props) FillGrid(t, w);
+    for (int r = 0; r < (int)t.rows.size(); ++r) {
+        auto& row = t.rows[r];
+        while ((int)row.size() < cols) row.emplace_back(1);
+        if (props) {
+            auto& p = t.props[r];
+            int c1, c2;
+            Span(t, r, to, c1, c2);
+            if (c1 >= from && c1 <= to && c2 > to && !p.covered[c1]) {  // it goes on past the last column that goes
+                row[to + 1] = std::move(row[c1]);
+                p.tc[to + 1] = std::move(p.tc[c1]);
+                p.covered[to + 1] = 0;
+            }
+            p.tc.erase(p.tc.begin() + from, p.tc.begin() + to + 1);
+            p.covered.erase(p.covered.begin() + from, p.covered.begin() + to + 1);
+        }
+        row.erase(row.begin() + from, row.begin() + to + 1);
+    }
+    w.erase(w.begin() + from, w.begin() + to + 1);
+    SetWidths(t, w);
 }

@@ -20,6 +20,7 @@ extern std::wstring g_lastSpoken;
 extern std::vector<std::wstring> g_testInputs;  // answers for dialogs in the self-test
 
 void ShowPage(int page, LONG caret, int announce);
+void SelectBetween(int page, LONG from, int toPage, LONG to);  // as Shift with the arrow keys does, also over pages
 bool CommitPage();
 bool OpenPath(const std::wstring& path, bool quiet);
 bool SaveTo(const std::wstring& path);

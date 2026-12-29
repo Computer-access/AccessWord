@@ -81,7 +81,7 @@ static void InDoc(const std::wstring& dir) {
     g_testInputs.clear();
     if (There(dir + L"\\word_sample.docx") && OpenPath(dir + L"\\word_sample.docx", true)) {
         HandleCommand(IDM_NAV_NEXTTABLE);
-        Menu(Asked(g_edit), L"Merge Table Cells...|Split Merged Cell|Paragraph > Center", L"Paragraph > Heading 1", L"in a table");
+        Menu(Asked(g_edit), L"Table > Merge Table Cells...|Table > Split Merged Cell|Table > Insert Row Below|Table > Delete Column|Paragraph > Center", L"Paragraph > Heading 1", L"in a table");
     }
     ResetDocument();
 }
