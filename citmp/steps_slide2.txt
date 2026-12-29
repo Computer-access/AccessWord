@@ -13,10 +13,10 @@ enter
 *4 ctrl+shift+down
 *4 ctrl+shift+up
 ctrl+home
-*2 pagedown
-*2 pageup
-*2 shift+pagedown
-*2 shift+pageup
+*2 pgdn
+*2 pgup
+*2 shift+pgdn
+*2 shift+pgup
 ctrl+end
 *3 ctrl+shift+up
 ctrl+home
