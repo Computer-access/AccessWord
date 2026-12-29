@@ -11,6 +11,8 @@ std::wstring SaveDocumentAsPdf(const std::wstring* to = nullptr);               
 std::wstring SaveWorkbookAsPdf(const std::wstring* to = nullptr, bool all = true);  // pdfsheet.cpp
 std::wstring SaveDeckAsPdf(const std::wstring* to = nullptr, bool notes = false);   // pdfslides.cpp
 
+namespace xl { class Workbook; }
+std::wstring CellLookWords(const xl::Workbook& b, int style);  // "red text, yellow cell, borders on all sides"; "" for a plain cell
 bool AskPdfName(HWND owner, const std::wstring& document, std::wstring& out);
 
 // Long work on the thread of the windows: between two pages the windows answer the screen reader, the keys are

@@ -32,6 +32,7 @@ BEGIN
         MENUITEM "C&lear\tDelete",                   IDX_CLEAR
         MENUITEM "Fill &Down\tCtrl+D",               IDX_FILLDOWN
         MENUITEM "Fill Ri&ght\tCtrl+R",              IDX_FILLRIGHT
+        MENUITEM "Fill in Order: 1, 2, 3...\tCtrl+Shift+D", IDX_SERIES
         MENUITEM SEPARATOR
         MENUITEM "Select &All\tCtrl+A",              IDX_SELALL
         MENUITEM "Select Colu&mn\tCtrl+Space",       IDX_SELCOL
@@ -59,6 +60,7 @@ BEGIN
         MENUITEM "&Sum\tAlt+=",                      IDX_SUM
         MENUITEM "&Today's Date\tCtrl+;",            IDX_TODAY
         MENUITEM SEPARATOR
+        MENUITEM "&Link...\tCtrl+K",                 IDX_LINK
         MENUITEM "Co&mment...\tShift+F2",            IDX_COMMENT
         MENUITEM "Delete Comme&nt",                  IDX_DELCOMMENT
         MENUITEM "C&hart of the Selected Cells...\tCtrl+Shift+C", IDX_CHART
@@ -69,6 +71,15 @@ BEGIN
         MENUITEM "&Bold\tCtrl+B",                    IDX_BOLD
         MENUITEM "&Italic\tCtrl+I",                  IDX_ITALIC
         MENUITEM "&Underline\tCtrl+U",               IDX_UNDERLINE
+        MENUITEM "Font Si&ze...",                    IDX_FONTSIZE
+        MENUITEM "Color of the &Text...",            IDX_TEXTCOLOR
+        MENUITEM "C&olor of the Cells...",           IDX_CELLCOLOR
+        POPUP "Bor&ders"
+        BEGIN
+            MENUITEM "Around &Every Cell",           IDX_BORDERALL
+            MENUITEM "Around the &Selected Cells",   IDX_BORDERBOX
+            MENUITEM "&No Borders",                  IDX_BORDERNONE
+        END
         MENUITEM SEPARATOR
         MENUITEM "Align &Left\tCtrl+L",              IDX_LEFT
         MENUITEM "C&enter\tCtrl+E",                  IDX_CENTER
@@ -80,6 +91,9 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Column Width...",                 IDX_COLWIDTH
         MENUITEM "&Fit Columns to Their Text",       IDX_COLFIT
+        MENUITEM "&Hide Rows",                       IDX_HIDEROWS
+        MENUITEM "Hide Columns",                     IDX_HIDECOLS
+        MENUITEM "Show Hidden Rows and Columns",     IDX_UNHIDE
     END
     POPUP "&Data"
     BEGIN
@@ -91,6 +105,7 @@ BEGIN
         MENUITEM "&Totals for Each Group...",        IDX_GROUPS
         MENUITEM "&Remove Repeated Rows...",         IDX_REPEATED
         MENUITEM "S&plit One Column into Several...", IDX_SPLITCOL
+        MENUITEM "&List of Allowed Values...",       IDX_CHOICELIST
     END
     POPUP "&Sheet"
     BEGIN
@@ -101,6 +116,10 @@ BEGIN
         MENUITEM "&Add a Sheet...\tShift+F11",       IDX_NEWSHEET
         MENUITEM "&Rename This Sheet...",            IDX_RENAMESHEET
         MENUITEM "&Delete This Sheet...",            IDX_DELSHEET
+        MENUITEM "&Copy This Sheet...",              IDX_COPYSHEET
+        MENUITEM "&Move This Sheet...",              IDX_MOVESHEET
+        MENUITEM "&Hide This Sheet",                 IDX_HIDESHEET
+        MENUITEM "&Show a Hidden Sheet...",          IDX_SHOWSHEET
     END
     POPUP "&Read"
     BEGIN
@@ -145,6 +164,8 @@ BEGIN
     VK_DELETE,  IDX_CLEAR,       VIRTKEY
     "D",        IDX_FILLDOWN,    VIRTKEY, CONTROL
     "R",        IDX_FILLRIGHT,   VIRTKEY, CONTROL
+    "D",        IDX_SERIES,      VIRTKEY, CONTROL, SHIFT
+    "K",        IDX_LINK,        VIRTKEY, CONTROL
     "A",        IDX_SELALL,      VIRTKEY, CONTROL
     VK_SPACE,   IDX_SELCOL,      VIRTKEY, CONTROL
     VK_SPACE,   IDX_SELROW,      VIRTKEY, SHIFT

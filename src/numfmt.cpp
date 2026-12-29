@@ -815,6 +815,7 @@ Value ParseEntry(const std::wstring& text, std::wstring& fmt, bool date1904, int
         size_t digits = 0;
         bool plain = true;
         for (wchar_t c : n) { if (c >= L'0' && c <= L'9') ++digits; else plain = false; }
+        if (plain && s[0] == L'+' && digits >= 10) return Value::Str(s);  // a telephone number
         if (plain && !neg && cur.empty() && !pct && ((n.size() > 1 && n[0] == L'0') || digits > 15)) return Value::Str(s);
         if (pct) { v = v / 100; fmt = dec ? L"0.00%" : L"0%"; }
         else if (!cur.empty()) fmt = L"[$" + cur + (cur == L"₹" ? L"-4009] " : L"-409]") + (dec ? L"#,##0.00" : L"#,##0");

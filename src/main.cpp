@@ -2648,7 +2648,7 @@ static INT_PTR CALLBACK FindProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SetDlgItemTextW(h, IDC_FIND_REPL, g_replWith.c_str());
         CheckDlgButton(h, IDC_FIND_CASE, g_findCase ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(h, IDC_FIND_WORD, g_findWord ? BST_CHECKED : BST_UNCHECKED);
-        SetFocus(GetDlgItem(h, l && !g_findWhat.empty() ? IDC_FIND_REPL : IDC_FIND_WHAT));
+        SetFocus(GetDlgItem(h, IDC_FIND_WHAT));
         SendDlgItemMessageW(h, IDC_FIND_WHAT, EM_SETSEL, 0, -1);
         InitAutoCancel(h);
         return FALSE;

@@ -48,7 +48,7 @@ std::string Workbook::FreePart(const std::string& before, const std::string& aft
         if (!used) return p;
     }
 }
-std::string Workbook::AddRel(const std::string& part, const std::string& type, const std::string& target) {
+std::string Workbook::AddRel(const std::string& part, const std::string& type, const std::string& target, bool outside) {
     std::string x, name = RelsOf(part);
     if (!ReadPart(name, x) || x.rfind("</") == std::string::npos)
         x = std::string(kHead) + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"></Relationships>";
@@ -59,7 +59,7 @@ std::string Workbook::AddRel(const std::string& part, const std::string& type, c
     XmlReader q(x);
     XTok t;
     while (q.Next(t)) if (t.type == XTok::START && Loc(t.name) == "Relationships") { pre = Pre(t.name); break; }
-    x.insert(x.rfind("</"), "<" + pre + "Relationship Id=\"" + rid + "\" Type=\"" + kRel + "/" + type + "\" Target=\"/" + target + "\"/>");
+    x.insert(x.rfind("</"), "<" + pre + "Relationship Id=\"" + rid + "\" Type=\"" + kRel + "/" + type + "\" Target=\"" + (outside ? XmlEscape(target, true) + "\" TargetMode=\"External" : "/" + target) + "\"/>");
     SetPart(name, x);
     return rid;
 }
@@ -471,6 +471,7 @@ bool Workbook::LoadCsv(const std::wstring& p, std::wstring& err) {
     if (!name.empty()) RenameSheet(0, name);
     SYSTEMTIME st;
     GetLocalTime(&st);
+    year_ = fixedNow ? 2026 : st.wYear;
     int r = 0, c = 0;
     std::wstring cell;
     bool q = false, was = false, lost = false;
@@ -479,7 +480,7 @@ bool Workbook::LoadCsv(const std::wstring& p, std::wstring& err) {
         if (r >= kMaxRow || c >= kMaxCol) { lost = true; cell.clear(); return; }
         std::wstring fmt;
         // a formula in such a file is a text here: it may come from anywhere
-        Value v = cell.empty() ? Value() : cell[0] == L'=' || cell[0] == L'\'' ? Value::Str(cell) : ParseEntry(cell, fmt, false, fixedNow ? 2026 : st.wYear);
+        Value v = cell.empty() ? Value() : cell[0] == L'=' || cell[0] == L'\'' ? Value::Str(cell) : ParseEntry(cell, fmt, false, year_);
         if (v.t == V_STR && v.s.size() > 32767) { v.s.resize(32767); lost = true; }
         if (v.t != V_EMPTY) {
             Cell x;
@@ -492,6 +493,8 @@ bool Workbook::LoadCsv(const std::wstring& p, std::wstring& err) {
                 if (it == styles.end()) it = styles.emplace(fmt, fmt == L"\n" ? StyleWith(0, ST_WRAP, 1, L"") : XfWithFormat(0, fmt)).first;
                 x.style = it->second;
             }
+            // 1.50, 2026-12-01, 1,25,000: as long as the cell is not changed it is written again just so
+            if (v.t == V_NUM && CsvText(x, x.style) != cell) x.str = Text(cell);
             SetCell(0, r, c, x);
         }
         cell.clear();
@@ -524,6 +527,16 @@ bool Workbook::OnlyValues(int s) const {
     for (auto& r : sheets[s].rows) for (auto& c : r.second.cells) if (c.second.f || Font(c.second.style).b || Font(c.second.style).i || Font(c.second.style).u) return false;
     return true;
 }
+// numbers with all their digits, dates and percentages as they are shown
+std::wstring Workbook::CsvText(const Cell& x, int style) const {
+    std::wstring f = FormatCode(style);
+    if (!x.f && x.str >= 0) {
+        std::wstring was;
+        Value v = ParseEntry(Text(x.str), was, false, year_);
+        if (v.t == V_NUM && v.n == x.n && (was.empty() ? L"General" : was) == f) return Text(x.str);
+    }
+    return !IsDateFormat(f) && f.find(L'%') == std::wstring::npos ? FullNumber(x.n) : FormatValue(Value::Num(x.n), f, date1904);
+}
 bool Workbook::SaveCsv(int s, const std::wstring& p, std::wstring& err) const {
     int rows, cols;
     Extent(s, rows, cols);
@@ -537,9 +550,7 @@ bool Workbook::SaveCsv(int s, const std::wstring& p, std::wstring& err) const {
             if (c) o += sep;
             const Cell* x = At(s, r, c);
             if (!x || x->t == V_EMPTY) continue;
-            std::wstring f = FormatCode(StyleAt(s, r, c));
-            // numbers with all their digits, dates and percentages as they are shown
-            std::wstring t = x->t == V_NUM && !IsDateFormat(f) && f.find(L'%') == std::wstring::npos ? FullNumber(x->n) : Shown(s, r, c);
+            std::wstring t = x->t == V_NUM ? CsvText(*x, StyleAt(s, r, c)) : Shown(s, r, c);
             if (t.find_first_of(std::wstring(L"\"\r\n") + sep) == std::wstring::npos) { o += t; continue; }
             o += L'"';
             for (wchar_t ch : t) { if (ch == L'"') o += ch; if (ch == L'\n') o += L'\r'; o += ch; }
