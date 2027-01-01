@@ -48,6 +48,7 @@
 #include "sheetui.h"
 #include "slideres.h"
 #include "slideui.h"
+#include "sound.h"
 #include "sort.h"
 #include "table.h"
 #include "wordmore.h"
@@ -302,6 +303,7 @@ static DWORD WINAPI SpeechThread(LPVOID) {
         if (!running || now - lastCheck > 3000) { running = g_nvdaTest && g_nvdaSpeak && g_nvdaTest() == 0; lastCheck = now; }
         g_nvdaAnswers = running;
         for (size_t i = from; i < q.size(); ++i) {
+            if (q[i].text.empty()) { if (running && q[i].cancel && g_nvdaCancel) g_nvdaCancel(); continue; }
             if (!running) { Notify(q[i].text, q[i].cancel); continue; }
             if (q[i].cancel && g_nvdaCancel) g_nvdaCancel();
             g_nvdaSpeak(q[i].text.c_str());
@@ -322,6 +324,14 @@ void SpeakNow(const std::wstring& s) {
     if (g_autoTest || !g_speechEvent) return;
     EnterCriticalSection(&g_speechLock);
     g_speechQueue.push_back({true, s});
+    LeaveCriticalSection(&g_speechLock);
+    SetEvent(g_speechEvent);
+}
+
+void HushSpeech() {
+    if (g_autoTest || !g_speechEvent) return;
+    EnterCriticalSection(&g_speechLock);
+    g_speechQueue.push_back({true, L""});
     LeaveCriticalSection(&g_speechLock);
     SetEvent(g_speechEvent);
 }
@@ -6707,6 +6717,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         if (a == L"--selftest" && i + 2 < argc) { testLog = argv[i + 1]; testDir = argv[i + 2]; i += 2; g_autoTest = true; }
         else if (a == L"--restarted") restarted = true;  // by Windows, see GuardStart
         else if (a == L"--editor" && i + 1 < argc) g_editorChoice = argv[++i];
+        else if (a == L"--test-microphone" && i + 1 < argc) snd::g_testMicrophone = argv[++i];
         else if (a == L"--new-from" && i + 2 < argc) { newFrom = argv[i + 1]; newSay = argv[i + 2]; i += 2; }  // from PDF, see TakeHandedOver
         else openFile = a;
     }

@@ -32,6 +32,44 @@
 #define IDC_PF_PREV        754
 #define IDC_PF_ALL         755
 
+#define IDD_NARR           770
+#define IDC_NR_SLIDE       771
+#define IDC_NR_LIST        772
+#define IDC_NR_STATE       773
+#define IDC_NR_RECORD      774
+#define IDC_NR_PLAY        775
+#define IDC_NR_PLAYALL     776
+#define IDC_NR_VOICE       777
+#define IDC_NR_SKIP        778
+#define IDC_NR_DELETE      779
+#define IDC_NR_DELALL      780
+#define IDC_NR_PREV        781
+#define IDC_NR_NEXT        782
+#define IDC_NR_OPEN        783
+#define IDC_NR_WHERE       784
+#define IDC_NR_NOTES       785
+#define IDC_NR_SETTINGS    786
+#define IDC_NR_VIDEO       787
+#define IDC_NR_KEYS        788
+#define IDC_NR_POINT       789
+#define IDD_NWORK          790
+#define IDC_NR_TEXT        807
+#define IDC_NR_ONEGO       808
+#define IDC_NR_BACK        809
+#define IDC_NR_GOON        810
+#define IDC_NW_TEXT        791
+#define IDC_NW_BAR         792
+#define IDD_NASK           795
+#define IDC_NQ_TEXT        796
+#define IDC_NQ_LIST        797
+#define IDD_NSET           800
+#define IDC_NS_MIC         801
+#define IDC_NS_PARTS       802
+#define IDC_NS_SIGN        803
+#define IDC_NS_VOICE       804
+#define IDC_NS_SPEED       805
+#define IDC_NS_HEAR        806
+
 /* commands of the Word window */
 #define IDM_DECK_NEW       41011
 #define IDM_DECK_OPEN      41012
@@ -127,6 +165,8 @@
 #define IDP_PREVPANE       43608
 #define IDP_SHOW           43701
 #define IDP_SHOWHERE       43702
+#define IDP_NARRATE        43703
+#define IDP_VIDEO          43704
 #define IDP_KEYS           43801
 #define IDP_ABOUT          43802
 

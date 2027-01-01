@@ -22,7 +22,7 @@ jobs:
           k=0
           for n in AccessibleDoc AccessibleSheet AccessibleSlide AccessiblePDF; do
             windres -DAPP_KIND=$k -i src/app.rc -o build/res$k.o
-            g++ -municode -mwindows -static -s -o build/$n.exe build/obj/*.o -x none build/res$k.o -lcomctl32 -lcomdlg32 -lshell32 -lgdi32 -luser32 -lkernel32 -lole32 -loleaut32 -loleacc -luuid -lgdiplus -lversion -lwinspool || exit 1
+            g++ -municode -mwindows -static -s -o build/$n.exe build/obj/*.o -x none build/res$k.o -lcomctl32 -lcomdlg32 -lshell32 -lgdi32 -luser32 -lkernel32 -lole32 -loleaut32 -loleacc -luuid -lgdiplus -lversion -lwinspool -lwinmm || exit 1
             k=$((k+1))
           done
           ls -l build
@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: slide2, editor: windows, look: slides, synth: quiet}, {steps: slide2, editor: windows, look: slideu, synth: quiet}]}
+      matrix: {include: [{steps: keys, editor: windows, look: usual}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

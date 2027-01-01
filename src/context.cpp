@@ -133,10 +133,13 @@ std::wstring OpenAddress(HWND owner, const std::wstring& url) {
 
 // ---------------------------------------------------------------- the lists in dialogs
 static std::wstring LabelOf(HWND h) { wchar_t t[200] = L""; GetWindowTextW(h, t, 200); return t; }
+static bool ClassIs(HWND h, const wchar_t* name) { wchar_t c[20] = L""; GetClassNameW(h, c, 20); return lstrcmpiW(c, name) == 0; }
 static void DialogListMenu(HWND list, HWND dlg, POINT at) {
-    LRESULT k = SendMessageW(list, LB_GETCURSEL, 0, 0), n = k < 0 ? -1 : SendMessageW(list, LB_GETTEXTLEN, k, 0);
-    std::wstring line(n > 0 ? n + 1 : 1, L'\0');
-    if (n > 0) SendMessageW(list, LB_GETTEXT, k, (LPARAM)&line[0]);
+    bool box = ClassIs(list, L"EDIT");
+    LRESULT k = box ? SendMessageW(list, EM_LINEFROMCHAR, (WPARAM)-1, 0) : SendMessageW(list, LB_GETCURSEL, 0, 0), n = k < 0 ? -1 : box ? SendMessageW(list, EM_LINELENGTH, SendMessageW(list, EM_LINEINDEX, k, 0), 0) : SendMessageW(list, LB_GETTEXTLEN, k, 0);
+    std::wstring line(n > 0 ? n + 2 : 1, L'\0');
+    if (n > 0 && box) { *(WORD*)&line[0] = (WORD)n; SendMessageW(list, EM_GETLINE, k, (LPARAM)&line[0]); }
+    else if (n > 0) SendMessageW(list, LB_GETTEXT, k, (LPARAM)&line[0]);
     line.resize(n > 0 ? n : 0);
     ContextMenu m;
     LRESULT usual = SendMessageW(dlg, DM_GETDEFID, 0, 0);
@@ -163,6 +166,15 @@ static LRESULT CALLBACK DialogMessage(int code, WPARAM w, LPARAM l) {
         wchar_t c[20] = L"";
         GetClassNameW(q->hwnd, c, 20);
         POINT p;
+        // a box with text that is only read, in a dialog that has the menu for it
+        if (lstrcmpiW(c, L"EDIT") == 0 && GetParent(q->hwnd) == dlg && (HINSTANCE)GetWindowLongPtrW(dlg, GWLP_HINSTANCE) == g_inst) {
+            ContextAsk a = AsksMenu(q->hwnd, q->message, q->wParam, q->lParam, p);
+            LRESULT now = a == CA_NO ? 0 : SendMessageW(dlg, kAskMenu, (WPARAM)q->hwnd, 0);
+            if (now == 2 && a == CA_MOUSE) ClientToScreen(q->hwnd, &p);
+            if (now == 2 && a == CA_KEY) { p = POINT{0, 0}; GetCaretPos(&p); p = BelowInBox(q->hwnd, p); }
+            if (now == 2 && a > CA_MINE) DialogListMenu(q->hwnd, dlg, p);
+            if (now) return 1;
+        }
         // a dialog of Windows itself (Open, Print, Font) has its own ways
         if (lstrcmpiW(c, L"LISTBOX") == 0 && GetParent(q->hwnd) == dlg && (HINSTANCE)GetWindowLongPtrW(dlg, GWLP_HINSTANCE) == g_inst) {
             ContextAsk a = AsksMenu(q->hwnd, q->message, q->wParam, q->lParam, p);
@@ -174,6 +186,7 @@ static LRESULT CALLBACK DialogMessage(int code, WPARAM w, LPARAM l) {
                 }
                 ClientToScreen(q->hwnd, &p);
             } else if (a == CA_KEY) p = ListPlace(q->hwnd);
+            if (a > CA_MINE && SendMessageW(dlg, kAskMenu, 0, 0)) return 1;
             if (a > CA_MINE) DialogListMenu(q->hwnd, dlg, p);
             if (a != CA_NO) return 1;
         }

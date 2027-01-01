@@ -58,7 +58,7 @@ endlocal & exit /b 0
 
 :link
 echo     %2.exe
-g++ -municode -mwindows -static -s -o build\%2.exe build\obj\app%1_res.o %OBJS% -lcomctl32 -lcomdlg32 -lshell32 -lgdi32 -luser32 -lkernel32 -lole32 -loleaut32 -loleacc -luuid -lgdiplus -lversion -lwinspool
+g++ -municode -mwindows -static -s -o build\%2.exe build\obj\app%1_res.o %OBJS% -lcomctl32 -lcomdlg32 -lshell32 -lgdi32 -luser32 -lkernel32 -lole32 -loleaut32 -loleacc -luuid -lgdiplus -lversion -lwinspool -lwinmm
 exit /b %errorlevel%
 
 :fail

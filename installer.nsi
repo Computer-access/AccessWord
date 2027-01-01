@@ -6,7 +6,7 @@ Unicode true
 !define APP_TITLE "Accessible Office"
 !define TRIAL_TITLE "Access Office"
 !define OLD_NAME "AccessWord"
-!define APP_VERSION "3.5.0"
+!define APP_VERSION "3.6.0"
 !define UNINST_KEYS "Software\Microsoft\Windows\CurrentVersion\Uninstall"
 !define UNINST_KEY "${UNINST_KEYS}\${APP_TITLE}"
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.6.0
+- Slide, new: a video of the presentation with your own voice.
+  - Record Narration (Ctrl+F5): the title and the speaker notes of each slide are read to you sentence by sentence. Space records after a short tone, Space
+    ends, and the next sentence is read, slide after slide. The screen reader is silent meanwhile, so it does not get into the recording.
+  - P plays a part, S the whole slide, Space on a recorded part records it again, Escape throws a try away. It tells how long a recording is, and when it
+    is too quiet, too loud or without sound. F1 there tells all keys, the Applications key has them as a menu.
+  - For a braille display: B there puts the whole slide into one box, each sentence on a line of its own. Press Space once and read the title and the notes with
+    your fingers; the keys of the display go on without any speech. Page Down goes on with the next slide without stopping.
+  - A mistake in the middle: Backspace takes back the last words, plays what is before them, and goes on after the tone. The braille display goes back to that
+    line too. Also later: P plays, Backspace at the mistake records again from there. Long pauses get shorter in the video by themselves.
+  - Recordings are kept in a folder beside the presentation while you speak. After a change in the notes only the changed sentences are open again.
+  - A voice of the computer can read all of it, or only what you did not record.
+  - Make a Video (Ctrl+Shift+F5): an .mp4 file, each slide as long as its sound. It says first which slides have no recording, tells how far it is, can be
+    stopped, and checks picture, sound and length at the end. Points that appear one after another do so in the video too.
+
 ## 3.5.0
 Every feature of the four programs was tried by keyboard; what did not work is put right, and what was missing for everyday work is new.
 - Doc, new
@@ -14,6 +29,14 @@ Every feature of the four programs was tried by keyboard; what did not work is p
   - A letter typed in a paragraph took away what the page does not show in it: highlight, small capitals, tracked changes, bookmarks, exact spacing.
   - A link to a place in the document, as in every table of contents of Word, was refused. It goes there.
   - Find finds words that go over the edge of a page, and says when it begins again; Replace All can be undone.
+  - At the end of a page the keys go on into the next one, in both directions:
+    - Ctrl+Down and Ctrl+Up when NVDA moves by paragraph itself (its setting "Paragraph style"). It said "No next paragraph" at the end of each page.
+    - Reading on with NVDA+Down goes through the whole document. It stopped at the end of the page.
+    - Selecting with Shift: NVDA says the line that was selected. It read out other lines as "unselected" when the page was turned.
+    - A page that begins with a table or ends with an empty line, and a paragraph that goes over two pages.
+  - After a key that turns the page NVDA says "Page 2" and the line once; it was read twice.
+  - In the program's own page editor too, Ctrl+Shift+Down and Ctrl+Shift+Up select by paragraph and Shift+Down on the last line selects it. Page Down
+    works on a page that is shown whole.
   - Enter after a heading gives normal text, and Enter in an empty item ends a list, in both page editors.
 - Sheet, new
   - While a formula is written, the arrow keys choose the cells: =SUM( then Up, and Shift+Up for more. What stands in the cell is said. F4 makes a cell
@@ -26,6 +49,8 @@ Every feature of the four programs was tried by keyboard; what did not work is p
   - A .csv file keeps the cells that were not changed as they were written: +91 numbers, 1.50, 2026-12-01. Before, they were written in another form.
   - Replace All did nothing at all when one formula would have been broken by it. That formula stays and is named, the rest is replaced.
 - Slide, new: slide numbers, the date and a footer on all slides; the color of a shape. Tab goes from the title to the text.
+- Slide, put right: in a text, Ctrl+Shift+Down and Ctrl+Shift+Up select by paragraph, Shift+Down on the last line and Shift+Up on the first select it, and
+  Page Down works in a text that is shown whole. Up and Down in a table: a cell was read twice.
 - The Replace window (Ctrl+H) always begins in the box for what to find.
 
 ## 3.2.0

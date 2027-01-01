@@ -1,0 +1,64 @@
+!say HEADINGS and cells of excel_sample
+!start sheet build\test\excel_sample.xlsx
+down
+down
+right
+ctrl+home
+ctrl+end
+ctrl+home
+ctrl+home
+ctrl+down
+ctrl+right
+ctrl+up
+ctrl+left
+end
+home
+pgdn
+pgup
+ctrl+shift+end
+ctrl+shift+home
+ctrl+home
+shift+down
+shift+right
+enter
+enter
+tab
+esc
+down
+ctrl+space
+down
+shift+space
+down
+ctrl+a
+down
+!say TYPED, then a moving key
+'hello
+ctrl+home
+esc
+'hello
+ctrl+end
+esc
+'hello
+home
+esc
+'hello
+ctrl+down
+esc
+'hello
+pgdn
+esc
+!kill
+!say NEW sheet
+!start sheet
+ctrl+end
+ctrl+home
+'1
+enter
+'2
+enter
+'3
+ctrl+home
+ctrl+end
+esc
+ctrl+home
+ctrl+end

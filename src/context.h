@@ -32,6 +32,7 @@ POINT BelowInBox(HWND box, POINT p);              // for a place in the box: jus
 POINT ListPlace(HWND list);                       // for the chosen line of a list box
 bool PutOnClipboard(HWND owner, const std::wstring& text);
 std::wstring OpenAddress(HWND owner, const std::wstring& url);  // a web or mail address, after asking; gives what to say when it is not opened
+const UINT kAskMenu = WM_APP + 0x51;               // sent to a dialog before its list gets this menu: 1 when there must be none now; of a box with text: 2 when it gets one too
 void ListMenus();                                 // from now on the lists in our dialogs have a menu too: their buttons, and Copy
 
 #define CX_BETTER   45101  /* to 45110: words in place of a misspelled one */

@@ -1,9 +1,9 @@
 #ifndef RESOURCE_H
 #define RESOURCE_H
 
-#define APP_VERSION_STR  "3.5.0"
-#define APP_VERSION_W    L"3.5.0"
-#define APP_VERSION_NUM  3,5,0,0
+#define APP_VERSION_STR  "3.6.0"
+#define APP_VERSION_W    L"3.6.0"
+#define APP_VERSION_NUM  3,6,0,0
 
 #define IDI_APP          1
 #define IDR_APPKIND      2   /* which of the four programs this is, see apps.h */

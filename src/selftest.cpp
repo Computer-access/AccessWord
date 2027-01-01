@@ -15,6 +15,7 @@
 #include "pdfui.h"
 #include "sheetui.h"
 #include "slideui.h"
+#include "narrui.h"
 #include "app.h"
 #include "apps.h"
 #include "chart.h"
@@ -2000,6 +2001,8 @@ int RunSelfTest(const std::wstring& logPath, const std::wstring& workDir) {
     TestOldFolder(workDir);
     TestWorkbooks(workDir, Check);
     TestSlides(workDir, Check);
+    Log(L"== Narration and video");
+    TestNarration(workDir, Check);
     TestPdf(workDir, Check);
     TestNewDocument(workDir);
     TestBigDocument(workDir);

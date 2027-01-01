@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <stdlib.h>
 #include <string.h>
 #include <string>
 #include <vector>
@@ -116,6 +117,8 @@ public:
     std::wstring AddSlide(int at, const std::string& layout);
     std::wstring DuplicateSlide(int s) { return PasteSlide(*this, s, s + 1); }  // the copy comes after it
     std::wstring PasteSlide(const Deck& from, int s, int at);                  // from: this presentation, or one as it was at Copy
+    long SlideId(int s) const { return atol(slides_[s].id.c_str()); }          // stays when the slide is moved
+    long keepIds = 0;                                                         // new slides get higher numbers: these belong to recordings
     bool SameFile(const Deck& o) const { return serial_ == o.serial_; }
     std::wstring DeleteSlide(int s);
     std::wstring MoveSlide(int from, int to);
