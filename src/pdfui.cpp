@@ -964,7 +964,7 @@ void PdfCommand(int id) {
         SendMessageW(g_pdfText, WM_COPY, 0, 0);
         Say(L"Copied");
         break;
-    case IDV_SELALL: { SendMessageW(g_pdfText, EM_SETSEL, 0, -1); Say(L"All the text is selected, " + Many(g_facts.count, L"page", L"pages")); break; }
+    case IDV_SELALL: { SendMessageW(g_pdfText, EM_SETSEL, 0, -1); if (!ReadsLooks(g_pdfText)) Say(L"All the text is selected, " + Many(g_facts.count, L"page", L"pages")); break; }
     case IDV_FIND: Find(); break;
     case IDV_FINDNEXT: FindNext(false); break;
     case IDV_FINDPREV: FindNext(true); break;

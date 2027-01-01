@@ -7,6 +7,9 @@
     printed. Preferences, Use the page editor of Windows, brings the other one back.
   - The text of the page, its lines and its looks are kept until something changes, instead of being collected again for each question of the screen reader.
   - In the page editor of Windows Ctrl+Down and Ctrl+Up stayed in the same row of a table. They go to the next row.
+- Doc, very long documents: tried with one of 19 million letters and 6661 pages. It opens in less than a second, and each key is read at once.
+- Text that is selected: the screen reader says "selected". Doc, Slide and PDF do not say it once more after Ctrl+A and Ctrl+Shift+End. Of more than 4
+  million letters Doc says it instead, because Windows does not pass on so long a text.
 - All four programs, just after a file is opened: the window comes when the file is in it and drawn. Before, NVDA asked about the window while the file
   was still being read, waited, gave up after half a second, and the first keys were late or not read.
 - Sheet, faster: the cell is given to the screen reader first and the screen follows, and only what changed is drawn. In the list of Slide the

@@ -35,7 +35,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   format to tell. `looks.*` has the words; `LookAt` finds the look (TOM for Rich Edit, `OwnLook` for the own editor).
 - `DocText` is the text of all pages (3.5.0): the page in the editor from the editor, the others from the document (`PageText`, which must give the
   same letters as the editor would: `TestTexts` in edgetest.cpp). So NVDA finds the next paragraph and reads on past the end of a page; `Select` turns the
-  page when NVDA puts the cursor there. `Selection` gives the whole selection over pages, so NVDA says what is selected by itself. `TurnPage` is for keys.
+  page when NVDA puts the cursor there. `Selection` gives the whole selection over pages, so NVDA says what is selected by itself. Over 4 million letters (`kMost`) it gives none, because UI Automation fails to pass so long a text on and NVDA would try again with every key; then Doc says "selected" itself (`TellsSelected`). Otherwise the program never says "selected" where NVDA reads the box (`ReadsLooks`): the user's add-on AutoLang says how much is selected. `tests/make_long.py` makes a document of 6661 pages; the NVDA test opens it. `TurnPage` is for keys.
 - Slide: `Deck::LookRuns`, letters that stand out from their paragraph. PDF: headings and links.
 - `Document::styleLook`: bold, italic ... from the styles, resolved when a file is opened. An unchanged paragraph is still saved byte for byte; a
   changed one writes `w:val="0"` where it differs from its style (`LookOfPara`).

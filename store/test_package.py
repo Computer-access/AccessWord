@@ -468,7 +468,7 @@ def nvda(package):
     time.sleep(12)
     seen = [0]
 
-    def said(what, *words):
+    def said(what, *words, once=None):
         with open(log, encoding="utf-8", errors="replace") as f:
             text = f.read()
         new, seen[0] = text[seen[0]:], len(text)
@@ -477,7 +477,7 @@ def nvda(package):
             s = re.sub(r"[A-Z]\w*Command\s*\([^)]*\)\)?", "", m.group(1))
             spoken.append(re.sub(r"[\s,]+", " ", s).strip())
         spoken = " || ".join(spoken)
-        if not check(all(x in spoken for x in words), f"{what}: {spoken}"):
+        if not check(all(x in spoken for x in words) and (not once or len(re.findall(rf"\b{once}\b", spoken)) == 1), f"{what}: {spoken}"):
             print("\n".join("      " + x[:300] for x in new.splitlines()[-40:]))
 
     said("NVDA starts")
@@ -570,6 +570,28 @@ def nvda(package):
     for _ in range(4):
         key("shift+down", 1)
     said("Shift+Down over the edge of a page", "One last.", "Page 2", "Two last.", "selected")
+    key("ctrl+a", 1.5)
+    key("t", 1.5)
+    said("Ctrl+A, this page: NVDA says that it is selected, Doc does not say it again", "Page 2", once="selected")
+    p.kill()
+    # 19 million letters
+    long = os.path.join(WORK, "long.docx")
+    subprocess.run([sys.executable, os.path.join(ROOT, "tests", "make_long.py"), long], check=True)
+    p = package.start(f'"{long}"', app="App")
+    time.sleep(4)
+    said("a document of 6661 pages opens", "Page 1 of 6661")
+    key("down", 0.5)
+    key("down", 0.5)
+    said("Down arrow in it", "ghijkl;mnopqr")
+    key("ctrl+shift+g", 1)
+    write("4000")
+    key("enter", 1.5)
+    said("Go to Page in it", "Page 4000")
+    key("down", 0.5)
+    said("Down arrow on that page", "ghijkl;mnopqr")
+    key("ctrl+a", 1)
+    key("a", 2)
+    said("Ctrl+A, all pages of it", "ll 6661 pages", once="selected")
     p.kill()
     subprocess.run([exe, "-q"])
 

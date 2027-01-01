@@ -2228,7 +2228,7 @@ void SlideCommand(int id) {
         if (InText()) { SendMessageW(g_slideText, WM_KEYDOWN, VK_DELETE, 0); break; }
         if (InSlides()) DeleteSlideNow(); else DeleteObjectNow();
         break;
-    case IDP_SELALL: if (InText()) { SendMessageW(g_slideText, EM_SETSEL, 0, -1); Say(g_model.empty() ? L"blank" : L"All of the text selected"); } else Say(L"Select All works in a text."); break;
+    case IDP_SELALL: if (InText()) { SendMessageW(g_slideText, EM_SETSEL, 0, -1); if (g_model.empty() || !ReadsLooks(g_slideText)) Say(g_model.empty() ? L"blank" : L"All of the text selected"); } else Say(L"Select All works in a text."); break;
     case IDP_FIND: FindDialog(false); break;
     case IDP_FINDNEXT: FindIt(false); break;
     case IDP_FINDPREV: FindIt(true); break;
