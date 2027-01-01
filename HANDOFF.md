@@ -301,6 +301,31 @@ What the program takes from Windows, and what happens when it is missing or chan
 - Not done: OCR, filling in forms, changing a PDF itself, a picture of the page, the letters of old Nudi and Baraha fonts, Japanese and Chinese
   fonts without a table of their letters, conditional formats and comments of a workbook in the PDF.
 
+## Narration and video (3.5.0)
+- `sound.*`: .wav files, the microphone (waveIn), playing (waveOut), the voices of Windows (SAPI, with the newer ones under `Speech_OneCore`). Always one channel,
+  48000 Hz, 16 bits. Each device has a thread that owns what it uses (`Shared`), so one that does not answer is left behind. `Cleaned` cuts silence and key clicks at
+  both ends, makes pauses of more than 1.5 seconds shorter and the loudness even; the files themselves stay as they were recorded. `Gone` is what it took out, so
+  that a moment in the one can be found in the other (points that appear, Backspace while listening).
+- Backspace while recording (`Recorder::Back`): the file is cut at the pause before the last words (`WordsBefore`: 300 ms without sound), its last 3 seconds are played,
+  and it goes on after the tone. The microphone stays open meanwhile and is not listened to. `Start` with `before` does the same with a recording from before.
+- `narration.*`: `PartsOf` divides the title and the notes (without notes the texts of the slide) into what is said in one go. `Store` is the folder
+  "Talk - narration" with one .wav for each part and `narration.txt`, which holds the words of each. A recording belongs to a part when the words are the same, so
+  a change in the notes opens only the changed sentences. A slide is known by its number in presentation.xml, which stays when it moves; `Deck::keepIds` keeps new
+  slides from getting the number of a deleted one. A recording is written down as `going` before it begins, and found again after a crash.
+- The microphone is opened first; when it delivers, the screen reader is stopped (`HushSpeech`), the tone is played, and only then is anything kept. During a recording the
+  window changes nothing that a screen reader would read, takes no other keys and has no menu (`kAskMenu`); in another window it pauses.
+- `narrui.*`: the window for recording (Ctrl+F5), its settings, the questions before a video (Ctrl+Shift+F5), and `RunWork`: work on a thread with a window that
+  tells how far it is. When Escape is pressed and the work does not end in 8 seconds, it is left behind.
+- The whole slide in one go (B, `WHOLE_SLIDE`): a read-only text box in place of the list, so that a braille display can go on in it line by line; NVDA moves the cursor
+  then and says nothing. The cursor is written down with its time (`lines_at`), so that Backspace brings the display back to the line of the mistake. Up and Down
+  are let through while recording, and hushed (`HushSoon`).
+- `TellAndGo`: the message first and the next line of the list 150 ms later, so that NVDA reads them in this order.
+- `video.*`: pictures (NV12, BT.709) and sound go to the Sink Writer of Media Foundation, H.264 Main and AAC, 10 pictures a second. It is loaded at run time:
+  editions of Windows with N in their name have none, and the program must start there. `Look` reads the finished file by itself. The video is made as `x.mp4.part.mp4`
+  and gets its name at the end. `DrawSlide` runs on that thread with a copy of the presentation, letters without colored edges (`g_smoothText`).
+- `--test-microphone file.wav` takes the place of the microphone, for the self-test (`narrtest.cpp`) and for tries with NVDA on a computer without one.
+- Not done: the narration inside the .pptx (PowerPoint's own recordings are not read or written), transitions, sound and video objects of the slides.
+
 ## Old files, passwords and quick work (3.0.0)
 - `oldopen.*` `OpenOffice` is the one way a file is opened: a ZIP as it is, a locked file (`oldlock.cpp`: agile, standard, RC4, CryptoAPI) after asking for
   its password, an old binary file turned into the parts of a new one in memory (`docfile.cpp`, `xlsfile.cpp`, `pptfile.cpp`; `webfile.cpp` for tables that

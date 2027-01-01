@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "narration.h"
 #include "slides.h"
 
 extern HWND g_slideWin, g_slideList, g_objList, g_slideText;
@@ -22,6 +23,7 @@ bool SlideKeys(MSG* msg);         // the message loop: shortcuts of this window
 void SlideCommand(int id);
 bool SaveDeckTo(const std::wstring& path);
 void CloseDeckWindow();
+nar::Script ScriptOf(int slide);  // what is to be said on it
 int SlideNow();
 int ObjectNow();                  // pp::kNotes for the speaker notes
 void GoToObject(int slide, int obj);

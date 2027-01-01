@@ -17,6 +17,7 @@ struct TextSink {  // gets the texts of a slide instead of the picture (saving a
     virtual ~TextSink() {}
 };
 extern thread_local TextSink* g_textSink;
+extern thread_local bool g_smoothText;   // letters without the colored edges that are made for flat screens (for a video)
 double TextHeight(const Deck& d, const TextAt& a, double scale = 1, double lineCut = 0, bool full = true);  // EMU, with the margins
 void Fit(Deck& d, const TextAt& a);      // after a change of the text: shrinks it or lets its box grow, as PowerPoint does
 

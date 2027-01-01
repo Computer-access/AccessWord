@@ -70,6 +70,11 @@ F1 lists its keys.
 - Pictures with a description, tables, charts, shapes, text boxes, links, speaker notes, layouts, colors, transitions, slide numbers and footers.
 - Check Slides (F7) tells what a sighted person would notice: text that does not fit, small letters, weak colors.
 - Slide show (F5) that reads each slide, line by line if you like, with your notes. Points can appear one after another (Ctrl+Shift+A).
+- Record what you say to each slide (Ctrl+F5) and make a video of it (Ctrl+Shift+F5). The title and the notes are read to you sentence by
+  sentence; Space records, Space ends, and the next one is read. The screen reader is silent while you record. A sentence can be heard again and
+  recorded again, and what you recorded stays when the program is closed. With a braille display the whole slide can be read in one go, and Backspace
+  takes back a mistake while you go on. A voice of the computer can read what you do not want to say yourself.
+  The video is an .mp4 file for any player, phone or website.
 - Comments (Shift+F2), the data of charts (Ctrl+Shift+F8), printing of slides, notes, handouts or the text alone (Ctrl+P).
 - Other animations, SmartArt, videos, macros and everything else it does not change stay in the file.
 
