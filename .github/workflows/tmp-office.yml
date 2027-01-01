@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: bigdo, editor: own, look: usual}, {steps: sel, editor: windows, look: autolang, synth: AutoLang}]}
+      matrix: {include: [{steps: bigdo2, editor: own, look: usual}, {steps: bigdo, editor: own, look: autolang, synth: AutoLang}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

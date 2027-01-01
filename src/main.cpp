@@ -2818,6 +2818,8 @@ static bool AtTop(const std::wstring& t, LONG c, bool line) {
     return line ? CaretLine() == 0 : c == 0;
 }
 
+static bool TellsSelected();  // does the screen reader say that the text is selected?
+
 // The selection goes on to a place on another page.
 static void SelectOverTo(int page, LONG to, bool toEnd) {
     CHARRANGE cr;
@@ -2847,7 +2849,7 @@ static void SelectOverTo(int page, LONG to, bool toEnd) {
     bool more = (old.block == from.block && old.off == from.off) || down == (old.block > from.block || (old.block == from.block && old.off > from.off));
     if (toEnd) {
         // "selected" is for the screen reader to say, or it is heard twice
-        Speak(std::wstring(ReadsLooks(g_edit) ? L"To the " : L"Selected to the ") + (down ? L"end" : L"beginning") + L" of the document" + (g_all.on ? L", " + AllPagesWord().substr(17) : L", on " + PageWord(page)) + L".");
+        Speak(std::wstring(TellsSelected() ? L"To the " : L"Selected to the ") + (down ? L"end" : L"beginning") + L" of the document" + (g_all.on ? L", " + AllPagesWord().substr(17) : L", on " + PageWord(page)) + L".");
         return;
     }
     passed = down ? passed + (g_doc.blocks[g_doc.PageBegin(page)].First().cont ? L"" : L" ") + t.substr(0, to) : t.substr(to) + (down || !g_doc.blocks[g_doc.PageEnd(page)].First().cont ? L" " : L"") + passed;
@@ -3014,7 +3016,7 @@ static void SelectAllCommand() {
         SpeakAfterDialog(PageWord(g_page) + (ReadsLooks(g_edit) ? L"." : L" selected."));  // the screen reader says the rest
     } else if (r == IDC_SELALL_ALL) {
         SelectAllPages(caret);
-        SpeakAfterDialog(Capital(AllPagesWord()) + (ReadsLooks(g_edit) ? L"." : L" selected."));
+        SpeakAfterDialog(Capital(AllPagesWord()) + (TellsSelected() ? L"." : L" selected."));
     }
 }
 
@@ -5786,6 +5788,7 @@ static std::wstring PageText(int page) {  // as the editor shows it
     return s;
 }
 static struct DocText : TextSource {
+    static constexpr size_t kMost = 4000000;  // selected letters that are told to a screen reader
     std::wstring t, raw;
     std::vector<size_t> begin;  // of each page in t, and the end
     int page = -1;
@@ -5852,10 +5855,15 @@ static struct DocText : TextSource {
         a = begin[page] + std::min(len, (size_t)r.cpMin);
         b = begin[page] + std::min(len, (size_t)r.cpMax);  // a Rich Edit can select one sign more than the text has
         if (!g_all.on) return;
-        if (!g_all.part) { a = 0; b = t.size(); return; }
-        size_t from = Global(g_all.from), to = begin[page] + g_all.caret;
-        a = std::min(from, to);
-        b = std::max(from, to);
+        size_t at = a;
+        if (!g_all.part) { a = 0; b = t.size(); }
+        else {
+            size_t from = Global(g_all.from), to = at = begin[page] + g_all.caret;
+            a = std::min(from, to);
+            b = std::max(from, to);
+        }
+        // Windows does not pass on so long a text, and the screen reader would ask for it again with every key. Doc says what is selected, see TellsSelected.
+        if (b - a > kMost) a = b = at;
     }
     void Select(size_t a, size_t b) override {
         Text();
@@ -6089,6 +6097,12 @@ static struct DocText : TextSource {
         return begin[page] + (size_t)SendMessageW(g_edit, EM_CHARFROMPOS, 0, (LPARAM)&p);
     }
 } g_docText;
+static bool TellsSelected() {
+    size_t a, b;
+    if (!ReadsLooks(g_edit)) return false;
+    g_docText.Selection(a, b);
+    return b > a;
+}
 
 // To hear how a letter looks, NVDA selects it, asks for the format of the selection and selects again what was
 // selected before. It does so after each word that is typed. A letter that the user types in between would
