@@ -1,0 +1,48 @@
+!say ---- big, everything else
+!fast doc build\test\big.docx
+!mem
+!tim ctrl+shift+g
+'4000
+!tim enter
+!lat down 15
+!tim pgdn
+!tim shift+pgdn
+!tim right
+!tim ctrl+f
+'KO736ty
+!tim enter
+!tim esc
+!tim ctrl+shift+w
+!tim ctrl+w
+!tim ctrl+shift+end
+!mark
+!tim ctrl+home
+!log 60
+!tim ctrl+a
+!tim a
+!tim ctrl+c
+!mem
+!tim right
+!tim ctrl+a
+!tim a
+!tim delete
+!tim ctrl+z
+!mem
+!tim ctrl+end
+!tim enter
+'end
+!tim ctrl+v
+!tim ctrl+z
+!tim ctrl+s
+!tim ctrl+h
+'aldjk
+!tim tab
+'word
+!tim alt+a
+!tim enter
+!tim esc
+!tim ctrl+home
+!tim f7
+!tim esc
+!mem
+!kill

@@ -159,6 +159,12 @@ def openraw2(rest):
         if m and re.search("Speaking|FOCUS|gainFocus|Input:|FOREGROUND|freeze", n) and "Adding" not in n: o.append((m.group(3), "NVDA " + n[:190]))
     for l in open("trace.txt", encoding="utf-8", errors="replace"): o.append((l[:12], "          APP " + l[13:].strip()))
     for x in sorted(o): print("   ", *x, flush=True)
+def tim(rest):  # one key: when is the first and the last thing said, and how long does the window not answer
+    b = len(read()); c0 = procs(); h = u.GetForegroundWindow(); key(rest); t = time.time(); worst = 0; r = ctypes.c_size_t()
+    while time.time() - t < 1.5 or (worst > 1000 and time.time() - t < 20 and len(read()) == b):
+        a = time.time(); u.SendMessageTimeoutW(u.GetForegroundWindow(), 0, 0, 0, 2, 30000, ctypes.byref(r)); worst = max(worst, 1000 * (time.time() - a)); time.sleep(0.01)
+    time.sleep(0.5); c1 = procs(); v = latency(read()[b:])
+    print(f"TIM {rest:18} said {v}  window busy at most {worst:.0f} ms  CPU app {1000*(c1['app']-c0['app']):.0f}  -> {said()[:230]}", flush=True)
 def raw(rest):  # what NVDA's log has, with the times
     combo, n, gap = (rest.split() + ["0.4"])[:3]
     a = len(read())
@@ -192,6 +198,8 @@ def run(line):
         app = subprocess.Popen([EXES[which]] + (["--editor", os.environ["EDITOR_ARG"]] if os.environ.get("EDITOR_ARG") else []) + [os.path.abspath(a) if a.startswith("build") else a for a in rest.split()]); time.sleep(4); print("!start", rest, "->", said(), flush=True)
     elif c == "windows": windows()
     elif c == "lat": lat(rest)
+    elif c == "tim": tim(rest)
+    elif c == "mem": print("MEM", [(p.info["name"], p.memory_info().rss // 1048576) for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower().startswith("accessible")], flush=True)
     elif c == "idle": idle(rest)
     elif c == "raw": raw(rest)
     elif c == "openraw2": openraw2(rest)
