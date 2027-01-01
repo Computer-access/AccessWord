@@ -30,3 +30,28 @@ def make(path,pages):
             im=Image.effect_noise((1200,800),60).convert("RGB"); b=io.BytesIO(); im.save(b,"PNG"); b.seek(0); d.add_picture(b,width=Inches(4))
     d.save(path)
 make(sys.argv[1]+"/p10.docx",6); make(sys.argv[1]+"/p50.docx",34); make(sys.argv[1]+"/p200.docx",130)
+
+def table(path):
+    d=Document(); t=d.add_table(rows=220,cols=5); t.style='Table Grid'
+    for r in t.rows:
+        for c in r.cells: c.text=words(random.choice([K,E]),5)
+    d.save(path)
+def one(path):
+    d=Document()
+    for p in range(5):
+        q=d.add_paragraph(words([K,S,E,K,E][p],900)); q.style.font.name='Nirmala UI'
+    d.save(path)
+def runs(path):
+    d=Document()
+    for p in range(70):
+        q=d.add_paragraph()
+        for i in range(45):
+            r=q.add_run(random.choice([K,E,S][p%3])+" "); r.bold=i%3==0; r.italic=i%4==1; r.font.size=Pt(11+i%3); r.font.name=['Nirmala UI','Tunga','Arial Unicode MS'][i%3]; r.font.color.rgb=RGBColor(i*5,0,90)
+    d.save(path)
+def photos(path):
+    d=Document()
+    for p in range(10):
+        for i in range(3): d.add_paragraph(words([K,E,S][i],45))
+        im=Image.effect_noise((4000,3000),60).convert("RGB"); b=io.BytesIO(); im.save(b,"JPEG",quality=90); b.seek(0); d.add_picture(b,width=Inches(5))
+    d.save(path)
+table(sys.argv[1]+"/table10.docx"); one(sys.argv[1]+"/one10.docx"); runs(sys.argv[1]+"/runs10.docx"); photos(sys.argv[1]+"/photos10.docx")

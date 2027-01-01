@@ -1,45 +1,112 @@
 !say ---- p10
 !fast doc build\test\p10.docx
-!lat down 15
-!lat up 15
-!lat right 15
-!lat ctrl+right 15
-!lat ctrl+down 12
-!lat ctrl+up 12
-!lat shift+down 10
-!lat ctrl+pgdn 6 0.8
-!lat down 15
-!lat a 10
-!lat down 10
-!lat backspace 10
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
+!kill
+!say ---- photos10
+!fast doc build\test\photos10.docx
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
+!kill
+!say ---- table10
+!fast doc build\test\table10.docx
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
+!kill
+!say ---- one10
+!fast doc build\test\one10.docx
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
+!kill
+!say ---- runs10
+!fast doc build\test\runs10.docx
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
 !kill
 !say ---- p50
 !fast doc build\test\p50.docx
-!lat down 15
-!lat up 15
-!lat right 15
-!lat ctrl+right 15
-!lat ctrl+down 12
-!lat ctrl+up 12
-!lat shift+down 10
-!lat ctrl+pgdn 6 0.8
-!lat down 15
-!lat a 10
-!lat down 10
-!lat backspace 10
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
 !kill
 !say ---- p200
 !fast doc build\test\p200.docx
-!lat down 15
-!lat up 15
-!lat right 15
-!lat ctrl+right 15
-!lat ctrl+down 12
-!lat ctrl+up 12
-!lat shift+down 10
-!lat ctrl+pgdn 6 0.8
-!lat down 15
-!lat a 10
-!lat down 10
-!lat backspace 10
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
 !kill

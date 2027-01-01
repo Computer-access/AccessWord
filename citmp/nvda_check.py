@@ -51,7 +51,7 @@ class SynthDriver(Base):
 	def cancel(self): self.n += 1
 	def pause(self, switch): pass
 """
-LOOK = {"slides": "[development]\n\tenableScratchpadDir = True\n[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "slideu": "[development]\n\tenableScratchpadDir = True\n", "usual": "", "on": "[documentFormatting]\n\tfontAttributeReporting = 1\n", "single": "[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "say": "[development]\n\tenableScratchpadDir = True\n", "multi": "[documentNavigation]\n\tparagraphStyle = MULTI_LINE_BREAK\n", "off": "[documentFormatting]\n\treportHeadings = False\n\treportLinks = False\n"}[os.environ.get("LOOK", "usual")]
+LOOK = {"slides": "[development]\n\tenableScratchpadDir = True\n[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "slideu": "[development]\n\tenableScratchpadDir = True\n", "usual": "", "braille": "[brailleViewer]\n\tshowBrailleViewerAtStartup = True\n[documentFormatting]\n\tfontAttributeReporting = 3\n\treportFontName = True\n\treportFontSize = True\n\treportColor = True\n\treportAlignment = True\n\treportSpellingErrors2 = 3\n\treportPage = True\n", "on": "[documentFormatting]\n\tfontAttributeReporting = 1\n", "single": "[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "say": "[development]\n\tenableScratchpadDir = True\n", "multi": "[documentNavigation]\n\tparagraphStyle = MULTI_LINE_BREAK\n", "off": "[documentFormatting]\n\treportHeadings = False\n\treportLinks = False\n"}[os.environ.get("LOOK", "usual")]
 cfg = os.path.abspath("nvdacfg"); os.makedirs(cfg, exist_ok=True)
 open(cfg + r"\nvda.ini", "w").write("schemaVersion = 13\n[general]\n\tshowWelcomeDialogAtStartup = False\n\tsaveConfigurationOnExit = False\n[update]\n\taskedAllowUsageStats = True\n\tautoCheck = False\n[speech]\n\tsynth = " + os.environ.get("SYNTH", "silence") + "\n[keyboard]\n\tspeakTypedCharacters = 0\n" + LOOK)
 os.makedirs(cfg + r"\scratchpad\synthDrivers", exist_ok=True)
@@ -106,14 +106,23 @@ def latency(part):
             last = round(1000 * (c - t))
     if t is not None: o.append((first, last))
     return o
+import psutil
+def procs(): return {n: sum((sum(p.cpu_times()[:2]) for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower() == x), 0.0) for n, x in (("app", os.path.basename(EXES[NOW[0]]).lower()), ("nvda", "nvda.exe"))}
+NOW = ["doc"]
 def lat(rest):
-    combo, n, gap = (rest.split() + ["0.45"])[:3]
-    a = len(read())
+    combo, n, gap = (rest.split() + ["0.25"])[:3]
+    a = len(read()); c0 = procs()
     for i in range(int(n)): key(combo); time.sleep(float(gap))
-    time.sleep(1.5)
+    time.sleep(1.2)
+    c1 = procs()
     v = latency(read()[a:]); said()
     f = sorted(x[0] for x in v if x[0] is not None); l = sorted(x[1] for x in v if x[1] is not None)
-    print(f"LAT {combo:16} keys {n:>3} silent {sum(x[0] is None for x in v)}  first: median {f[len(f)//2] if f else '-'} max {f[-1] if f else '-'}   last: median {l[len(l)//2] if l else '-'} max {l[-1] if l else '-'}   {[x[0] for x in v][:14]}", flush=True)
+    print(f"LAT {combo:14} {n:>3} silent {sum(x[0] is None for x in v):2}  first: {f[len(f)//2] if f else '-':>4} max {f[-1] if f else '-':>4}   last: {l[len(l)//2] if l else '-':>4} max {l[-1] if l else '-':>4}   CPU per key: app {1000*(c1['app']-c0['app'])/int(n):6.1f} nvda {1000*(c1['nvda']-c0['nvda'])/int(n):6.1f}", flush=True)
+def idle(secs):  # what the program does when nobody presses a key
+    o = []
+    for i in range(int(float(secs))):
+        c0 = procs(); time.sleep(1); c1 = procs(); o.append(round(1000 * (c1["app"] - c0["app"])))
+    print("IDLE app CPU ms in each second:", o, flush=True)
 def title():
     b = ctypes.create_unicode_buffer(300); u.GetWindowTextW(u.GetForegroundWindow(), b, 300); return b.value
 def windows():
@@ -130,8 +139,9 @@ def run(line):
         app = subprocess.Popen([EXES[which]] + (["--editor", os.environ["EDITOR_ARG"]] if os.environ.get("EDITOR_ARG") else []) + [os.path.abspath(a) if a.startswith("build") else a for a in rest.split()]); time.sleep(4); print("!start", rest, "->", said(), flush=True)
     elif c == "windows": windows()
     elif c == "lat": lat(rest)
+    elif c == "idle": idle(rest)
     elif c == "fast":  # open and go on at once, as people do
-        which, _, more = rest.partition(" ")
+        which, _, more = rest.partition(" "); NOW[0] = which
         a = len(read()); t0 = time.time()
         app = subprocess.Popen([EXES[which]] + (["--editor", os.environ["EDITOR_ARG"]] if os.environ.get("EDITOR_ARG") else []) + [os.path.abspath(more)])
         while time.time() - t0 < 90 and os.path.basename(more) not in title(): time.sleep(0.02)

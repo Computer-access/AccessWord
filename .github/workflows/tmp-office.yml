@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: lat, editor: windows, look: usual}, {steps: lat, editor: own, look: usual}, {steps: latother, editor: windows, look: usual}]}
+      matrix: {include: [{steps: lat, editor: windows, look: usual}, {steps: lat, editor: windows, look: braille}, {steps: lat, editor: own, look: braille}, {steps: latother, editor: windows, look: braille}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -51,7 +51,7 @@ jobs:
           python tests\make_powerpoint_like.py build\test
           python tests\make_pdf_like.py build\test
           python citmp\edge_docs.py build\edge
-          python -m pip install -q python-docx pillow
+          python -m pip install -q python-docx pillow psutil
           python ciperf\gen.py build\test
           copy ciperf\*.xlsx build\test
           python -c "open('build/long.txt','w').write(''.join(f'Line {i}\n' for i in range(1,201)))"
