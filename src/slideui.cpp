@@ -58,7 +58,7 @@ static std::wstring g_what, g_with;
 static bool g_case;
 static struct { std::shared_ptr<Deck> deck; int slide = 0; std::vector<int> way; DWORD seq = 0; } g_clip;  // way empty: a whole slide
 
-static const UINT_PTR kLater = 1, kLists = 2, kPicture = 3;
+static const UINT_PTR kLater = 1, kLists = 2, kPicture = 3, kChosen = 4;
 static const int kIds[3] = {801, 802, 803};
 
 // ---------------------------------------------------------------- speech and messages
@@ -252,6 +252,16 @@ static void FillText(bool keep = false) {
     g_next.on = false;
     if (can && g_o != kNotes && g_r < 0) g_scale = g_deck.Frame(Here()).scale; else g_scale = 1;
 }
+// The slide that an arrow went to in the list. A screen reader asks for its name at once, so the rest of the window follows a moment later, or
+// as soon as something else is done.
+static int g_chosen = -1;
+static void Chosen() {
+    if (g_chosen < 0) return;
+    int s = g_chosen;
+    g_chosen = -1;
+    KillTimer(g_slideWin, kChosen);
+    if (s != g_s && s < g_deck.Count()) GoToObject(s, 0);
+}
 static void Picture() { SetTimer(g_slideWin, kPicture, g_autoTest ? 1000000 : 120, nullptr); }
 static void Labels() { SetWindowTextW(g_label[1], (L"Objects on slide " + std::to_wstring(g_s + 1)).c_str()); }
 static void Refresh(bool keepText = false) {
@@ -273,6 +283,7 @@ static void EndTyping() { g_typedAt = (size_t)-1; g_deck.EndTyping(); }
 static void FocusOn(HWND h) { if (GetFocus() == h) return; SetFocus(h); g_listReads = h != g_slideText && !g_autoTest; }
 
 void GoToObject(int s, int o) {
+    g_chosen = -1;
     EndTyping();
     if (s != g_s || o != g_o) g_r = g_c = -1;
     g_s = s;
@@ -394,7 +405,7 @@ static void TakeTyping() {
     std::wstring f = FitWords();
     if (!f.empty()) SayAfter(f);
 }
-static void ListsNow() { KillTimer(g_slideWin, kLists); SyncSlides(); SyncObjects(); }
+static void ListsNow() { Chosen(); KillTimer(g_slideWin, kLists); SyncSlides(); SyncObjects(); }
 
 static void UndoRedo(bool undo) {
     EndTyping();
@@ -2190,6 +2201,7 @@ static void BackspaceNow();
 void SlideCommand(int id) {
     if (!g_slideWin) return;
     BackspaceNow();
+    Chosen();
     g_afterDialog = g_listReads = false;
     if (g_show) EndShow();
     if (id != IDP_KEYS && id != IDP_ABOUT) ListsNow();
@@ -2387,6 +2399,7 @@ void ObjectMenu(POINT p) {  // the list of objects, and the picture of the slide
     m.Show(g_slideWin, p);
 }
 static void ListMenu(HWND list, const POINT* at) {
+    Chosen();
     ListsNow();
     Awake();
     POINT p;
@@ -2407,6 +2420,7 @@ static LRESULT CALLBACK ListProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     POINT mouse;
     if (ContextAsk ask = AsksMenu(h, m, w, l, mouse)) { if (ask != CA_MINE) ListMenu(h, ask == CA_MOUSE ? &mouse : nullptr); return 0; }
     bool slides = h == g_slideList;
+    if (m == WM_KILLFOCUS || m == WM_LBUTTONDOWN || (m == WM_KEYDOWN && !(w >= VK_PRIOR && w <= VK_DOWN) && w != VK_CONTROL && w != VK_SHIFT)) Chosen();
     if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS | DLGC_WANTARROWS;
     if (m == WM_SETFOCUS && !g_autoTest) { g_asleep = h; Picture(); return 0; }
     if (m == WM_KILLFOCUS && g_asleep == h) { g_asleep = nullptr; return 0; }
@@ -2853,13 +2867,14 @@ static LRESULT CALLBACK DeckProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         return 0;
     case WM_TIMER:
+        if (w == kChosen) Chosen();
         if (w == kLists) ListsNow();
         if (w == kPicture) { KillTimer(h, kPicture); InvalidateRect(g_view, nullptr, FALSE); }
         if (w == kLater) { KillTimer(h, kLater); std::wstring s; s.swap(g_later); if (!s.empty()) SendSpeech(s, false); }
         return 0;
     case WM_COMMAND:
         if (l) {
-            if ((HWND)l == g_slideList && HIWORD(w) == LBN_SELCHANGE) { int s = (int)SendMessageW(g_slideList, LB_GETCURSEL, 0, 0); if (s >= 0 && s != g_s) { GoToObject(s, 0); if (g_autoTest) g_lastSpoken = SlideName(s); } }
+            if ((HWND)l == g_slideList && HIWORD(w) == LBN_SELCHANGE) { int s = (int)SendMessageW(g_slideList, LB_GETCURSEL, 0, 0); if (s >= 0 && g_autoTest) { if (s != g_s) { GoToObject(s, 0); g_lastSpoken = SlideName(s); } } else if (s >= 0) { g_chosen = s; SetTimer(h, kChosen, 60, nullptr); } }
             if ((HWND)l == g_objList && HIWORD(w) == LBN_SELCHANGE) { int o = (int)SendMessageW(g_objList, LB_GETCURSEL, 0, 0); if (o >= 0) { GoToObject(g_s, o == (int)g_objNames.size() - 1 ? kNotes : o); if (g_autoTest) g_lastSpoken = g_objNames[o]; } }
             if ((HWND)l == g_slideText && HIWORD(w) == EN_CHANGE) { TakeTyping(); TextWasChanged(g_slideText); }
             if (HIWORD(w) == LBN_SETFOCUS || (HWND)l == g_slideText) Picture();
@@ -2917,7 +2932,8 @@ void DeckWasKept(const std::wstring& path) {
 void CloseDeckWindow() {
     if (g_show) { HWND s = g_show; g_show = nullptr; DestroyWindow(s); }
     HWND h = g_slideWin;
-    for (UINT_PTR t : {kLater, kLists, kPicture}) KillTimer(h, t);
+    for (UINT_PTR t : {kLater, kLists, kPicture, kChosen}) KillTimer(h, t);
+    g_chosen = -1;
     g_later.clear();
     g_filling = true;
     g_slideWin = g_slideList = g_objList = g_slideText = g_view = g_bar = g_label[0] = g_label[1] = g_label[2] = nullptr;

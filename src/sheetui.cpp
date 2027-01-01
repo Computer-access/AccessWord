@@ -3113,6 +3113,8 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_lines = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL, 0, 0, 0, 0, h, (HMENU)(UINT_PTR)kLines, g_inst, nullptr);
         SetWindowPos(g_lines, g_nameBox, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         g_grid = CreateWindowExW(0, L"AccessibleOfficeCells", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP, 0, 0, 0, 0, h, nullptr, g_inst, nullptr);
+        // Never seen. When NVDA gets no answer about the cells in time, it takes a window without children for a picture of text and reads all of it.
+        CreateWindowExW(0, L"STATIC", L"", WS_CHILD, 0, 0, 0, 0, g_grid, nullptr, g_inst, nullptr);
         g_bookStatus = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0, 0, 0, h, nullptr, g_inst, nullptr);
         SendMessageW(g_line, EM_SETLIMITTEXT, 32767, 0);
         SendMessageW(g_lines, EM_SETLIMITTEXT, 65534, 0);
