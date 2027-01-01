@@ -1,0 +1,45 @@
+!say ---- p10
+!fast doc build\test\p10.docx
+!lat down 15
+!lat up 15
+!lat right 15
+!lat ctrl+right 15
+!lat ctrl+down 12
+!lat ctrl+up 12
+!lat shift+down 10
+!lat ctrl+pgdn 6 0.8
+!lat down 15
+!lat a 10
+!lat down 10
+!lat backspace 10
+!kill
+!say ---- p50
+!fast doc build\test\p50.docx
+!lat down 15
+!lat up 15
+!lat right 15
+!lat ctrl+right 15
+!lat ctrl+down 12
+!lat ctrl+up 12
+!lat shift+down 10
+!lat ctrl+pgdn 6 0.8
+!lat down 15
+!lat a 10
+!lat down 10
+!lat backspace 10
+!kill
+!say ---- p200
+!fast doc build\test\p200.docx
+!lat down 15
+!lat up 15
+!lat right 15
+!lat ctrl+right 15
+!lat ctrl+down 12
+!lat ctrl+up 12
+!lat shift+down 10
+!lat ctrl+pgdn 6 0.8
+!lat down 15
+!lat a 10
+!lat down 10
+!lat backspace 10
+!kill

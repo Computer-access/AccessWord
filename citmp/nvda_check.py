@@ -92,6 +92,30 @@ print("start", said()[:300])
 app = None
 MARK = [0]
 EXES = {k: os.path.abspath("build\\" + v + ".exe") for k, v in dict(doc="AccessibleDoc", sheet="AccessibleSheet", slide="AccessibleSlide", pdf="AccessiblePDF").items()}
+def clock(x): h, m, r = x.split(":"); return int(h) * 3600 + int(m) * 60 + float(r)
+def latency(part):
+    """from each key to the first and the last thing said before the next key, in ms"""
+    o = []; t = None; first = last = None
+    for m in re.finditer(r"^IO - (inputCore\.InputManager\.executeGesture|speech\.speech\.speak) \((\d+:\d+:[\d.]+)\)", part, re.M):
+        c = clock(m.group(2))
+        if m.group(1).startswith("input"):
+            if t is not None: o.append((first, last))
+            t = c; first = last = None
+        elif t is not None:
+            if first is None: first = round(1000 * (c - t))
+            last = round(1000 * (c - t))
+    if t is not None: o.append((first, last))
+    return o
+def lat(rest):
+    combo, n, gap = (rest.split() + ["0.45"])[:3]
+    a = len(read())
+    for i in range(int(n)): key(combo); time.sleep(float(gap))
+    time.sleep(1.5)
+    v = latency(read()[a:]); said()
+    f = sorted(x[0] for x in v if x[0] is not None); l = sorted(x[1] for x in v if x[1] is not None)
+    print(f"LAT {combo:16} keys {n:>3} silent {sum(x[0] is None for x in v)}  first: median {f[len(f)//2] if f else '-'} max {f[-1] if f else '-'}   last: median {l[len(l)//2] if l else '-'} max {l[-1] if l else '-'}   {[x[0] for x in v][:14]}", flush=True)
+def title():
+    b = ctypes.create_unicode_buffer(300); u.GetWindowTextW(u.GetForegroundWindow(), b, 300); return b.value
 def windows():
     out = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Process AccessibleDoc, AccessibleSheet, AccessibleSlide, AccessiblePDF -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + ' [' + $_.MainWindowTitle + ']' }"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     h = u.GetForegroundWindow(); b = ctypes.create_unicode_buffer(300); u.GetWindowTextW(h, b, 300)
@@ -105,6 +129,17 @@ def run(line):
         else: which = "doc"
         app = subprocess.Popen([EXES[which]] + (["--editor", os.environ["EDITOR_ARG"]] if os.environ.get("EDITOR_ARG") else []) + [os.path.abspath(a) if a.startswith("build") else a for a in rest.split()]); time.sleep(4); print("!start", rest, "->", said(), flush=True)
     elif c == "windows": windows()
+    elif c == "lat": lat(rest)
+    elif c == "fast":  # open and go on at once, as people do
+        which, _, more = rest.partition(" ")
+        a = len(read()); t0 = time.time()
+        app = subprocess.Popen([EXES[which]] + (["--editor", os.environ["EDITOR_ARG"]] if os.environ.get("EDITOR_ARG") else []) + [os.path.abspath(more)])
+        while time.time() - t0 < 90 and os.path.basename(more) not in title(): time.sleep(0.02)
+        print(f"OPEN {more} {os.path.getsize(more)//1024} KB: title after {1000*(time.time()-t0):.0f} ms", flush=True)
+        b = len(read())
+        for i in range(12): key("down"); time.sleep(0.3)
+        time.sleep(4)
+        print("FAST down", latency(read()[b:]), flush=True); said()
     elif c == "rclick":  # part of the width and height of the window in front
         r = w.RECT(); u.GetWindowRect(u.GetForegroundWindow(), ctypes.byref(r)); x, y = map(float, rest.split())
         u.SetCursorPos(int(r.left + (r.right - r.left) * x), int(r.top + (r.bottom - r.top) * y)); time.sleep(0.3)

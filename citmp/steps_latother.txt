@@ -1,0 +1,37 @@
+!say ---- excel_sample.xlsx
+!fast sheet build\test\excel_sample.xlsx
+!lat down 10
+!lat right 6
+!lat ctrl+home 4
+!lat shift+down 8
+!lat ctrl+pgdn 3
+!kill
+!say ---- excel_big.xlsx
+!fast sheet build\test\excel_big.xlsx
+!lat down 15
+!lat right 10
+!lat ctrl+end 2
+!lat ctrl+home 3
+!lat shift+down 10
+!lat ctrl+down 4
+!kill
+!say ---- powerpoint_sample.pptx
+!fast slide build\test\powerpoint_sample.pptx
+!lat down 4
+!lat enter 1
+!lat down 3
+!lat enter 1
+!lat down 6
+!lat right 8
+!lat ctrl+right 6
+!lat a 6
+!kill
+!say ---- pdf_journal.pdf
+!fast pdf build\test\pdf_journal.pdf
+!lat down 15
+!lat right 10
+!lat ctrl+right 10
+!lat ctrl+down 10
+!lat ctrl+pgdn 4
+!lat down 10
+!kill
