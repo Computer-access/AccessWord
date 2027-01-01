@@ -1,4 +1,4 @@
-# Accessible Office 3.6.0 – handoff
+# Accessible Office 3.7.0 – handoff
 
 Accessible Office is the name of the program; its four programs are Doc (documents), Sheet (workbooks), Slide (presentations) and PDF (a reader).
 Up to 3.0.0 `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and ProductName had the first name, AccessWord.
@@ -59,6 +59,10 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   word Contents. `Put` replaces it, `Number` writes the pages after `FlowPages`.
 - Sheet: `PointKey` and `FixReference` (sheetui.cpp) while a formula is written in the line box; `g_tabs` for Enter after Tab. `bookmore.cpp` has the
   parts of styles, links, lists of values, hiding, sheets and `Series`. A number read from .csv keeps its writing in `Cell::str` (`CsvText`).
+- Sheet, data validation (3.7.0): `Validation` in `Sheet::checks` is read from `dataValidations` and from Excel's extension list (a list on another sheet).
+  `SetRule`, `CutRules`, `AddRule`, `RulesOf` (bookmore.cpp) write the XML at once; a formula is kept for the first cell of its range and moved for the others.
+  `RuleBroken` decides, `KeepBroken` (sheetui.cpp) asks or stops, `RuleDialog` (sheetdlg.cpp) is the dialog; the self-test gives it one line of text.
+- Sheet, keys: `Target` says where a moving key goes, for the cells, the selection and the line box; `g_first` is the cell where a selection began.
 - Slide: `Deck::SetFeet`, `Renumber` after every change of the order of slides, `SetFill`.
 
 ## Build and test

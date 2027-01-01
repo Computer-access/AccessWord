@@ -283,6 +283,7 @@ private:
     int BorderWith(int border, int value);
     void PutTail(Sheet& sh, const std::string& name, const std::string& el);
     void CutRules(Sheet& sh, const std::vector<Area>& a);
+    std::vector<Validation> RulesOf(int s, const Area& a) const;  // the parts of the rules that lie in a
     void AddRule(Sheet& sh, const Validation& v);
     std::string GetTail(const Sheet& sh, const std::string& name) const;
     void DropRel(const std::string& part, const std::string& target);

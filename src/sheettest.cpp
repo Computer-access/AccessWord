@@ -705,6 +705,30 @@ static void TestRules(const std::wstring& dir) {
     std::wstring file = dir + L"\\rules_saved.xlsx";
     Check(SaveWorkbookTo(file) && OpenPath(file, true), L"a workbook with rules is saved and opened");
     Check(g_wb.RuleText(0, 4, 1) == L"a whole number from 5 to 99" && g_wb.RuleText(0, 5, 2) == L"=C6>B3 must be true" && g_wb.Choices(0, 6, 2).size() == 3 && g_wb.CheckAt(0, 1, 1)->prompt == L"In full years", L"the rules are in the file");
+    // one list leads to the next, and cells that are cut take their rules with them
+    CloseWorkbookWindow();
+    NewWorkbook();
+    Put(L"H1", L"Mysuru"); Put(L"H2", L"Mandya"); Put(L"I1", L"Karwar"); Put(L"I2", L"Ankola"); Put(L"I3", L"Kumta");
+    Put(L"A2", L"H1:H2"); Put(L"A3", L"I1:I3"); Put(L"C2", L"2");
+    Go(L"B2:B3");
+    rule(L"type=3;1==INDIRECT(A2)");
+    Check(g_wb.Choices(0, 1, 1).size() == 2 && g_wb.Choices(0, 2, 1).size() == 3 && g_wb.Choices(0, 2, 1)[1] == L"Ankola", L"a list that depends on the cell beside it: " + g_lastSpoken);
+    Go(L"B4");
+    rule(L"type=3;1==OFFSET($I$1,0,0,C2)");
+    Check(g_wb.Choices(0, 3, 1).size() == 2, L"a list as long as another cell says");
+    Go(L"B5");
+    rule(L"type=3;1==IF(C2=2,$H$1:$H$2,$I$1:$I$3)");
+    Check(g_wb.Choices(0, 4, 1).size() == 2, L"one of two lists");
+    Go(L"D2:D6");
+    rule(L"type=7;1==D2>C2");
+    Go(L"D3:D4");
+    SheetCommand(IDX_CUT);
+    Go(L"F10");
+    SheetCommand(IDX_PASTE);
+    Check(g_wb.RuleText(0, 9, 5) == L"=F10>C3 must be true" && g_wb.RuleText(0, 10, 5) == L"=F11>C4 must be true" && !g_wb.CheckAt(0, 2, 3) && !g_wb.CheckAt(0, 3, 3) && g_wb.RuleText(0, 1, 3) == L"=D2>C2 must be true" &&
+          g_wb.RuleText(0, 5, 3) == L"=D6>C6 must be true", L"cut cells take their rules along: " + g_wb.RuleText(0, 9, 5) + L", " + g_wb.RuleText(0, 5, 3));
+    SheetCommand(IDX_UNDO);
+    Check(!g_wb.CheckAt(0, 9, 5) && g_wb.RuleText(0, 3, 3) == L"=D4>C4 must be true", L"and back with undo");
     // as Excel writes them
     if (!OpenPath(dir + L"\\excel_rules.xlsx", true)) { Check(false, L"excel_rules.xlsx is missing: run tests\\make_excel_like.py"); return; }
     Go(L"B2");

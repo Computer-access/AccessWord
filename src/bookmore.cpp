@@ -327,24 +327,30 @@ void Workbook::SpreadRules(int s, const Area& from, const Area& to) {
     for (auto& n : add) AddRule(sh, n);
     LoadTail(sh);
 }
+std::vector<Validation> Workbook::RulesOf(int s, const Area& a) const {
+    std::vector<Validation> all;
+    for (auto& v : sheets[s].checks) {
+        Validation n = v;
+        n.on.clear();
+        for (auto& x : v.on) if (x.Meets(a)) n.on.push_back({std::max(x.r1, a.r1), std::max(x.c1, a.c1), std::min(x.r2, a.r2), std::min(x.c2, a.c2)});
+        if (n.on.empty()) continue;
+        Area was = FirstOf(v.on), now = FirstOf(n.on);
+        for (std::wstring* f : {&n.f1, &n.f2}) if (!f->empty() && (*f)[0] != L'"') *f = MoveFormula(*f, now.r1 - was.r1, now.c1 - was.c1);
+        all.push_back(n);
+    }
+    return all;
+}
 std::wstring Workbook::CopyRules(int from, const Area& a, int to, int r, int c) {
     if (sheets[to].isProtected) return L"";
     int dr = r - a.r1, dc = c - a.c1;
-    std::vector<Validation> add;
-    for (auto& v : sheets[from].checks) {
-        Validation n = v;
-        n.on.clear();
-        for (auto& x : v.on) if (x.Meets(a)) n.on.push_back({std::max(x.r1, a.r1) + dr, std::max(x.c1, a.c1) + dc, std::min(x.r2, a.r2) + dr, std::min(x.c2, a.c2) + dc});
-        if (n.on.empty()) continue;
-        Area was = FirstOf(v.on), now = FirstOf(n.on);
-        bool values = n.type == L"list" && !n.f1.empty() && n.f1[0] == L'"';
-        if (!values && !n.f1.empty()) n.f1 = MoveFormula(n.f1, now.r1 - was.r1, now.c1 - was.c1);
-        if (!n.f2.empty()) n.f2 = MoveFormula(n.f2, now.r1 - was.r1, now.c1 - was.c1);
-        add.push_back(n);
-    }
+    std::vector<Validation> add = RulesOf(from, a);
     Sheet& sh = sheets[to];
     CutRules(sh, {{r, c, a.r2 + dr, a.c2 + dc}});
-    for (auto& n : add) AddRule(sh, n);
+    for (auto& v : add) {
+        for (auto& x : v.on) { x.r1 += dr; x.r2 += dr; x.c1 += dc; x.c2 += dc; }
+        for (std::wstring* f : {&v.f1, &v.f2}) if (!f->empty() && (*f)[0] != L'"') *f = MoveFormula(*f, dr, dc);
+        AddRule(sh, v);
+    }
     LoadTail(sh);
     return L"";
 }

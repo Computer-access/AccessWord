@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.7.0
+- Doc, faster with a screen reader: @@
+- Sheet, keys as in Excel
+  - After a value was typed, Ctrl+Home, Ctrl+End, Home, Page Down, Page Up and Ctrl+arrows take it into the cell and go there. Before, they moved only
+    inside the typed text, so the first and the last cell were not reached.
+  - Selected cells: Enter and Tab go round in them, Ctrl+. to the next corner, Shift+Backspace keeps only this cell, Ctrl+A, Ctrl+Space and Shift+Space keep
+    the place. New: Ctrl+Shift+8 the filled cells around, Ctrl+Shift+Space the whole sheet, Ctrl+Backspace says the cell again, Alt+Page Down and Alt+Page Up 10 columns.
+  - Moving passes over hidden rows and columns.
+- Sheet, new: Data Validation (Data menu, and the menu of the Applications key) in place of the list of allowed values.
+  - Whole numbers, numbers, a list, dates, times, the length of a text or a formula; a hint that is said when the cursor comes to the cell; a message of your
+    own, which stops, warns or only informs.
+  - A list can depend on another cell (INDIRECT, OFFSET, IF). Rules go along when cells are copied, filled or cut. Rules made in Excel work too and are kept.
+
 ## 3.6.0
 - Slide, new: a video of the presentation with your own voice.
   - Record Narration (Ctrl+F5): the title and the speaker notes of each slide are read to you sentence by sentence. Space records after a short tone, Space

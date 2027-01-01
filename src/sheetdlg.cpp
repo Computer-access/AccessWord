@@ -395,7 +395,8 @@ static bool RulePart(const RuleChoice& d, int type, const std::wstring& typed, s
     if (t[0] == L'=') {
         auto k = Compile(t.substr(1), d.sheet, g_wb);
         if (!k->root || !k->cannot.empty()) { why = L"This formula does not work: " + t; return false; }
-        if (type == RT_LIST && k->refs.size() != 1 && !k->dynamic) { why = L"A list needs the cells that have its values, such as =Sheet2!A1:A5."; return false; }
+        Ref cells;
+        if (type == RT_LIST && !k->dynamic && !EvaluateCells(*k, {&g_wb, d.sheet, d.r, d.c}, cells)) { why = L"A list needs the cells that have its values, such as =Sheet2!A1:A5."; return false; }
         f = FileFormula(t.substr(1));
         return true;
     }

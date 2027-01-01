@@ -67,7 +67,7 @@ static void Status(const std::wstring& s) { if (g_bookStatus) SendMessageW(g_boo
 static int g_working;
 static bool g_focusWaits, g_fromMenu, g_told;
 static std::wstring g_onFocus, g_said;
-static const UINT_PTR kPlain = 2, kLineText = 3;
+static const UINT_PTR kPlain = 2, kLineText = 3, kShow = 4;
 
 static void SayAfter(const std::wstring& s);
 static void Say(const std::wstring& s, bool interrupt = true) {
@@ -282,16 +282,40 @@ static std::wstring SumWords(const Area& a) {
     return s;
 }
 
-static void ShowCursor2() {  // everything on the screen that shows where the cursor is
-    Scroll(g_r, g_c);
-    InvalidateRect(g_grid, nullptr, FALSE);
+// What the screen shows of the cursor and the selection, to draw only what a step changes: a screen full of cells takes long on a slow computer.
+static struct { int sheet = -1, top = 0, left = 0, r = 0, c = 0; Area a; } g_drawn;
+static void Redraw(const Area& a) {  // these cells and their headings
+    RECT rc;
+    GetClientRect(g_grid, &rc);
+    int x1 = HeadW(), y1 = HeadH();
+    for (int i = g_left; i < a.c1 && x1 < rc.right; ++i) x1 += ColPx(i);
+    for (int i = g_top; i < a.r1 && y1 < rc.bottom; ++i) y1 += RowPx(i);
+    int x2 = x1, y2 = y1;
+    for (int i = std::max(a.c1, g_left); i <= a.c2 && x2 < rc.right; ++i) x2 += ColPx(i);
+    for (int i = std::max(a.r1, g_top); i <= a.r2 && y2 < rc.bottom; ++i) y2 += RowPx(i);
+    for (RECT q : {RECT{x1 - 1, y1 - 1, x2 + 1, y2 + 1}, RECT{x1 - 1, 0, x2 + 1, HeadH() + 1}, RECT{0, y1 - 1, HeadW() + 1, y2 + 1}}) InvalidateRect(g_grid, &q, FALSE);
+}
+static Area CursorArea() { const Area* m = g_wb.MergeAt(g_sheet, g_r, g_c); return m ? *m : Area{g_r, g_c, g_r, g_c}; }
+static void ShowStatus() {
+    KillTimer(g_book, kShow);
     SetWindowTextW(g_nameBox, Addr(g_r, g_c).c_str());
-    // a moment later, or NVDA reads a letter of the new text when an arrow has just left the line
-    if (!g_editing) SetTimer(g_book, kLineText, 200, nullptr);
     std::wstring s = g_wb.sheets[g_sheet].name + L"   " + AreaWords(SheetSelection());
     if (!OneCell()) { std::wstring m = SumWords(SheetSelection()); if (!m.empty()) s += L"   " + m; }
     SendMessageW(g_bookStatus, SB_SETTEXTW, 0, (LPARAM)s.c_str());
     Title();
+    if (g_drawn.sheet < 0) InvalidateRect(g_grid, nullptr, FALSE);
+    else { Redraw(g_drawn.a); Redraw(SheetSelection()); Redraw(CursorArea()); const Area* m = g_wb.MergeAt(g_sheet, g_drawn.r, g_drawn.c); Redraw(m ? *m : Area{g_drawn.r, g_drawn.c, g_drawn.r, g_drawn.c}); }
+    g_drawn = {g_sheet, g_top, g_left, g_r, g_c, SheetSelection()};
+}
+// Everything on the screen that shows where the cursor is. moved: nothing but the cursor and the selection has changed. Then the screen reader gets
+// the cell first, and the screen follows a moment later; while it is drawn, the program could not answer.
+static void ShowCursor2(bool moved = false) {
+    Scroll(g_r, g_c);
+    // a moment later, or NVDA reads a letter of the new text when an arrow has just left the line
+    if (!g_editing) SetTimer(g_book, kLineText, 200, nullptr);
+    if (!moved || g_drawn.sheet != g_sheet || g_drawn.top != g_top || g_drawn.left != g_left) g_drawn.sheet = -1;
+    if (moved && !g_autoTest) SetTimer(g_book, kShow, KillTimer(g_book, kShow) ? 10 : 30, nullptr);  // also while a key is held down
+    else ShowStatus();
 }
 static std::wstring HereWords() { return OneCell() ? CellWords(g_r, g_c) : AreaWords(SheetSelection()) + L" selected"; }
 static void TellFocus(const std::wstring& text) {
@@ -342,7 +366,7 @@ static void GoTo(int r, int c, const std::wstring& before = L"") {
     g_first.r = -1;
     g_r = g_er = r;
     g_c = g_ec = c;
-    ShowCursor2();
+    ShowCursor2(true);
     ReadCursor(before);
 }
 static void Extend(int r, int c) {
@@ -351,9 +375,8 @@ static void Extend(int r, int c) {
     if (!SheetSelection().Has(g_r, g_c)) { g_r = fr; g_c = fc; }
     Scroll(g_er, g_ec);
     int top = g_top, left = g_left;
-    ShowCursor2();
-    g_top = top;
-    g_left = left;
+    ShowCursor2(true);
+    if (g_top != top || g_left != left) { g_top = top; g_left = left; g_drawn.sheet = -1; InvalidateRect(g_grid, nullptr, FALSE); }
     Bars();
     std::wstring t = CellText(g_sheet, g_er, g_ec);
     Area a = SheetSelection();
@@ -1948,7 +1971,8 @@ static const wchar_t* kSheetKeys =
     L"\r\nMoving\r\n"
     L"Arrows: next cell; its value is read first, then its name (B3)\r\n"
     L"Ctrl+arrows: the end of the filled cells.  Home: first column.  Ctrl+Home: A1.  Ctrl+End: last filled cell\r\n"
-    L"Page Down / Page Up: 20 rows.  Tab / Shift+Tab: right / left\r\n"
+    L"  After something was typed these keys, Home, Page Down and Page Up take it into the cell and go on\r\n"
+    L"Page Down / Page Up: 20 rows.  Alt+Page Down / Alt+Page Up: 10 columns.  Tab / Shift+Tab: right / left\r\n"
     L"Ctrl+G or F5: go to a cell, for example C25 or Sheet2!A1\r\n"
     L"Ctrl+Page Down / Ctrl+Page Up: next / previous sheet.  F7: list of sheets\r\n"
     L"\r\nReading\r\n"
@@ -1965,10 +1989,13 @@ static const wchar_t* kSheetKeys =
     L"  Select the cells first and they are filled in for you; the result goes under them. Also while typing a formula\r\n"
     L"Ctrl+;: today's date.  Delete: clear.  Ctrl+Z / Ctrl+Y: undo / redo\r\n"
     L"\r\nSelecting and changing\r\n"
-    L"Shift+arrows: select.  Ctrl+Space: column.  Shift+Space: row.  Ctrl+A: all filled cells\r\n"
+    L"Shift+arrows: select.  Ctrl+Space: column.  Shift+Space: row.  Ctrl+Shift+8: the filled cells around.  Ctrl+A: all filled cells\r\n"
+    L"  Ctrl+Shift+Space: the whole sheet.  Ctrl+Shift+Home / End: up to the first / last cell.  Shift+Backspace: only this cell again\r\n"
+    L"  In selected cells: Enter and Tab go round in them, with Shift backward; Ctrl+.: the next corner; Ctrl+Backspace: say the cell again\r\n"
     L"Ctrl+C, X, V: copy, cut, paste.  Ctrl+Shift+V: paste only the values\r\n"
     L"Ctrl+Shift+D: fill in order: 1, 2, 3, or 5, 10, 15, dates, days, months.  Ctrl+K: a link\r\n"
-    L"Format menu: font size, colors, borders, hide rows and columns.  Data menu: a list of allowed values\r\n"
+    L"Format menu: font size, colors, borders, hide rows and columns\r\n"
+    L"Data menu, Data Validation: what the cells take (numbers, dates, a list, a length, a formula), a hint that is said there, and a message of your own\r\n"
     L"Sheet menu: copy, move or hide the sheet\r\n"
     L"Ctrl+D / Ctrl+R: fill down / right.  Ctrl++ / Ctrl+-: insert / delete rows or columns\r\n"
     L"Ctrl+1: number format.  Ctrl+B, I, U: bold, italic, underline.  Ctrl+L, E, Ctrl+Shift+R: left, center, right\r\n"
@@ -2775,6 +2802,7 @@ static void Paint(HWND h) {
             if (m && first) { for (int i = c + 1; i <= m->c2 && q.right < rc.right; ++i) q.right += ColPx(i); for (int i = r + 1; i <= m->r2 && q.bottom < rc.bottom; ++i) q.bottom += RowPx(i); }
             if (part && !((r == g_top && m->r1 < r) || (c == g_left && m->c1 < c))) { x += w; continue; }
             bool in = a.Has(r, c), cur = r == g_r && c == g_c;
+            if (!RectVisible(dc0, &q)) { x += w; continue; }
             RECT inner{q.left + 1, q.top + 1, q.right, q.bottom};
             FillRect(dc, &inner, in && !cur ? sel : GetSysColorBrush(COLOR_WINDOW));
             MoveToEx(dc, q.right, q.top, nullptr);
@@ -3114,6 +3142,7 @@ static LRESULT CALLBACK BookProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     case WM_TIMER:
         if (w == kLineText) { KillTimer(h, kLineText); if (!g_editing) { if (SheetEditBox() == g_lines) UseLines(false, L""); SetWindowTextW(g_line, g_wb.EditText(g_sheet, g_r, g_c).c_str()); } }
+        if (w == kShow) ShowStatus();
         if (w == kPlain) { KillTimer(h, kPlain); GridText(HereWords()); }
         if (w == kLater) {
             KillTimer(h, kLater);

@@ -970,8 +970,8 @@ std::vector<std::wstring> Workbook::Choices(int s, int r, int c) const {
     for (auto& a : v->on) if (!first || a.r1 < first->r1 || (a.r1 == first->r1 && a.c1 < first->c1)) first = &a;
     std::wstring text = first ? MoveFormula(f, r - first->r1, c - first->c1) : f;
     auto code = Compile(text, s, *this);
-    if (!code->root || !code->cannot.empty() || code->refs.size() != 1) return o;
-    Ref a = code->refs[0];
+    Ref a;
+    if (!code->root || !code->cannot.empty() || !EvaluateCells(*code, {this, s, r, c}, a)) return o;
     int rows, cols;
     Used(a.sheet, rows, cols);
     for (int i = a.r1; i <= std::min(a.r2, rows - 1); ++i)
@@ -1517,7 +1517,20 @@ std::wstring Workbook::MoveCells(int s, const Area& a, int r, int c) {
             return L"The headings and totals of the table " + t.name + L" cannot be moved.";
     }
     for (auto& k : sheets[s].comments) if (a.Has(k.first.first, k.first.second)) return L"The cell " + Addr(k.first.first, k.first.second) + L" has a comment, which cannot be moved here. Copy the cells instead of cutting them.";
-    RewriteFormulas([&](const std::wstring& t, int fs) { return FollowMove(t, fs == s, sheets[s].name, a.r1, a.c1, a.r2, a.c2, dr, dc); });
+    std::vector<Validation> rules;  // what the cells take goes with them
+    if (HasRules(s, a) || HasRules(s, to)) {
+        rules = RulesOf(s, a);
+        CutRules(sheets[s], {a, to});
+        LoadTail(sheets[s]);
+    }
+    auto follow = [&](const std::wstring& t, int fs) { return FollowMove(t, fs == s, sheets[s].name, a.r1, a.c1, a.r2, a.c2, dr, dc); };
+    RewriteFormulas(follow);
+    for (auto& v : rules) {
+        for (auto& x : v.on) { x.r1 += dr; x.r2 += dr; x.c1 += dc; x.c2 += dc; }
+        for (std::wstring* f : {&v.f1, &v.f2}) if (!f->empty() && (*f)[0] != L'"') *f = follow(*f, s);
+        AddRule(sheets[s], v);
+    }
+    if (!rules.empty()) LoadTail(sheets[s]);
     std::vector<std::pair<std::pair<int, int>, Cell>> moved;
     auto& rows = sheets[s].rows;
     for (auto it = rows.lower_bound(a.r1); it != rows.end() && it->first <= a.r2; ++it)
