@@ -2846,7 +2846,8 @@ static void SelectOverTo(int page, LONG to, bool toEnd) {
     if (reads) return;
     bool more = (old.block == from.block && old.off == from.off) || down == (old.block > from.block || (old.block == from.block && old.off > from.off));
     if (toEnd) {
-        Speak(std::wstring(L"Selected to the ") + (down ? L"end" : L"beginning") + L" of the document" + (g_all.on ? L", " + AllPagesWord().substr(17) : L", on " + PageWord(page)) + L".");
+        // "selected" is for the screen reader to say, or it is heard twice
+        Speak(std::wstring(ReadsLooks(g_edit) ? L"To the " : L"Selected to the ") + (down ? L"end" : L"beginning") + L" of the document" + (g_all.on ? L", " + AllPagesWord().substr(17) : L", on " + PageWord(page)) + L".");
         return;
     }
     passed = down ? passed + (g_doc.blocks[g_doc.PageBegin(page)].First().cont ? L"" : L" ") + t.substr(0, to) : t.substr(to) + (down || !g_doc.blocks[g_doc.PageEnd(page)].First().cont ? L" " : L"") + passed;
@@ -3010,10 +3011,10 @@ static void SelectAllCommand() {
     if (r == IDC_SELALL_PAGE) {
         EndAllPages(false);
         SendMessageW(g_edit, EM_SETSEL, 0, -1);
-        SpeakAfterDialog(PageWord(g_page) + L" selected.");
+        SpeakAfterDialog(PageWord(g_page) + (ReadsLooks(g_edit) ? L"." : L" selected."));  // the screen reader says the rest
     } else if (r == IDC_SELALL_ALL) {
         SelectAllPages(caret);
-        SpeakAfterDialog(Capital(AllPagesWord()) + L" selected.");
+        SpeakAfterDialog(Capital(AllPagesWord()) + (ReadsLooks(g_edit) ? L"." : L" selected."));
     }
 }
 

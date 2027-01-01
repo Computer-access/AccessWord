@@ -1,0 +1,49 @@
+!start doc build\test\p10.docx
+down
+shift+right
+shift+right
+ctrl+shift+right
+shift+down
+shift+down
+shift+up
+shift+end
+right
+ctrl+a
+!wait 1
+t
+down
+shift+down
+ctrl+a
+a
+!wait 1
+right
+ctrl+home
+ctrl+shift+end
+right
+ctrl+home
+ctrl+c
+shift+down
+ctrl+c
+ctrl+x
+ctrl+v
+!kill
+!start pdf build\test\pdf_journal.pdf
+down
+shift+down
+shift+down
+right
+ctrl+a
+!kill
+!start slide build\test\powerpoint_sample.pptx
+tab
+tab
+down
+shift+end
+shift+down
+ctrl+a
+!kill
+!start sheet build\test\excel_sample.xlsx
+down
+shift+down
+shift+right
+ctrl+a
