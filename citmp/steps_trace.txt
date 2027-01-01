@@ -1,5 +1,2 @@
-!slow
-!openraw2 sheet build\test\excel_sample.xlsx
-!kill
 !openraw2 sheet build\test\excel_sample.xlsx
 !kill

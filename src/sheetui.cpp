@@ -3016,7 +3016,7 @@ static LRESULT CALLBACK GridProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     static wchar_t high;
     static bool drag;
     switch (m) {
-    case WM_GETOBJECT: { Trace(L"asked"); LRESULT r = GridObject(h, w, l); return r; }
+    case WM_GETOBJECT: { Trace((L"asked " + std::to_wstring((long)l) + L" " + std::to_wstring((long)w)).c_str()); LRESULT r = GridObject(h, w, l); return r; }
     case WM_GETDLGCODE: return DLGC_WANTALLKEYS;
     case WM_PAINT: Trace(L"paint"); Paint(h); Trace(L"painted"); return 0;
     case WM_ERASEBKGND: return 1;

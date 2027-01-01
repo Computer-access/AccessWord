@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: trace, editor: own, look: msaa, slow: 3}, {steps: slowslide, editor: own, look: usual, slow: 3}]}
+      matrix: {include: [{steps: trace, editor: own, look: msaa, slow: 3}, {steps: latother, editor: own, look: usual}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
