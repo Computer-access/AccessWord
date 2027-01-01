@@ -42,4 +42,7 @@ bool SameCell(const std::vector<Para>& a, const std::vector<Para>& b, int normal
 void StreamInRtf(HWND rich, const std::string& rtf, bool selection);
 std::string StreamOutRtf(HWND rich);
 std::wstring RawText(HWND rich);  // text with table marks (U+FFF9, U+0007, U+FFFB)
+// Around a message that can change the text or the look of the editor. While it runs, and until the next one, nothing old is used.
+struct TextMayChange { explicit TextMayChange(HWND box); ~TextMayChange(); };
+unsigned long TextVersion();  // the same number: nothing has changed. 0: something is being changed
 std::wstring PlainBlockText(const Document& d, const Block& b, const Numbers& n);
