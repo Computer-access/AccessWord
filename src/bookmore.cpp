@@ -205,152 +205,39 @@ static std::vector<Area> Without(const std::vector<Area>& all, const Area& a) {
     }
     return v;
 }
-// Takes the cells out of every rule, also of those that Excel keeps in its extension list (a list on another sheet).
-void Workbook::CutRules(Sheet& sh, const std::vector<Area>& cells) {
-    if (std::none_of(sh.checks.begin(), sh.checks.end(), [&](const Validation& v) { for (auto& x : v.on) for (auto& a : cells) if (x.Meets(a)) return true; return false; })) return;
-    std::string out;
-    size_t copied = 0;
-    XmlReader q(sh.tail);
-    XTok t;
-    auto put = [&](size_t b, size_t e, const std::string& with) { out.append(sh.tail, copied, b - copied); out += with; copied = e; };
-    while (q.Next(t)) {
-        if (t.type != XTok::START || Loc(t.name) != "dataValidation") continue;
-        size_t b = t.begin, end = t.end;
-        bool alone = t.selfClose;
-        std::string sq(t.Attr("sqref"));
-        size_t e = alone ? end : q.SkipElement(t), x = 0, y = 0;  // where the cells are written
-        std::string el = sh.tail.substr(b, e - b);
-        if (!sq.empty()) { x = el.find("sqref="); if (x != std::string::npos) { x += 7; y = el.find(el[x - 1], x); } }
-        else if ((x = el.find("sqref>")) != std::string::npos) { x += 6; y = el.find('<', x); sq = el.substr(x, y - x); }
-        if (x == std::string::npos || y == std::string::npos) continue;
-        std::vector<Area> on = Areas(Utf8ToWide(XmlUnescape(sq))), left = on;
-        for (auto& a : cells) left = Without(left, a);
-        bool same = left.size() == on.size();
-        for (size_t i = 0; i < left.size() && same; ++i) same = !(left[i].r1 != on[i].r1 || left[i].r2 != on[i].r2 || left[i].c1 != on[i].c1 || left[i].c2 != on[i].c2);
-        if (same) continue;
-        if (left.empty()) { put(b, e, ""); continue; }
-        // the formulas are written for the first cell: for another first cell they are written again
-        auto first = [](const std::vector<Area>& v) { const Area* f = &v[0]; for (auto& a : v) if (a.r1 < f->r1 || (a.r1 == f->r1 && a.c1 < f->c1)) f = &a; return *f; };
-        Area was = first(on), now = first(left);
-        std::string ref;
-        for (auto& a : left) ref += (ref.empty() ? "" : " ") + AreaName(a);
-        el.replace(x, y - x, ref);
-        if (now.r1 != was.r1 || now.c1 != was.c1) {
-            std::string again;
-            size_t done = 0;
-            XmlReader z(el);
-            XTok k;
-            bool in = false;
-            while (z.Next(k)) {
-                if (k.type == XTok::START && !k.selfClose) in |= Loc(k.name) == "formula1" || Loc(k.name) == "formula2";
-                else if (k.type == XTok::END) { if (Loc(k.name) == "formula1" || Loc(k.name) == "formula2") in = false; }
-                else if (k.type == XTok::TEXT && in) { again.append(el, done, k.begin - done); again += XmlEscapeW(MoveFormula(Utf8ToWide(XmlUnescape(k.text)), now.r1 - was.r1, now.c1 - was.c1)); done = k.end; }
-            }
-            el = again + el.substr(done);
-        }
-        put(b, e, el);
-    }
-    out.append(sh.tail, copied, std::string::npos);
-    sh.tail = out;
-    sh.dirty = modified = true;
-    TidyRules(sh.tail);
-}
-void Workbook::AddRule(Sheet& sh, const Validation& v) {
-    std::string old = GetTail(sh, "dataValidations"), p = sh.pre, attrs, in, on, x;
-    int count = 1;
+// formula: "\"A,B,C\"" or the cells that have the values; "" takes the rules of these cells away.
+std::wstring Workbook::SetChoices(int s, const Area& a, const std::wstring& formula) {
+    Sheet& sh = sheets[s];
+    if (sh.isProtected) return L"The sheet is protected, so the allowed values cannot be changed.";
+    std::string old = GetTail(sh, "dataValidations"), in, p = sh.pre, attrs;
+    int count = 0;
     if (!old.empty()) {
         XmlReader q(old);
         XTok t;
         q.Next(t);
         for (auto& k : t.attrs) if (Loc(k.name) != "count") attrs += " " + std::string(k.name) + "=\"" + std::string(k.value) + "\"";
-        while (q.Next(t)) if (t.type == XTok::START) { size_t b = t.begin, e = t.selfClose ? t.end : q.SkipElement(t); in += old.substr(b, e - b); ++count; }
+        while (q.Next(t)) {
+            if (t.type != XTok::START) continue;
+            std::vector<Area> on = Areas(Utf8ToWide(XmlUnescape(t.Attr("sqref"))));
+            size_t b = t.begin, end = t.end, e = q.SkipElement(t);
+            bool meets = false;
+            for (auto& x : on) meets |= x.Meets(a);
+            if (!meets) { in += old.substr(b, e - b); ++count; continue; }
+            std::string ref;
+            for (auto& x : Without(on, a)) ref += (ref.empty() ? "" : " ") + AreaName(x);
+            if (ref.empty()) continue;
+            std::string tag = old.substr(b, end - b);
+            size_t k = tag.find("sqref=\""), z = k == std::string::npos ? k : tag.find('"', k + 7);
+            if (z != std::string::npos) tag.replace(k + 7, z - k - 7, ref);
+            in += tag + old.substr(end, e - end);
+            ++count;
+        }
     }
-    for (auto& a : v.on) on += (on.empty() ? "" : " ") + AreaName(a);
-    auto attr = [&](const char* name, const std::wstring& w) { if (!w.empty()) x += std::string(" ") + name + "=\"" + XmlEscapeW(w, true) + "\""; };
-    bool two = v.type != L"list" && v.type != L"custom" && v.type != L"none";
-    if (v.type != L"none") attr("type", v.type);
-    if (!v.stop) x += v.note ? " errorStyle=\"information\"" : " errorStyle=\"warning\"";
-    if (two && !v.op.empty() && v.op != L"between") attr("operator", v.op);
-    if (v.blank) x += " allowBlank=\"1\"";
-    if (v.type == L"list" && !v.list) x += " showDropDown=\"1\"";  // the attribute hides the list
-    if (v.tells) x += " showInputMessage=\"1\"";
-    if (v.shown) x += " showErrorMessage=\"1\"";
-    attr("errorTitle", v.errorTitle);
-    attr("error", v.error);
-    attr("promptTitle", v.title);
-    attr("prompt", v.prompt);
-    std::string f;
-    if (!v.f1.empty()) f += "<" + p + "formula1>" + XmlEscapeW(v.f1) + "</" + p + "formula1>";
-    if (!v.f2.empty()) f += "<" + p + "formula2>" + XmlEscapeW(v.f2) + "</" + p + "formula2>";
-    in += "<" + p + "dataValidation" + x + " sqref=\"" + on + "\"" + (f.empty() ? "/>" : ">" + f + "</" + p + "dataValidation>");
-    PutTail(sh, "dataValidations", "<" + p + "dataValidations count=\"" + std::to_string(count) + "\"" + attrs + ">" + in + "</" + p + "dataValidations>");
-}
-static Area FirstOf(const std::vector<Area>& v) {
-    Area f = v[0];
-    for (auto& a : v) if (a.r1 < f.r1 || (a.r1 == f.r1 && a.c1 < f.c1)) f = a;
-    return f;
-}
-std::wstring Workbook::SetRule(int s, const std::vector<Area>& on, const Validation* v, int r, int c) {
-    Sheet& sh = sheets[s];
-    if (sh.isProtected) return L"The sheet is protected, so what its cells take cannot be changed.";
-    if (on.empty()) return L"";
-    CutRules(sh, on);
-    if (v) {
-        Validation n = *v;
-        n.on = on;
-        Area f = FirstOf(on);
-        bool values = n.type == L"list" && !n.f1.empty() && n.f1[0] == L'"';
-        if (!values && !n.f1.empty()) n.f1 = MoveFormula(n.f1, f.r1 - r, f.c1 - c);
-        if (!n.f2.empty()) n.f2 = MoveFormula(n.f2, f.r1 - r, f.c1 - c);
-        AddRule(sh, n);
+    if (!formula.empty()) {
+        in += "<" + p + "dataValidation type=\"list\" allowBlank=\"1\" showInputMessage=\"1\" showErrorMessage=\"1\" sqref=\"" + AreaName(a) + "\"><" + p + "formula1>" + XmlEscapeW(formula) + "</" + p + "formula1></" + p + "dataValidation>";
+        ++count;
     }
-    LoadTail(sh);
-    return L"";
-}
-void Workbook::SpreadRules(int s, const Area& from, const Area& to) {
-    Sheet& sh = sheets[s];
-    if (sh.isProtected) return;
-    bool down = from.r1 == from.r2;
-    std::vector<Validation> add;
-    for (auto& v : sh.checks) {
-        Validation n = v;
-        n.on.clear();
-        for (auto& x : v.on) if (x.Meets(from)) n.on.push_back(down ? Area{to.r1, std::max(x.c1, from.c1), to.r2, std::min(x.c2, from.c2)} : Area{std::max(x.r1, from.r1), to.c1, std::min(x.r2, from.r2), to.c2});
-        if (n.on.empty()) continue;
-        Area was = FirstOf(v.on), now = FirstOf(n.on);
-        bool values = n.type == L"list" && !n.f1.empty() && n.f1[0] == L'"';
-        if (!values && !n.f1.empty()) n.f1 = MoveFormula(n.f1, now.r1 - was.r1, now.c1 - was.c1);
-        if (!n.f2.empty()) n.f2 = MoveFormula(n.f2, now.r1 - was.r1, now.c1 - was.c1);
-        add.push_back(n);
-    }
-    CutRules(sh, {to});
-    for (auto& n : add) AddRule(sh, n);
-    LoadTail(sh);
-}
-std::vector<Validation> Workbook::RulesOf(int s, const Area& a) const {
-    std::vector<Validation> all;
-    for (auto& v : sheets[s].checks) {
-        Validation n = v;
-        n.on.clear();
-        for (auto& x : v.on) if (x.Meets(a)) n.on.push_back({std::max(x.r1, a.r1), std::max(x.c1, a.c1), std::min(x.r2, a.r2), std::min(x.c2, a.c2)});
-        if (n.on.empty()) continue;
-        Area was = FirstOf(v.on), now = FirstOf(n.on);
-        for (std::wstring* f : {&n.f1, &n.f2}) if (!f->empty() && (*f)[0] != L'"') *f = MoveFormula(*f, now.r1 - was.r1, now.c1 - was.c1);
-        all.push_back(n);
-    }
-    return all;
-}
-std::wstring Workbook::CopyRules(int from, const Area& a, int to, int r, int c) {
-    if (sheets[to].isProtected) return L"";
-    int dr = r - a.r1, dc = c - a.c1;
-    std::vector<Validation> add = RulesOf(from, a);
-    Sheet& sh = sheets[to];
-    CutRules(sh, {{r, c, a.r2 + dr, a.c2 + dc}});
-    for (auto& v : add) {
-        for (auto& x : v.on) { x.r1 += dr; x.r2 += dr; x.c1 += dc; x.c2 += dc; }
-        for (std::wstring* f : {&v.f1, &v.f2}) if (!f->empty() && (*f)[0] != L'"') *f = MoveFormula(*f, dr, dc);
-        AddRule(sh, v);
-    }
+    PutTail(sh, "dataValidations", count ? "<" + p + "dataValidations count=\"" + std::to_string(count) + "\"" + attrs + ">" + in + "</" + p + "dataValidations>" : "");
     LoadTail(sh);
     return L"";
 }

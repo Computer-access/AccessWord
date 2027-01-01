@@ -527,7 +527,7 @@ static void TestLooks(const std::wstring& dir) {
     SheetCommand(IDX_OPENLINK);
     Check(g_lastSpoken.find(L"B2") != std::wstring::npos, L"a link to a cell goes there: " + g_lastSpoken);
     Go(L"F1:F3");
-    g_testInputs = {L"type=3;1=ಹೌದು, ಇಲ್ಲ"};
+    g_testInputs = {L"ಹೌದು, ಇಲ್ಲ"};
     SheetCommand(IDX_CHOICELIST);
     Go(L"F2");
     g_testInputs = {L"ಇಲ್ಲ"};
@@ -563,187 +563,6 @@ static void TestLooks(const std::wstring& dir) {
     Check(!g_wb.sheets[0].hidden && SheetNow() == 0, L"showing a hidden sheet: " + g_lastSpoken);
     SheetCommand(IDX_UNHIDE);
     Check(!g_wb.RowHidden(0, 1) && !g_wb.ColHidden(0, 3) && g_lastSpoken.find(L"2 rows and 1 column shown again") == 0, L"hidden rows and columns come back: " + g_lastSpoken);
-}
-
-// The keys that move and select, as in Excel; also right after a cell was typed
-static void TestKeys(const std::wstring& dir) {
-    if (!OpenPath(dir + L"\\excel_sample.xlsx", true)) return;
-    auto sel = [] { Area a = SheetSelection(); return RangeName(a.r1, a.c1, a.r2, a.c2); };
-    struct { const wchar_t* typed; int key; bool ctrl; const wchar_t* ends; } after[] = {
-        {L"7", VK_HOME, true, L"  A1"}, {L"7", VK_END, true, L"  F11"}, {L"7", VK_HOME, false, L"  A3"}, {L"7", VK_END, false, L"  F3"}, {L"7", VK_NEXT, false, L"  B23"},
-        {L"7", VK_UP, true, L"  B1"}, {L"7", VK_RIGHT, true, L"  F3"}, {L"=1+2", VK_HOME, true, L"  A1"}};
-    for (auto& t : after) {
-        Go(L"B3");
-        Type(t.typed);
-        Key(t.key, t.ctrl);
-        std::wstring at = g_lastSpoken;
-        size_t n = wcslen(t.ends), p = at.find(t.ends);
-        Check(!SheetEditing() && p != std::wstring::npos && (p + n == at.size() || at[p + n] == L',') && g_wb.Get(0, 2, 1).n == (t.typed[0] == L'=' ? 3 : 7), std::wstring(L"typed, and on with a key") + t.ends + L": " + at);
-        SheetCommand(IDX_UNDO);
-    }
-    Go(L"B3");
-    Type(L"=A2");
-    Key(VK_HOME);
-    Check(SheetEditing(), L"in a formula Home stays in its text");
-    Key(VK_ESCAPE);
-    Type(L"=SUM(");
-    Key(VK_END, true);
-    wchar_t box[50] = L"";
-    GetWindowTextW(SheetEditBox(), box, 50);
-    Is(box, L"=SUM(F11", L"and Ctrl+End chooses a cell for it");
-    Key(VK_ESCAPE);
-    Go(L"B2:C3");
-    std::wstring way;
-    for (int i = 0; i < 4; ++i) { Key(VK_RETURN); way += g_lastSpoken.substr(g_lastSpoken.rfind(L' ') + 1) + L" "; }
-    Key(VK_TAB);
-    way += g_lastSpoken.substr(g_lastSpoken.rfind(L' ') + 1) + L" ";
-    Key(VK_RETURN, false, true);
-    way += g_lastSpoken.substr(g_lastSpoken.rfind(L' ') + 1);
-    Check(way == L"B3 C2 C3 B2 C2 B3" && sel() == L"B2:C3", L"Enter and Tab stay in the selected cells: " + way + L", " + sel());
-    Type(L"8");
-    Key(VK_RETURN);
-    Check(sel() == L"B2:C3" && g_wb.Get(0, 2, 1).n == 8 && g_lastSpoken.find(L"C2") != std::wstring::npos, L"also after typing: " + g_lastSpoken);
-    SheetCommand(IDX_UNDO);
-    Go(L"B4");
-    SheetCommand(IDX_SELALL);
-    std::wstring all = sel();
-    Key(VK_DOWN);
-    Check(all == L"A1:F11" && g_lastSpoken.find(L"B5") != std::wstring::npos, L"Ctrl+A keeps the place: " + g_lastSpoken);
-    SheetCommand(IDX_SELROW);
-    Key(VK_DOWN, false, true);
-    Is(g_lastSpoken, L"rows 5 to 6 selected", L"Shift+Space and Shift+Down");
-    Key(VK_BACK, false, true);
-    Check(g_lastSpoken.find(L"B5") != std::wstring::npos && !SheetEditing(), L"Shift+Backspace leaves the one cell: " + g_lastSpoken);
-    Key('8', true, true);
-    std::wstring region = sel();
-    Key(VK_OEM_PERIOD, true);
-    Key(VK_OEM_PERIOD, true);
-    Check(region == L"A1:F7" && sel() == region, L"Ctrl+Shift+8 selects the filled cells around: " + region + L", a corner: " + g_lastSpoken);
-    Go(L"A1:A1");
-    SendMessageW(g_grid, WM_SYSKEYDOWN, VK_NEXT, 0);
-    Is(g_lastSpoken, L"blank  K1", L"Alt+Page Down");
-    Go(L"A1");
-    SheetCommand(IDX_HIDEROWS);
-    Go(L"B4");
-    Key(VK_HOME, true);
-    Check(g_lastSpoken.find(L"A2") != std::wstring::npos, L"Ctrl+Home goes to the first cell that is not hidden: " + g_lastSpoken);
-}
-
-// Data validation: every kind of rule from the dialog, in the file, and with cells that are copied, filled and moved
-static void TestRules(const std::wstring& dir) {
-    auto rule = [](const wchar_t* in) { g_lastSpoken.clear(); g_testInputs = {in}; SheetCommand(IDX_CHOICELIST); g_testInputs.clear(); return g_lastSpoken; };
-    auto type = [](const std::wstring& cell, const std::wstring& t) { Go(cell); Type(t); g_lastSpoken.clear(); Key(VK_RETURN); bool open = SheetEditing(); std::wstring s = g_lastSpoken; if (open) Key(VK_ESCAPE); return (open ? L"refused: " : L"taken: ") + s; };
-    SheetCommand(IDX_NEW);
-    Go(L"B2:B10");
-    std::wstring s = rule(L"type=1;op=0;1=5;2=99;title=Age;hint=In full years");
-    Is(s, L"B2 to B10 take only: a whole number from 5 to 99. B2 to B10 selected", L"a rule for whole numbers");
-    Go(L"B3");
-    Is(g_lastSpoken, L"blank  B3. Age: In full years", L"the hint is said at the cell");
-    for (auto& t : {std::pair<const wchar_t*, bool>{L"4", false}, {L"5.5", false}, {L"ಐದು", false}, {L"5", true}, {L"99", true}, {L"100", false}}) {
-        s = type(L"B3", t.first);
-        Check((s.find(L"taken") == 0) == t.second, std::wstring(t.first) + L" " + s);
-    }
-    struct { const wchar_t *cell, *in, *says, *good, *bad; } kinds[] = {
-        {L"C2", L"type=2;op=4;1=0", L"C2 takes only: a number greater than 0", L"0.5", L"-1"},
-        {L"C3", L"type=4;op=6;1=1-1-2027", L"C3 takes only: a date of at least ", L"5-1-2027", L"31-12-2026"},
-        {L"C4", L"type=5;op=0;1=9:00;2=17:30", L"C4 takes only: a time from 9:00 AM to 5:30 PM", L"10:15", L"18:00"},
-        {L"C5", L"type=6;op=7;1=10", L"C5 takes only: a text with a length of at most 10", L"9876543210", L"98765432101"},
-        {L"C6", L"type=7;1==C6>B3", L"C6 takes only: =C6>B3 must be true", L"100", L"3"},
-        {L"C7", L"type=3;1=Yes, No ,ಬಹುಶಃ", L"C7 has a list of values now. Alt+Down opens it", L"ಬಹುಶಃ", L"Perhaps"},
-        {L"C8", L"type=1;op=2;1==B3", L"C8 takes only: a whole number equal to 99", L"99", L"98"},
-        {L"C9", L"type=1;op=1;1=3;2=6", L"C9 takes only: a whole number not from 3 to 6", L"7", L"4"}};
-    for (auto& k : kinds) {
-        Go(k.cell);
-        s = rule(k.in);
-        std::wstring good = type(k.cell, k.good), bad = type(k.cell, k.bad);
-        Check(s.find(k.says) == 0 && good.find(L"taken") == 0 && bad.find(L"refused") == 0, std::wstring(k.cell) + L": " + s + L" | " + good + L" | " + bad);
-    }
-    for (auto& w : {std::pair<const wchar_t*, const wchar_t*>{L"type=1;op=0;1=9;2=5", L"The minimum is more than the maximum."}, {L"type=1;op=2;1=abc", L"This is not a number."}, {L"type=4;op=2;1=12", L"This is not a date, such as 25-12-2026."},
-                    {L"type=3;1=", L"Write the values, with commas between them."}, {L"type=7;1==SUM((", L"This formula does not work: =SUM(("}}) {
-        Go(L"D2");
-        s = rule(w.first);
-        Check(s == w.second && !g_wb.CheckAt(0, 1, 3), L"the dialog says what is wrong: " + s);
-    }
-    // what happens with anything else
-    Go(L"D2");
-    rule(L"type=1;op=0;1=1;2=5;style=1;error=Only 1 to 5;blank=0");
-    s = type(L"D2", L"9");
-    Check(s.find(L"refused: Only 1 to 5") == 0 && s.find(L"Keep it?") != std::wstring::npos, L"a warning asks: " + s);
-    Go(L"D2");
-    rule(L"style=2");
-    s = type(L"D2", L"9");
-    Check(s.find(L"taken") == 0 && s.find(L"Only 1 to 5") != std::wstring::npos && At(0, L"D2") == L"9", L"information only says it: " + s);
-    Go(L"D2");
-    rule(L"style=0");
-    SheetCommand(IDX_EDITCELL);
-    SetWindowTextW(SheetEditBox(), L"");
-    Key(VK_RETURN);
-    Check(SheetEditing() && g_lastSpoken == L"Only 1 to 5", L"an empty cell is not taken when it is not allowed");
-    Key(VK_ESCAPE);
-    Check(rule(L"style=0").find(L"1 cell has something else now") != std::wstring::npos, L"what is against a new rule is counted: " + g_lastSpoken);
-    // copying, filling, and a rule with cells beside it
-    Go(L"E2");
-    rule(L"type=7;1==E2>D2");
-    SheetCommand(IDX_COPY);
-    Go(L"E4:E5");
-    SheetCommand(IDX_PASTE);
-    Check(g_wb.RuleText(0, 4, 4) == L"=E5>D5 must be true" && g_wb.RuleText(0, 1, 4) == L"=E2>D2 must be true" && g_wb.RuleText(0, 2, 4).empty(), L"a copied cell brings its rule: " + g_wb.RuleText(0, 4, 4));
-    SheetCommand(IDX_UNDO);
-    Check(g_wb.RuleText(0, 4, 4).empty(), L"and undo takes it away");
-    Go(L"E2:E6");
-    SheetCommand(IDX_FILLDOWN);
-    Check(g_wb.RuleText(0, 5, 4) == L"=E6>D6 must be true", L"filling down brings it: " + g_wb.RuleText(0, 5, 4));
-    Go(L"E4");
-    rule(L"all=1;1==E4>=D4");
-    Check(g_wb.RuleText(0, 2, 4) == L"=E3>=D3 must be true" && g_wb.RuleText(0, 1, 4) == L"=E2>D2 must be true", L"all cells with the same rule are changed: " + g_wb.RuleText(0, 2, 4) + L" " + g_wb.RuleText(0, 1, 4));
-    Go(L"E4");
-    rule(L"all=0;1==E4=1");
-    Check(g_wb.RuleText(0, 2, 4) == L"=E3>=D3 must be true" && g_wb.RuleText(0, 3, 4) == L"=E4=1 must be true" && g_wb.RuleText(0, 4, 4) == L"=E5>=D5 must be true", L"or only this one: " + g_wb.RuleText(0, 4, 4));
-    Go(L"E2:E6");
-    rule(L"clear");
-    Check(!g_wb.HasRules(0, {1, 4, 5, 4}), L"and a rule is cleared: " + g_lastSpoken);
-    std::wstring file = dir + L"\\rules_saved.xlsx";
-    Check(SaveWorkbookTo(file) && OpenPath(file, true), L"a workbook with rules is saved and opened");
-    Check(g_wb.RuleText(0, 4, 1) == L"a whole number from 5 to 99" && g_wb.RuleText(0, 5, 2) == L"=C6>B3 must be true" && g_wb.Choices(0, 6, 2).size() == 3 && g_wb.CheckAt(0, 1, 1)->prompt == L"In full years", L"the rules are in the file");
-    // one list leads to the next, and cells that are cut take their rules with them
-    CloseWorkbookWindow();
-    NewWorkbook();
-    Put(L"H1", L"Mysuru"); Put(L"H2", L"Mandya"); Put(L"I1", L"Karwar"); Put(L"I2", L"Ankola"); Put(L"I3", L"Kumta");
-    Put(L"A2", L"H1:H2"); Put(L"A3", L"I1:I3"); Put(L"C2", L"2");
-    Go(L"B2:B3");
-    rule(L"type=3;1==INDIRECT(A2)");
-    Check(g_wb.Choices(0, 1, 1).size() == 2 && g_wb.Choices(0, 2, 1).size() == 3 && g_wb.Choices(0, 2, 1)[1] == L"Ankola", L"a list that depends on the cell beside it: " + g_lastSpoken);
-    Go(L"B4");
-    rule(L"type=3;1==OFFSET($I$1,0,0,C2)");
-    Check(g_wb.Choices(0, 3, 1).size() == 2, L"a list as long as another cell says");
-    Go(L"B5");
-    rule(L"type=3;1==IF(C2=2,$H$1:$H$2,$I$1:$I$3)");
-    Check(g_wb.Choices(0, 4, 1).size() == 2, L"one of two lists");
-    Go(L"D2:D6");
-    rule(L"type=7;1==D2>C2");
-    Go(L"D3:D4");
-    SheetCommand(IDX_CUT);
-    Go(L"F10");
-    SheetCommand(IDX_PASTE);
-    Check(g_wb.RuleText(0, 9, 5) == L"=F10>C3 must be true" && g_wb.RuleText(0, 10, 5) == L"=F11>C4 must be true" && !g_wb.CheckAt(0, 2, 3) && !g_wb.CheckAt(0, 3, 3) && g_wb.RuleText(0, 1, 3) == L"=D2>C2 must be true" &&
-          g_wb.RuleText(0, 5, 3) == L"=D6>C6 must be true", L"cut cells take their rules along: " + g_wb.RuleText(0, 9, 5) + L", " + g_wb.RuleText(0, 5, 3));
-    SheetCommand(IDX_UNDO);
-    Check(!g_wb.CheckAt(0, 9, 5) && g_wb.RuleText(0, 3, 3) == L"=D4>C4 must be true", L"and back with undo");
-    // as Excel writes them
-    if (!OpenPath(dir + L"\\excel_rules.xlsx", true)) { Check(false, L"excel_rules.xlsx is missing: run tests\\make_excel_like.py"); return; }
-    Go(L"B2");
-    Is(g_lastSpoken, L"17  B2. Age: In full years", L"the hint of a file of Excel");
-    Check(g_wb.Choices(0, 4, 0).size() == 3, L"a list on another sheet");
-    Go(L"A3:A4");
-    rule(L"type=3;1=X,Y");
-    Check(g_wb.Choices(0, 2, 0).size() == 2 && g_wb.Choices(0, 1, 0).size() == 3 && g_wb.Choices(0, 4, 0).size() == 3, L"a part of it gets another list");
-    Go(L"A1:A30");
-    rule(L"clear");
-    Go(L"D2:D4");
-    rule(L"clear");
-    Check(g_wb.RuleText(0, 4, 3) == L"=D5>B5 must be true", L"the rest of a rule stays right: " + g_wb.RuleText(0, 4, 3));
-    file = dir + L"\\rules_changed.xlsx";
-    Check(SaveWorkbookTo(file) && OpenPath(file, true) && !g_wb.CheckAt(0, 1, 0) && g_wb.RuleText(0, 4, 3) == L"=D5>B5 must be true" && g_wb.sheets[0].checks.size() == 2, L"and so it is saved");
 }
 
 static void TestCsvKept(const std::wstring& dir) {
@@ -881,8 +700,6 @@ void TestWorkbooks(const std::wstring& dir, void (*check)(bool, const std::wstri
     TestLists(dir);
     TestLooks(dir);
     TestAnyOrder(dir);
-    TestKeys(dir);
-    TestRules(dir);
     TestCsvKept(dir);
     TestTrouble(dir);
 }

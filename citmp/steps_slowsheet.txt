@@ -1,0 +1,27 @@
+!slow
+!say ---- excel_sample.xlsx
+!fast sheet build\test\excel_sample.xlsx
+!raw down 6 0.5
+!lat down 20 0.4
+!lat right 8 0.4
+!lat shift+down 8 0.4
+!lat ctrl+end 2 0.5
+!kill
+!say ---- mid.xlsx
+!fast sheet build\test\mid.xlsx
+!raw down 6 0.5
+!lat down 20 0.4
+!lat right 8 0.4
+!lat shift+down 8 0.4
+!lat ctrl+end 2 0.5
+!kill
+!say ---- powerpoint_sample.pptx
+!fast slide build\test\powerpoint_sample.pptx
+!lat up 4 0.4
+!lat down 4 0.4
+!kill
+!say ---- pdf_journal.pdf
+!fast pdf build\test\pdf_journal.pdf
+!lat down 15 0.4
+!lat right 10 0.4
+!kill

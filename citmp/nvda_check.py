@@ -132,6 +132,17 @@ def lat(rest):
     v = latency(read()[a:]); said()
     f = sorted(x[0] for x in v if x[0] is not None); l = sorted(x[1] for x in v if x[1] is not None)
     print(f"LAT {combo:14} {n:>3} silent {sum(x[0] is None for x in v):2}  first: {f[len(f)//2] if f else '-':>4} max {f[-1] if f else '-':>4}   last: {l[len(l)//2] if l else '-':>4} max {l[-1] if l else '-':>4}   CPU per key: app {1000*(c1['app']-c0['app'])/int(n):6.1f} nvda {1000*(c1['nvda']-c0['nvda'])/int(n):6.1f}", flush=True)
+def raw(rest):  # what NVDA's log has, with the times
+    combo, n, gap = (rest.split() + ["0.4"])[:3]
+    a = len(read())
+    for i in range(int(n)): key(combo); time.sleep(float(gap))
+    time.sleep(1.5); t0 = None
+    L = read()[a:].splitlines(); said()
+    for i, l in enumerate(L):
+        m = re.match(r"(\S+) - (\S+) \((\d+:\d+:[\d.]+)\)", l)
+        if m:
+            c = clock(m.group(3)); t0 = t0 if t0 is not None else c
+            print(f"   {1000*(c-t0):7.0f} {m.group(2)[:45]:45} {L[i+1][:110] if i+1 < len(L) else ''}", flush=True)
 def idle(secs):  # what the program does when nobody presses a key
     o = []
     for i in range(int(float(secs))):
@@ -155,6 +166,7 @@ def run(line):
     elif c == "windows": windows()
     elif c == "lat": lat(rest)
     elif c == "idle": idle(rest)
+    elif c == "raw": raw(rest)
     elif c == "fast":  # open and go on at once, as people do
         which, _, more = rest.partition(" "); NOW[0] = which
         a = len(read()); t0 = time.time()

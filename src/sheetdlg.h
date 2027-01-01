@@ -19,12 +19,3 @@ struct SortChoice2 { int col = 0; bool down = false, head = true; };
 bool SortDialog(HWND owner, const std::function<std::vector<std::wstring>(bool head)>& cols, SortChoice2& s);
 struct FilterChoice { int col = 0; int op = 0; std::wstring value; };  // op: xl::FilterOp
 bool FilterDialog(HWND owner, const std::vector<std::wstring>& cols, const std::function<std::vector<std::wstring>(int col)>& values, FilterChoice& f);
-
-struct RuleChoice {
-    xl::Validation v;      // the formulas for the cell r, c
-    int sheet = 0, r = 0, c = 0;
-    std::wstring cells;    // for the title
-    std::wstring others;   // all cells that have the same rule, when they are more
-    bool all = false, clear = false;
-};
-bool RuleDialog(HWND owner, RuleChoice& d);

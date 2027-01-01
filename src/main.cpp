@@ -4360,29 +4360,6 @@ static bool TableUpDown(bool down) {
     return true;
 }
 
-// Ctrl+Down and Ctrl+Up in a table and into one: the next row, or the one before. The Rich Edit stays where it is there, and a screen reader waits for nothing.
-static bool TableParagraph(bool down) {
-    CHARRANGE cr;
-    SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
-    if (cr.cpMin != cr.cpMax) return false;
-    std::wstring t = RawText(g_edit);
-    if (t.find((wchar_t)0xFFF9) == std::wstring::npos) return false;
-    LONG c = cr.cpMax, n = (LONG)t.size(), to;
-    if (down) {
-        to = NextParagraph(t, c);
-        if (InLastParagraph(t, c)) return false;  // the page ends
-    } else {
-        to = c > 1 && t[c - 2] == 0xFFF9 ? c - 2 : c;
-        to = ParagraphBefore(t, to);
-    }
-    bool row = to < n && t[to] == 0xFFF9;
-    if (!row && CellAt(t, c).table < 0) return false;  // ordinary paragraphs
-    to = std::min(n, row ? to + 2 : to);
-    if (to == c) return false;
-    SetCaret(to);
-    return true;
-}
-
 // Tab and Shift+Tab in a table with merged cells. In other tables the editor does it.
 static bool TableTab(bool back) {
     std::wstring t = RawText(g_edit);
@@ -5687,7 +5664,6 @@ void FlushBackspace() {
     g_bs.on = false;
     KillTimer(g_edit, kBackspaceTimer);
     if (Caret() != g_bs.c) return;
-    TextMayChange change(g_edit);
     CallWindowProcW(g_editProc, g_edit, WM_KEYDOWN, VK_BACK, g_bs.l);
     if (Caret() == g_bs.c - 1) Speak(g_bs.say);
 }
@@ -5759,12 +5735,7 @@ static std::wstring PageText(int page) {  // as the editor shows it
     auto para = [&](const Para& p) {
         for (auto& r : p.runs) {
             if (r.kind != RK_TEXT) { s += MarkerText(g_doc, r, g_nums); continue; }
-            // in pieces: this goes over the whole document each time a page is turned
-            const std::wstring& w = r.text;
-            for (size_t i = 0, k; i < w.size(); i = k + 1) {
-                for (k = i; k < w.size() && (w[k] >= 32 || w[k] == L'\t' || w[k] == L'\v' || w[k] == L'\n'); ) ++k;
-                s.append(w, i, k - i);
-            }
+            for (wchar_t c : r.text) if (c != L'\r' && (c >= 32 || c == L'\t' || c == L'\v' || c == L'\n')) s += c;
         }
     };
     for (int i = g_doc.PageBegin(page), first = i; i < g_doc.PageEnd(page); ++i) {
@@ -5789,10 +5760,6 @@ static struct DocText : TextSource {
     int page = -1;
     long session = -1;
     size_t len = 0;             // of the page in the editor
-    unsigned long version = 0;  // of the editor's text in t
-    struct Asked { unsigned long version = 0; size_t at, to, end; TextFace f; } faces[256];  // a screen reader asks for every look of a piece one by one
-    struct Row { unsigned long version = 0; size_t at, a, b; } rows[8];
-    int nextRow = 0;
     // The mark before a row belongs to its first cell and the one after it to the last cell: they are no paragraphs to stop at.
     static void Plain(std::wstring& s) {
         for (size_t i = 0; i < s.size(); ++i) {
@@ -5805,14 +5772,9 @@ static struct DocText : TextSource {
     // a page that ends with its last paragraph has an end sign more; one that goes on with this paragraph has none
     static bool EndSign(int p) { return p + 1 < g_doc.PageCount() && !g_doc.blocks[g_doc.PageBegin(p + 1)].First().cont; }
     const std::wstring& Text() override {
-        int pages = g_doc.PageCount();
-        unsigned long now = TextVersion();
-        if (now && now == version && page == g_page && session == (long)g_session && (int)begin.size() == pages + 1) return t;
         raw = RawText(g_edit);
         Plain(raw);
-        version = now;
-        for (auto& f : faces) f.version = 0;
-        for (auto& r : rows) r.version = 0;
+        int pages = g_doc.PageCount();
         if (page != g_page || session != (long)g_session || (int)begin.size() != pages + 1) {
             t.clear();
             begin.clear();
@@ -5887,12 +5849,6 @@ static struct DocText : TextSource {
         if (!key) SyncTableState();
     }
     void Line(size_t at, size_t& a, size_t& b) override {
-        Text();
-        for (auto& r : rows) if (version && r.version == version && r.at == at) { a = r.a; b = r.b; return; }
-        FindLine(at, a, b);
-        rows[nextRow++ % 8] = {version, at, a, b};
-    }
-    void FindLine(size_t at, size_t& a, size_t& b) {
         const std::wstring& s = Text();
         at = std::min(at, s.size());
         if (!Here(at)) {  // nobody knows yet where its lines will be: pieces of about that length
@@ -5970,13 +5926,6 @@ static struct DocText : TextSource {
         return f;
     }
     TextFace Face(size_t at, size_t to, size_t& end) override {
-        Asked& k = faces[at % 256];
-        if (version && k.version == version && k.at == at && (k.end < k.to || to <= k.to)) { end = std::min(k.end, to); return k.f; }
-        TextFace f = FindFace(at, to, end);
-        k = {version, at, to, end, f};
-        return f;
-    }
-    TextFace FindFace(size_t at, size_t to, size_t& end) {
         if (!Here(at)) return FaceElsewhere(at, to, end);
         size_t base = begin[page];
         TextFace f = FaceHere(at - base, std::min(to, base + len) - base, end);
@@ -6302,26 +6251,7 @@ void WordMenu(const POINT* at) {
     if (id == CX_LEARN) { SpellLearn(word.word); SpeakAfterDialog(word.word + L" is in the dictionary."); }
 }
 
-// Messages that only ask or move the caret. Any other one may change the text (TextMayChange).
-static bool OnlyAsks(UINT m, WPARAM w) {
-    switch (m) {
-    case WM_KEYDOWN: return w >= VK_PRIOR && w <= VK_DOWN;
-    case WM_KEYUP: case WM_SYSKEYUP: case WM_GETTEXT: case WM_GETTEXTLENGTH: case WM_GETOBJECT: case WM_GETDLGCODE: case WM_GETFONT: case WM_PAINT: case WM_NCPAINT: case WM_ERASEBKGND:
-    case WM_NCHITTEST: case WM_SETCURSOR: case WM_MOUSEMOVE: case WM_MOUSEACTIVATE: case WM_MOUSEWHEEL: case WM_VSCROLL: case WM_HSCROLL:
-    case EM_GETSEL: case EM_SETSEL: case EM_EXGETSEL: case EM_EXSETSEL: case EM_SCROLLCARET: case EM_GETTEXTLENGTHEX: case EM_GETTEXTEX: case EM_GETTEXTRANGE: case EM_GETSELTEXT:
-    case EM_LINEFROMCHAR: case EM_EXLINEFROMCHAR: case EM_LINEINDEX: case EM_LINELENGTH: case EM_GETLINE: case EM_GETLINECOUNT: case EM_POSFROMCHAR: case EM_CHARFROMPOS: case EM_FINDWORDBREAK:
-    case EM_GETCHARFORMAT: case EM_GETPARAFORMAT: case EM_GETMODIFY: case EM_GETFIRSTVISIBLELINE: case EM_GETEVENTMASK: case EM_CANUNDO: case EM_CANREDO: case EM_GETRECT: case EM_GETSCROLLPOS:
-    case EM_GETOPTIONS: case EM_GETOLEINTERFACE: case EM_SELECTIONTYPE: case EM_GETLIMITTEXT: return true;
-    }
-    return false;
-}
-static LRESULT EditBox(HWND h, UINT m, WPARAM w, LPARAM l);
 static LRESULT CALLBACK EditSubclass(HWND h, UINT m, WPARAM w, LPARAM l) {
-    if (OnlyAsks(m, w)) return EditBox(h, m, w, l);
-    TextMayChange change(h);
-    return EditBox(h, m, w, l);
-}
-static LRESULT EditBox(HWND h, UINT m, WPARAM w, LPARAM l) {
     LRESULT looked;
     POINT mouse;
     if (ContextAsk ask = AsksMenu(h, m, w, l, mouse)) { if (ask != CA_MINE) WordMenu(ask == CA_MOUSE ? &mouse : nullptr); return 0; }
@@ -6455,7 +6385,6 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
         }
         if (w >= VK_PRIOR && w <= VK_DOWN && shift && !alt && SelectOverEdge(w, ctrl)) return 0;
-        if ((w == VK_DOWN || w == VK_UP) && ctrl && !shift && !alt && !IsOwnEditor(h) && TableParagraph(w == VK_DOWN)) return 0;
         if ((w == VK_BACK || w == VK_DELETE) && !alt && !ctrl) {
             CHARRANGE cr;
             SendMessageW(h, EM_EXGETSEL, 0, (LPARAM)&cr);
@@ -6715,7 +6644,6 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_COMMAND:
         if ((HWND)lp == g_edit) {
-            if (HIWORD(wp) == EN_CHANGE) TextMayChange changed(g_edit);
             if (HIWORD(wp) == EN_CHANGE && !g_busy) {
                 if (!g_partOfStep) g_undoing = false;
                 EndAllPages(false);
