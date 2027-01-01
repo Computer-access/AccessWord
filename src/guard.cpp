@@ -268,7 +268,7 @@ std::wstring GuardReport() {
     s += std::wstring(L"Windows ") + (o.dwMajorVersion == 10 && o.dwBuildNumber >= 22000 ? L"11" : std::to_wstring(o.dwMajorVersion)) + L", build " + std::to_wstring(o.dwBuildNumber) + L"\r\n\r\n";
     if (ThisApp() != APP_DOC) {}
     else if (!IsOwnEditor(g_edit)) s += L"Page editor of Doc: the one in Windows (Rich Edit " + FileVersion(L"msftedit.dll") + L"). It was tried at the start and works as it should.\r\n";
-    else if (g_editorWhy.empty()) s += L"Page editor of Doc: its own, as chosen in Preferences.\r\n";
+    else if (g_editorWhy.empty()) s += L"Page editor of Doc: its own.\r\n";
     else s += L"Page editor of Doc: its own, because the one in Windows did not pass the trial (" + g_editorWhy + L").\r\n";
     s += SpeechState() + L"\r\n";
     s += L"Letters and alphabetical order of the Indian scripts: Accessible Office's own.\r\n";

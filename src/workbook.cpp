@@ -650,7 +650,11 @@ void Workbook::LoadTail(Sheet& s) {
             v.op = W(t.Attr("operator"));
             v.prompt = W(t.Attr("prompt"));
             v.error = W(t.Attr("error"));
+            v.title = W(t.Attr("promptTitle"));
+            v.errorTitle = W(t.Attr("errorTitle"));
+            v.tells = On(t.Attr("showInputMessage"));
             v.stop = t.Attr("errorStyle").empty() || t.Attr("errorStyle") == "stop";
+            v.note = t.Attr("errorStyle") == "information";
             v.shown = On(t.Attr("showErrorMessage"));
             v.blank = On(t.Attr("allowBlank"));
             if (!t.selfClose) {
@@ -888,11 +892,16 @@ Value Workbook::RuleValue(const Validation& v, const std::wstring& f, int s, int
 std::wstring Workbook::RuleText(int s, int r, int c) const {
     const Validation* v = CheckAt(s, r, c);
     if (!v || v->type.empty() || v->type == L"none" || v->type == L"list") return L"";
-    if (v->type == L"custom") return L"=" + ShownFormula(v->f1) + L" must be true";
+    auto moved = [&](const std::wstring& f) {  // as it counts for this cell
+        const Area* first = nullptr;
+        for (auto& a : v->on) if (!first || a.r1 < first->r1 || (a.r1 == first->r1 && a.c1 < first->c1)) first = &a;
+        return L"=" + ShownFormula(first ? MoveFormula(f, r - first->r1, c - first->c1) : f);
+    };
+    if (v->type == L"custom") return moved(v->f1) + L" must be true";
     std::wstring o = v->type == L"whole" ? L"a whole number" : v->type == L"textLength" ? L"a text with a length" : v->type == L"date" ? L"a date" : v->type == L"time" ? L"a time" : L"a number";
     auto word = [&](const std::wstring& f) {
         Value x = RuleValue(*v, f, s, r, c);
-        return x.t != V_NUM ? L"=" + ShownFormula(f) : v->type == L"date" ? FormatValue(x, L"mm-dd-yy", date1904) : v->type == L"time" ? FormatValue(x, L"h:mm AM/PM", date1904) : GeneralNumber(x.n);
+        return x.t != V_NUM ? moved(f) : v->type == L"date" ? FormatValue(x, L"mm-dd-yy", date1904) : v->type == L"time" ? FormatValue(x, L"h:mm AM/PM", date1904) : GeneralNumber(x.n);
     };
     const std::wstring& p = v->op;
     std::wstring a = word(v->f1);
@@ -904,18 +913,20 @@ std::wstring Workbook::RuleText(int s, int r, int c) const {
     if (p == L"lessThan") return o + L" less than " + a;
     return o + (p == L"greaterThanOrEqual" ? L" of at least " : L" of at most ") + a;
 }
-std::wstring Workbook::RuleBroken(int s, int r, int c, bool& stop) const {
+std::wstring Workbook::RuleBroken(int s, int r, int c, bool& stop, bool typed) const {
     const Validation* v = CheckAt(s, r, c);
     const Cell* x = At(s, r, c);
     stop = v && v->stop;
-    if (!v || !v->shown || !x || x->t == V_EMPTY || v->type.empty() || v->type == L"none") return L"";
+    if (!v || !v->shown || v->type.empty() || v->type == L"none") return L"";
+    std::wstring own = v->errorTitle + (v->errorTitle.empty() || v->error.empty() ? L"" : L". ") + v->error;
+    if (!x || x->t == V_EMPTY) return !typed || v->blank ? L"" : !own.empty() ? own : L"This cell may not be empty.";
     bool ok = true;
     if (v->type == L"list") {
         auto list = Choices(s, r, c);
         ok = list.empty();
         std::wstring t = Shown(s, r, c), e = EditText(s, r, c);
         for (auto& i : list) ok |= SameText(i, t) || SameText(i, e);
-        if (!ok) return !v->error.empty() ? v->error : L"This is not in the list of allowed values. Alt+Down shows them.";
+        if (!ok) return !own.empty() ? own : L"This is not in the list of allowed values. Alt+Down shows them.";
         return L"";
     }
     if (v->type == L"custom") {
@@ -935,7 +946,7 @@ std::wstring Workbook::RuleBroken(int s, int r, int c, bool& stop) const {
         }
     }
     if (ok) return L"";
-    return !v->error.empty() ? v->error : L"This cell takes only: " + RuleText(s, r, c) + L".";
+    return !own.empty() ? own : L"This cell takes only: " + RuleText(s, r, c) + L".";
 }
 
 std::vector<std::wstring> Workbook::Choices(int s, int r, int c) const {
@@ -959,8 +970,8 @@ std::vector<std::wstring> Workbook::Choices(int s, int r, int c) const {
     for (auto& a : v->on) if (!first || a.r1 < first->r1 || (a.r1 == first->r1 && a.c1 < first->c1)) first = &a;
     std::wstring text = first ? MoveFormula(f, r - first->r1, c - first->c1) : f;
     auto code = Compile(text, s, *this);
-    if (!code->root || !code->cannot.empty() || code->refs.size() != 1) return o;
-    Ref a = code->refs[0];
+    Ref a;
+    if (!code->root || !code->cannot.empty() || !EvaluateCells(*code, {this, s, r, c}, a)) return o;
     int rows, cols;
     Used(a.sheet, rows, cols);
     for (int i = a.r1; i <= std::min(a.r2, rows - 1); ++i)
@@ -1506,7 +1517,20 @@ std::wstring Workbook::MoveCells(int s, const Area& a, int r, int c) {
             return L"The headings and totals of the table " + t.name + L" cannot be moved.";
     }
     for (auto& k : sheets[s].comments) if (a.Has(k.first.first, k.first.second)) return L"The cell " + Addr(k.first.first, k.first.second) + L" has a comment, which cannot be moved here. Copy the cells instead of cutting them.";
-    RewriteFormulas([&](const std::wstring& t, int fs) { return FollowMove(t, fs == s, sheets[s].name, a.r1, a.c1, a.r2, a.c2, dr, dc); });
+    std::vector<Validation> rules;  // what the cells take goes with them
+    if (HasRules(s, a) || HasRules(s, to)) {
+        rules = RulesOf(s, a);
+        CutRules(sheets[s], {a, to});
+        LoadTail(sheets[s]);
+    }
+    auto follow = [&](const std::wstring& t, int fs) { return FollowMove(t, fs == s, sheets[s].name, a.r1, a.c1, a.r2, a.c2, dr, dc); };
+    RewriteFormulas(follow);
+    for (auto& v : rules) {
+        for (auto& x : v.on) { x.r1 += dr; x.r2 += dr; x.c1 += dc; x.c2 += dc; }
+        for (std::wstring* f : {&v.f1, &v.f2}) if (!f->empty() && (*f)[0] != L'"') *f = follow(*f, s);
+        AddRule(sheets[s], v);
+    }
+    if (!rules.empty()) LoadTail(sheets[s]);
     std::vector<std::pair<std::pair<int, int>, Cell>> moved;
     auto& rows = sheets[s].rows;
     for (auto it = rows.lower_bound(a.r1); it != rows.end() && it->first <= a.r2; ++it)
@@ -1840,6 +1864,48 @@ static std::string ShiftList(const std::wstring& sqref, bool rows, int at, int c
 }
 static int ShiftPoint(int v, int at, int count) { return count > 0 ? (v >= at ? v + count : v) : v >= at - count ? v + count : v >= at ? at : v; }
 
+// counts of the lists, and lists that are empty now
+void TidyRules(std::string& xml) {
+    for (bool again = true; again;) {
+        again = false;
+        XmlReader q(xml);
+        XTok t;
+        while (q.Next(t)) {
+            if (t.type != XTok::START) continue;
+            std::string_view n = Local(t.name);
+            bool list = n == "mergeCells" || n == "hyperlinks" || n == "dataValidations" || n == "ignoredErrors" || n == "protectedRanges" ||
+                        n == "rowBreaks" || n == "colBreaks" || n == "conditionalFormattings" || n == "sparklines";
+            if (!list || t.selfClose) continue;
+            XTok st = t;
+            size_t b = t.begin, in = t.end, e = q.SkipElement(t);
+            std::string body = xml.substr(in, e - in);
+            XmlReader z(body);
+            XTok k;
+            int cnt = 0, man = 0;
+            while (z.Next(k)) if (k.type == XTok::START) { ++cnt; man += On(k.Attr("man")); z.SkipElement(k); }
+            if (!cnt) { xml.erase(b, e - b); again = true; break; }
+            if (st.Has("count")) {
+                std::string v = std::to_string(cnt), tag = WithAttr(st, "count", &v);
+                if (st.Has("manualBreakCount")) { XmlReader y(tag); y.Next(k); v = std::to_string(man); tag = WithAttr(k, "manualBreakCount", &v); }
+                if (tag != xml.substr(b, in - b)) { xml.replace(b, in - b, tag); again = true; break; }
+            }
+        }
+    }
+    for (const char* name : {"ext", "extLst"}) for (bool again = true; again;) {  // an extension that has nothing left
+        again = false;
+        XmlReader q(xml);
+        XTok t;
+        while (q.Next(t)) {
+            if (t.type != XTok::START || t.selfClose || Local(t.name) != name) continue;
+            size_t b = t.begin;
+            XTok k;
+            while (q.Next(k) && k.type == XTok::TEXT) {}
+            if (k.type == XTok::END) { xml.erase(b, k.end - b); again = true; }
+            break;
+        }
+    }
+}
+
 // The formulas of a conditional format or a check are written for the first cell of its range.
 // When that cell is deleted, they are written again for the first cell that stays.
 void Workbook::RebaseRules(int s, bool rows, int at, int n) {
@@ -1950,35 +2016,7 @@ std::wstring Workbook::ShiftParts(int s, bool rows, int at, int count) {
         }
         *xml = p.Done();
     }
-    // counts of the lists, and lists that are empty now
-    {
-        std::string& xml = sh.tail;
-        for (bool again = true; again;) {
-            again = false;
-            XmlReader q(xml);
-            XTok t;
-            while (q.Next(t)) {
-                if (t.type != XTok::START) continue;
-                std::string_view n = Local(t.name);
-                bool list = n == "mergeCells" || n == "hyperlinks" || n == "dataValidations" || n == "ignoredErrors" || n == "protectedRanges" ||
-                            n == "rowBreaks" || n == "colBreaks" || n == "conditionalFormattings" || n == "sparklines";
-                if (!list || t.selfClose) continue;
-                XTok st = t;
-                size_t b = t.begin, in = t.end, e = q.SkipElement(t);
-                std::string body = xml.substr(in, e - in);
-                XmlReader z(body);
-                XTok k;
-                int cnt = 0, man = 0;
-                while (z.Next(k)) if (k.type == XTok::START) { ++cnt; man += On(k.Attr("man")); z.SkipElement(k); }
-                if (!cnt) { xml.erase(b, e - b); again = true; break; }
-                if (st.Has("count")) {
-                    std::string v = std::to_string(cnt), tag = WithAttr(st, "count", &v);
-                    if (st.Has("manualBreakCount")) { XmlReader y(tag); y.Next(k); v = std::to_string(man); tag = WithAttr(k, "manualBreakCount", &v); }
-                    if (tag != xml.substr(b, in - b)) { xml.replace(b, in - b, tag); again = true; break; }
-                }
-            }
-        }
-    }
+    TidyRules(sh.tail);
     if (!rows) {
         std::vector<ColInfo> n;
         for (auto k : sh.cols) if (ShiftSpan(k.min, k.max, at, count, kMaxCol)) n.push_back(k);

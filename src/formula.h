@@ -73,6 +73,7 @@ struct EvalContext {
 // The number format Excel gives a new formula's cell: that of the cells it adds up, a date for TODAY ...
 std::wstring ResultFormat(const Compiled& f, const std::function<std::wstring(int sheet, int r, int c)>& formatOf);
 Value Evaluate(const Compiled& f, const EvalContext& cx);
+bool EvaluateCells(const Compiled& f, const EvalContext& cx, Ref& out);  // the cells it stands for, as OFFSET, INDIRECT or IF give them; false: a value
 std::shared_ptr<LookupCache> NewLookupCache();
 
 std::wstring ShownFormula(const std::wstring& fileText);  // without _xlfn.
