@@ -3019,7 +3019,6 @@ static LRESULT CALLBACK GridProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_ERASEBKGND: return 1;
     case WM_SIZE: if (g_book && !g_wb.sheets.empty()) Bars(); return 0;
     case WM_SETFOCUS:
-        InvalidateRect(h, nullptr, FALSE);
         if (g_told) { GridTell(h); return 0; }
         if (!g_wb.sheets.empty()) TellFocus(g_onFocus.empty() ? HereWords() : g_onFocus);
         g_onFocus.clear();
@@ -3214,8 +3213,7 @@ static bool MakeWindow() {
 
 void ShowWorkbook() {
     if (!g_book) return;
-    ShowWindow(g_book, IsIconic(g_book) ? SW_RESTORE : SW_SHOW);
-    SetForegroundWindow(g_book);
+    ComeForward(g_book);
     SetFocus(g_editing ? SheetEditBox() : g_grid);
 }
 

@@ -1266,8 +1266,7 @@ static bool MakeWindow() {
 }
 void ShowPdf() {
     if (!g_pdfWin) return;
-    ShowWindow(g_pdfWin, IsIconic(g_pdfWin) ? SW_RESTORE : SW_SHOW);
-    SetForegroundWindow(g_pdfWin);
+    ComeForward(g_pdfWin);
 }
 void ClosePdfWindow() {
     Remember();

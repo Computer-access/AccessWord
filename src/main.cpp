@@ -1139,6 +1139,7 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     }
     if (page >= g_doc.PageCount()) { page = 0; caret = 0; }
     ShowPage(page, caret, 0);
+    if (!g_autoTest && ThisApp() == APP_DOC && !IsWindowVisible(g_main)) ShowWordWindow();  // the program was started with this file
     std::wstring first = WillReadLooks(g_edit) ? L"" : ParagraphWords();  // NVDA reads the line with its heading
     AddRecent(path);
     RefreshRecentMenu();
@@ -5137,9 +5138,9 @@ void ShowAbout(HWND owner) {
         MB_ICONINFORMATION, owner);
 }
 
+static int g_showHow = SW_SHOWNA;
 void ShowWordWindow() {
-    ShowWindow(g_main, IsIconic(g_main) ? SW_RESTORE : SW_SHOW);
-    SetForegroundWindow(g_main);
+    ComeForward(g_main, g_showHow);
     SetFocus(g_edit);
 }
 
@@ -6827,10 +6828,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         return rc;
     }
     if (ThisApp() == APP_DOC) {
-        ShowWindow(hwnd, show == SW_HIDE ? SW_SHOWNORMAL : show);
-        UpdateWindow(hwnd);
+        // The window comes when the document is in it. While a file is read the program could not answer a screen reader that asks about the page.
+        if (show == SW_SHOWMAXIMIZED) g_showHow = show;
+        bool minimized = show == SW_SHOWMINIMIZED || show == SW_MINIMIZE || show == SW_SHOWMINNOACTIVE;
+        if (minimized) ShowWindow(hwnd, show);
+        LayoutWindow();
         if (!newFrom.empty()) TakeHandedOver(newFrom, newSay);
         else if (!openFile.empty()) OpenPath(openFile, false);
+        if (!minimized && !IsWindowVisible(hwnd)) ShowWordWindow();
     } else if (openFile.empty() || !OpenPath(openFile, false)) {
         if (ThisApp() == APP_SHEET) NewWorkbook(); else if (ThisApp() == APP_SLIDE) NewDeck(); else EmptyPdf();
     }

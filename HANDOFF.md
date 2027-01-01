@@ -276,6 +276,9 @@ What the program takes from Windows, and what happens when it is missing or chan
 - Speed with a screen reader (3.7.0): NVDA asks dozens of questions for a key. `RawText(g_edit)` is kept until a message came that can change the text
   (`OnlyAsks` in main.cpp lists those that cannot; `TextMayChange`), `DocText` keeps lines and looks with the same number (`TextVersion`). Whoever changes the
   editor without a message (TOM) must send one afterwards, as EM_SETMODIFY. Measured with the real NVDA and its log, key to first word.
+- After the focus is set the program must be back in its message loop at once: NVDA's watchdog breaks off a question after 0.5 s, gets a broken object and
+  reads the whole window from the screen instead. So `ComeForward` (apps.cpp) shows and draws a window before it gets the focus, and Doc reads the file first.
+  To see such things, NVDA, the program and three busy processes were put on one processor (SetProcessAffinityMask).
 - Left to Windows on purpose: menus, dialogs, EDIT, LISTBOX (screen readers know them), fonts and drawing, the print dialog and drivers.
 - `recover.*` copies of unsaved work in `%APPDATA%\Accessible Office\Recovery` (one .ini and one file for each window). `guard.*` keeps them every
   minute and at WM_QUERYENDSESSION, registers the restart (`--restarted`), tells with a voice when the window does not answer (`Watch`, a thread of its own), and has the Check command.
