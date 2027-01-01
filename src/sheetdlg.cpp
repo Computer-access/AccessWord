@@ -365,3 +365,176 @@ bool FilterDialog(HWND owner, const std::vector<std::wstring>& cols, const std::
     FilterState d{&cols, &values, &f};
     return DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_XFILTER), owner, FilterProc, (LPARAM)&d) == IDOK;
 }
+
+// ---------------------------------------------------------------- data validation: what may be written in cells
+static const wchar_t* kRuleTypes[] = {L"none", L"whole", L"decimal", L"list", L"date", L"time", L"textLength", L"custom"};
+static const wchar_t* kRuleTypeWords[] = {L"Any value", L"Whole number", L"Decimal number", L"List of values", L"Date", L"Time", L"Text length", L"Custom formula"};
+static const wchar_t* kRuleOps[] = {L"between", L"notBetween", L"equal", L"notEqual", L"greaterThan", L"lessThan", L"greaterThanOrEqual", L"lessThanOrEqual"};
+static const wchar_t* kRuleOpWords[] = {L"between", L"not between", L"equal to", L"not equal to", L"greater than", L"less than", L"greater than or equal to", L"less than or equal to"};
+enum { RT_ANY, RT_WHOLE, RT_DECIMAL, RT_LIST, RT_DATE, RT_TIME, RT_LENGTH, RT_CUSTOM };
+
+static int PickedIn(HWND h, int id) { return std::max(0, (int)SendDlgItemMessageW(h, id, CB_GETCURSEL, 0, 0)); }
+static std::wstring OneLineOf(std::wstring s) { for (auto& c : s) if (c == L'\r' || c == L'\n') c = L' '; return s; }
+
+static std::wstring RulePartShown(const std::wstring& type, const std::wstring& f) {
+    if (f.empty()) return L"";
+    if (type == L"list" && f[0] == L'"') return f.substr(1, f.size() > 1 ? f.size() - 2 : 0);
+    wchar_t* end = nullptr;
+    double n = wcstod(f.c_str(), &end);
+    if (type == L"list" || type == L"custom" || !end || *end) return L"=" + ShownFormula(f);
+    if (type == L"date") return FormatValue(Value::Num(n), n == std::floor(n) ? L"dd-mm-yyyy" : L"dd-mm-yyyy hh:mm", g_wb.date1904);
+    if (type == L"time") return FormatValue(Value::Num(n), L"hh:mm:ss", g_wb.date1904);
+    return GeneralNumber(n);
+}
+// What was typed, as the file wants it. False: why says what is wrong.
+static bool RulePart(const RuleChoice& d, int type, const std::wstring& typed, std::wstring& f, double& n, bool& number, std::wstring& why) {
+    std::wstring t = Trimmed(typed);
+    number = false;
+    if (t.empty()) { why = type == RT_LIST ? L"Write the values, with commas between them." : type == RT_CUSTOM ? L"Write a formula, such as =B2>A2." : L"Write a value here."; return false; }
+    if (type == RT_CUSTOM && t[0] != L'=') t = L"=" + t;
+    if (t[0] == L'=') {
+        auto k = Compile(t.substr(1), d.sheet, g_wb);
+        if (!k->root || !k->cannot.empty()) { why = L"This formula does not work: " + t; return false; }
+        if (type == RT_LIST && k->refs.size() != 1 && !k->dynamic) { why = L"A list needs the cells that have its values, such as =Sheet2!A1:A5."; return false; }
+        f = FileFormula(t.substr(1));
+        return true;
+    }
+    if (type == RT_LIST) {
+        std::wstring all, cur;
+        for (wchar_t c : t + L",") {
+            if (c != L',') { cur += c; continue; }
+            cur = Trimmed(cur);
+            if (!cur.empty()) all += (all.empty() ? L"" : L",") + cur;
+            cur.clear();
+        }
+        if (all.empty()) { why = L"Write the values, with commas between them."; return false; }
+        if (all.find(L'"') != std::wstring::npos) { why = L"The values cannot have quotation marks."; return false; }
+        if (all.size() > 255) { why = L"The values are too long for a list like this. Write them into cells of a sheet, one below the other, and give the cells, such as =Sheet2!A1:A50."; return false; }
+        f = L"\"" + all + L"\"";
+        return true;
+    }
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    std::wstring fmt;
+    Value v = ParseEntry(t, fmt, g_wb.date1904, now.wYear);
+    bool date = IsDateFormat(fmt);
+    if (v.t != V_NUM || (type == RT_DATE && !date) || (type == RT_TIME && !date) || (type != RT_DATE && type != RT_TIME && date)) {
+        why = type == RT_DATE ? L"This is not a date, such as 25-12-2026." : type == RT_TIME ? L"This is not a time, such as 9:30." : L"This is not a number.";
+        return false;
+    }
+    if (type == RT_LENGTH && (v.n < 0 || v.n != std::floor(v.n))) { why = L"The length is a whole number, 0 or more."; return false; }
+    if (type == RT_WHOLE && v.n != std::floor(v.n)) { why = L"This is not a whole number."; return false; }
+    n = v.n;
+    number = true;
+    wchar_t b[40];
+    swprintf(b, 40, L"%.15g", n);
+    f = b;
+    return true;
+}
+static void RuleFields(HWND h) {  // only what belongs to the kind of rule
+    int t = PickedIn(h, IDC_RU_TYPE), op = PickedIn(h, IDC_RU_OP);
+    bool numbers = t != RT_ANY && t != RT_LIST && t != RT_CUSTOM, two = numbers && op < 2;
+    auto show = [&](int id, bool on) { ShowWindow(GetDlgItem(h, id), on ? SW_SHOW : SW_HIDE); EnableWindow(GetDlgItem(h, id), on); };
+    show(IDC_RU_OPLABEL, numbers);
+    show(IDC_RU_OP, numbers);
+    show(IDC_RU_L1, t != RT_ANY);
+    show(IDC_RU_V1, t != RT_ANY);
+    show(IDC_RU_L2, two);
+    show(IDC_RU_V2, two);
+    show(IDC_RU_BLANK, t != RT_ANY);
+    show(IDC_RU_LIST, t == RT_LIST);
+    std::wstring such = t == RT_DATE ? L", such as 25-12-2026:" : t == RT_TIME ? L", such as 9:30:" : L":";
+    SetDlgItemTextW(h, IDC_RU_L1, (t == RT_LIST ? std::wstring(L"&Values with commas between them, such as Yes,No, or the cells that have them, such as =Sheet2!A1:A5:")
+                                   : t == RT_CUSTOM ? std::wstring(L"&Formula that must be true, such as =B2>A2:") : two ? L"&Minimum" + such : L"&Value" + such).c_str());
+    SetDlgItemTextW(h, IDC_RU_L2, (L"Ma&ximum" + such).c_str());
+    for (int id : {IDC_RU_STYLE, IDC_RU_ERRTITLE, IDC_RU_ERROR}) EnableWindow(GetDlgItem(h, id), t != RT_ANY);
+}
+static bool RuleTake(HWND h, RuleChoice* d) {
+    int t = PickedIn(h, IDC_RU_TYPE), op = PickedIn(h, IDC_RU_OP);
+    bool numbers = t != RT_ANY && t != RT_LIST && t != RT_CUSTOM;
+    Validation v = d->v;
+    std::wstring why;
+    double a = 0, b = 0;
+    bool an = false, bn = false;
+    auto wrong = [&](int id) { Msg(why, MB_ICONEXCLAMATION, h); SetFocus(GetDlgItem(h, id)); SendDlgItemMessageW(h, id, EM_SETSEL, 0, -1); return false; };
+    v.type = kRuleTypes[t];
+    v.op = numbers ? kRuleOps[op] : L"";
+    v.f1.clear();
+    v.f2.clear();
+    if (t != RT_ANY && !RulePart(*d, t, TextOf(h, IDC_RU_V1), v.f1, a, an, why)) return wrong(IDC_RU_V1);
+    if (numbers && op < 2) {
+        if (!RulePart(*d, t, TextOf(h, IDC_RU_V2), v.f2, b, bn, why)) return wrong(IDC_RU_V2);
+        if (an && bn && a > b) { why = L"The minimum is more than the maximum."; return wrong(IDC_RU_V1); }
+    }
+    v.blank = IsDlgButtonChecked(h, IDC_RU_BLANK) == BST_CHECKED;
+    v.list = t == RT_LIST && IsDlgButtonChecked(h, IDC_RU_LIST) == BST_CHECKED;
+    auto text = [&](int id, std::wstring& to) { std::wstring s = Trimmed(TextOf(h, id)); if (s != Trimmed(OneLineOf(to))) to = s; };  // lines of Excel stay when nothing was changed
+    text(IDC_RU_TITLE, v.title);
+    text(IDC_RU_HINT, v.prompt);
+    text(IDC_RU_ERRTITLE, v.errorTitle);
+    text(IDC_RU_ERROR, v.error);
+    v.tells = !v.title.empty() || !v.prompt.empty();
+    int style = PickedIn(h, IDC_RU_STYLE);
+    v.stop = style == 0;
+    v.note = style == 2;
+    v.shown = style != 3;
+    d->v = v;
+    d->all = IsDlgButtonChecked(h, IDC_RU_ALL) == BST_CHECKED;
+    d->clear = t == RT_ANY && !v.tells;
+    return true;
+}
+static INT_PTR CALLBACK RuleProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    auto* d = (RuleChoice*)GetWindowLongPtrW(h, DWLP_USER);
+    switch (m) {
+    case WM_INITDIALOG: {
+        d = (RuleChoice*)l;
+        SetWindowLongPtrW(h, DWLP_USER, l);
+        SetWindowTextW(h, (L"Data Validation of " + d->cells).c_str());
+        auto fill = [&](int id, const wchar_t* const* words, int n, int at) { for (int i = 0; i < n; ++i) SendDlgItemMessageW(h, id, CB_ADDSTRING, 0, (LPARAM)words[i]); SendDlgItemMessageW(h, id, CB_SETCURSEL, at, 0); };
+        auto at = [](const wchar_t* const* v, int n, const std::wstring& s) { for (int i = 0; i < n; ++i) if (s == v[i]) return i; return 0; };
+        static const wchar_t* styles[] = {L"Stop: it is not taken", L"Warning: I am asked if it stays", L"Information: it is taken, with a message", L"Nothing: it is taken without a word"};
+        fill(IDC_RU_TYPE, kRuleTypeWords, 8, at(kRuleTypes, 8, d->v.type));
+        fill(IDC_RU_OP, kRuleOpWords, 8, at(kRuleOps, 8, d->v.op));
+        fill(IDC_RU_STYLE, styles, 4, !d->v.shown ? 3 : d->v.stop ? 0 : d->v.note ? 2 : 1);
+        SetDlgItemTextW(h, IDC_RU_V1, RulePartShown(d->v.type, d->v.f1).c_str());
+        SetDlgItemTextW(h, IDC_RU_V2, RulePartShown(d->v.type, d->v.f2).c_str());
+        CheckDlgButton(h, IDC_RU_BLANK, d->v.blank ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(h, IDC_RU_LIST, d->v.list || d->v.type != L"list" ? BST_CHECKED : BST_UNCHECKED);
+        const int texts[] = {IDC_RU_TITLE, IDC_RU_HINT, IDC_RU_ERRTITLE, IDC_RU_ERROR}, most[] = {32, 255, 32, 225};  // as Excel has it
+        const std::wstring* now[] = {&d->v.title, &d->v.prompt, &d->v.errorTitle, &d->v.error};
+        for (int i = 0; i < 4; ++i) { SendDlgItemMessageW(h, texts[i], EM_SETLIMITTEXT, most[i], 0); SetDlgItemTextW(h, texts[i], OneLineOf(*now[i]).c_str()); }
+        SetDlgItemTextW(h, IDC_RU_ALL, (L"Change all cells that have the same &rule: " + d->others).c_str());
+        if (d->others.empty()) ShowWindow(GetDlgItem(h, IDC_RU_ALL), SW_HIDE);
+        RuleFields(h);
+        if (g_autoTest) {  // "type=1;op=0;1=5;2=10;blank=0;hint=...": what is put into the boxes, and OK
+            std::wstring in, name, value;
+            if (!TestInput(in)) { PostMessageW(h, WM_COMMAND, IDCANCEL, 0); return TRUE; }
+            static const std::pair<const wchar_t*, int> boxes[] = {{L"type", IDC_RU_TYPE}, {L"op", IDC_RU_OP}, {L"style", IDC_RU_STYLE}, {L"1", IDC_RU_V1}, {L"2", IDC_RU_V2}, {L"blank", IDC_RU_BLANK}, {L"list", IDC_RU_LIST},
+                                                                   {L"title", IDC_RU_TITLE}, {L"hint", IDC_RU_HINT}, {L"errtitle", IDC_RU_ERRTITLE}, {L"error", IDC_RU_ERROR}, {L"all", IDC_RU_ALL}};
+            bool clear = in == L"clear";
+            for (size_t i = 0; i < in.size() && !clear;) {
+                size_t e = std::min(in.find(L';', i), in.size()), k = in.find(L'=', i);
+                name = in.substr(i, k - i);
+                value = in.substr(k + 1, e - k - 1);
+                for (auto& x : boxes) if (name == x.first) {
+                    if (x.second == IDC_RU_TYPE || x.second == IDC_RU_OP || x.second == IDC_RU_STYLE) { SendDlgItemMessageW(h, x.second, CB_SETCURSEL, _wtoi(value.c_str()), 0); RuleFields(h); }
+                    else if (x.second == IDC_RU_BLANK || x.second == IDC_RU_LIST || x.second == IDC_RU_ALL) CheckDlgButton(h, x.second, value == L"1" ? BST_CHECKED : BST_UNCHECKED);
+                    else SetDlgItemTextW(h, x.second, value.c_str());
+                }
+                i = e + 1;
+            }
+            PostMessageW(h, WM_COMMAND, clear ? IDC_RU_CLEAR : IDOK, 0);
+            PostMessageW(h, WM_COMMAND, IDCANCEL, 0);
+        }
+        return TRUE;
+    }
+    case WM_COMMAND:
+        if ((LOWORD(w) == IDC_RU_TYPE || LOWORD(w) == IDC_RU_OP) && HIWORD(w) == CBN_SELCHANGE) { RuleFields(h); return TRUE; }
+        if (LOWORD(w) == IDOK) { if (RuleTake(h, d)) EndDialog(h, IDOK); return TRUE; }
+        if (LOWORD(w) == IDC_RU_CLEAR) { d->clear = true; d->all = IsDlgButtonChecked(h, IDC_RU_ALL) == BST_CHECKED; EndDialog(h, IDOK); return TRUE; }
+        if (LOWORD(w) == IDCANCEL) { EndDialog(h, IDCANCEL); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+bool RuleDialog(HWND owner, RuleChoice& d) { return DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_RULE), owner, RuleProc, (LPARAM)&d) == IDOK; }

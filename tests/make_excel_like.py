@@ -1,4 +1,4 @@
-# Makes excel_sample.xlsx, written the way Excel writes it: shared texts with formats inside, shared
+# Makes excel_sample.xlsx (and excel_rules.xlsx), written the way Excel writes it: shared texts with formats inside, shared
 # formulas, a table, a chart, a comment, checks, conditional formats, a calculation chain.
 # Use: python make_excel_like.py <folder>
 import sys, zipfile
@@ -117,6 +117,30 @@ parts = {
     "xl/calcChain.xml": chain,
 }
 out = Path(sys.argv[1]) / "excel_sample.xlsx"
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for name, data in parts.items():
+        z.writestr(name, data.encode("utf-8"))
+print(out)
+
+# excel_rules.xlsx: data validation, also as Excel keeps a list that stands on another sheet (in the extension list)
+X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+rules = (HEAD + f'<worksheet {NS}><dimension ref="A1:D3"/><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>City</t></is></c><c r="B1" t="inlineStr"><is><t>Age</t></is></c></row><row r="2"><c r="B2"><v>17</v></c></row></sheetData>'
+         '<dataValidations count="2"><dataValidation type="whole" errorStyle="warning" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorTitle="Age" error="Between 5 and 99" promptTitle="Age" prompt="In full years" sqref="B2:B20"><formula1>5</formula1><formula2>99</formula2></dataValidation>'
+         '<dataValidation type="custom" allowBlank="1" showErrorMessage="1" sqref="D2:D20"><formula1>D2&gt;B2</formula1></dataValidation></dataValidations>'
+         '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
+         f'<extLst><ext uri="{{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}}" xmlns:x14="{X14}"><x14:dataValidations count="1" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1">'
+         '<x14:formula1><xm:f>Cities!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>A2:A20</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst></worksheet>')
+cities = HEAD + f'<worksheet {NS}><sheetData>' + "".join(f'<row r="{i + 1}"><c r="A{i + 1}" t="inlineStr"><is><t>{c}</t></is></c></row>' for i, c in enumerate(["ಶೃಂಗೇರಿ", "Mysuru", "Karwar"])) + "</sheetData></worksheet>"
+parts = {
+    "[Content_Types].xml": HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+        + "".join(f'<Override PartName="/{p}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.{t}+xml"/>' for p, t in [("xl/workbook.xml", "sheet.main"), ("xl/worksheets/sheet1.xml", "worksheet"), ("xl/worksheets/sheet2.xml", "worksheet")]) + "</Types>",
+    "_rels/.rels": rels(("officeDocument", "xl/workbook.xml", "")),
+    "xl/workbook.xml": HEAD + f'<workbook {NS}><sheets><sheet name="People" sheetId="1" r:id="rId1"/><sheet name="Cities" sheetId="2" r:id="rId2"/></sheets></workbook>',
+    "xl/_rels/workbook.xml.rels": rels(("worksheet", "worksheets/sheet1.xml", ""), ("worksheet", "worksheets/sheet2.xml", "")),
+    "xl/worksheets/sheet1.xml": rules,
+    "xl/worksheets/sheet2.xml": cities,
+}
+out = Path(sys.argv[1]) / "excel_rules.xlsx"
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for name, data in parts.items():
         z.writestr(name, data.encode("utf-8"))
