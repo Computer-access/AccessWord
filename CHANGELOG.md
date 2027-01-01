@@ -1,7 +1,13 @@
 # Changelog
 
 ## 3.7.0
-- Doc, faster with a screen reader: @@
+- Doc, faster with a screen reader
+  - The program's own page editor is now the usual one. It opens a document and turns a page in less than half the time of the one in Windows, and an
+    update of Windows does not change it. It shows the text without fonts, colors and bold on the screen; they stay in the file, are told by NVDA and
+    printed. Preferences, Use the page editor of Windows, brings the other one back.
+  - The text of the page, its lines and its looks are kept until something changes, instead of being collected again for each question of the screen reader.
+  - In the page editor of Windows Ctrl+Down and Ctrl+Up stayed in the same row of a table. They go to the next row.
+- Sheet, faster: the cell is given to the screen reader first and the screen follows, and only what changed is drawn.
 - Sheet, keys as in Excel
   - After a value was typed, Ctrl+Home, Ctrl+End, Home, Page Down, Page Up and Ctrl+arrows take it into the cell and go there. Before, they moved only
     inside the typed text, so the first and the last cell were not reached.

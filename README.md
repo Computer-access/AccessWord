@@ -80,7 +80,7 @@ F1 lists its keys.
 
 ## Steady through Windows updates
 - The parts most likely to change with Windows have a stand-in inside the program: the page editor, the letters of Indian
-  scripts, the alphabetical order. It tries the page editor of Windows at the start and takes its own when something is wrong.
+  scripts, the alphabetical order. The page editor of Windows, which shows fonts and bold on the screen, can be chosen in Preferences; it is tried at the start.
 - Unsaved work is copied every minute and when Windows restarts, and is offered at the next start.
 - Help > Check Accessible Office on This Computer tells what works.
 - The same self-test runs on several versions of Windows, also once a week.

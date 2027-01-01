@@ -105,7 +105,7 @@ static void EndAllPages(bool backToCaret);
 
 struct Settings {
     bool arrowTurn = true, announce = true, resume = true, sayFormat = true;
-    bool ownEditor = false;  // the user chose Doc's own page editor
+    bool ownEditor = true;   // false: the user chose the page editor of Windows (Rich Edit)
     std::wstring font = L"Nirmala UI";
     int size = 12;
     std::vector<std::wstring> recent;
@@ -149,7 +149,7 @@ static void LoadSettings() {
     g_set.announce = IniGet(L"General", L"Announce", L"1") == L"1";
     g_set.resume = IniGet(L"General", L"Resume", L"1") == L"1";
     g_set.sayFormat = IniGet(L"General", L"SayFormat", L"1") == L"1";
-    g_set.ownEditor = IniGet(L"General", L"OwnEditor", L"0") == L"1";
+    g_set.ownEditor = IniGet(L"General", L"PageEditor", L"own") != L"windows";  // up to 3.6.0 OwnEditor, and 0 was the usual one
     g_set.font = IniGet(L"General", L"Font", L"Nirmala UI");
     g_set.size = std::max(8, std::min(48, _wtoi(IniGet(L"General", L"Size", L"12").c_str())));
     g_statusVisible = IniGet(L"General", L"StatusBar", L"1") == L"1";
@@ -169,7 +169,7 @@ static void SaveSettings() {
     IniSet(L"General", L"Announce", g_set.announce ? L"1" : L"0");
     IniSet(L"General", L"Resume", g_set.resume ? L"1" : L"0");
     IniSet(L"General", L"SayFormat", g_set.sayFormat ? L"1" : L"0");
-    IniSet(L"General", L"OwnEditor", g_set.ownEditor ? L"1" : L"0");
+    IniSet(L"General", L"PageEditor", g_set.ownEditor ? L"own" : L"windows");
     IniSet(L"General", L"Font", g_set.font);
     IniSet(L"General", L"Size", std::to_wstring(g_set.size));
     IniSet(L"General", L"StatusBar", g_statusVisible ? L"1" : L"0");
@@ -1756,7 +1756,7 @@ static INT_PTR CALLBACK PrefsProc(HWND h, UINT m, WPARAM w, LPARAM) {
         CheckDlgButton(h, IDC_PREF_ANNOUNCE, g_set.announce ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(h, IDC_PREF_RESUME, g_set.resume ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(h, IDC_PREF_FORMAT, g_set.sayFormat ? BST_CHECKED : BST_UNCHECKED);
-        CheckDlgButton(h, IDC_PREF_OWN, g_set.ownEditor ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(h, IDC_PREF_OWN, g_set.ownEditor ? BST_UNCHECKED : BST_CHECKED);
         SetDlgItemTextW(h, IDC_PREF_FONT, g_set.font.c_str());
         SetDlgItemInt(h, IDC_PREF_SIZE, g_set.size, FALSE);
         InitAutoCancel(h);
@@ -1773,7 +1773,7 @@ static INT_PTR CALLBACK PrefsProc(HWND h, UINT m, WPARAM w, LPARAM) {
             g_set.announce = IsDlgButtonChecked(h, IDC_PREF_ANNOUNCE) == BST_CHECKED;
             g_set.resume = IsDlgButtonChecked(h, IDC_PREF_RESUME) == BST_CHECKED;
             g_set.sayFormat = IsDlgButtonChecked(h, IDC_PREF_FORMAT) == BST_CHECKED;
-            g_set.ownEditor = IsDlgButtonChecked(h, IDC_PREF_OWN) == BST_CHECKED;
+            g_set.ownEditor = IsDlgButtonChecked(h, IDC_PREF_OWN) != BST_CHECKED;
             g_set.font = font;
             g_set.size = size;
             EndDialog(h, IDOK);
@@ -6610,10 +6610,10 @@ void EndSession() {
 }
 
 // ---------------------------------------------------------------- which page editor
-// Windows' Rich Edit is the usual one. It is a part of Windows that Doc builds on more than on any
-// other, down to details that Microsoft does not promise to keep. So it is tried with a small page first
-// (EditorWorks). When it is missing, gives something else back, or stopped the program the last time, the
-// pages are in Doc's own editor (ownedit.cpp): the document stays safe and can be edited.
+// Doc's own one (ownedit.cpp) is the usual one since 3.7.0: with a screen reader it turns a page and opens a document in less than
+// half the time, and no update of Windows changes it. Windows' Rich Edit shows fonts, sizes and bold on the screen and can be chosen
+// in Preferences. It is tried with a small page first (EditorWorks); when it is missing, gives something else back, or stopped the
+// program the last time, the pages are in the own editor all the same.
 std::wstring g_editorWhy;           // why the own editor is in use; empty when the user chose it or it is not in use
 std::wstring g_editorChoice;        // --editor own / windows, for the self-test
 

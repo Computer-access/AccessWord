@@ -261,7 +261,8 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 What the program takes from Windows, and what happens when it is missing or changed:
 - Rich Edit (Msftedit.dll), the page of Doc: the greatest risk, because the program depends on how it counts lines and
   characters, its RTF and its TOM. `check.*` tries it out at each start (`EditorWorks`) in a window of 900x600 (without a width it counts
-  lines in another way). If a trial fails, `ownedit.*` is used: an editor of our own that answers the same EM_ messages, reads and
+  lines in another way). Since 3.7.0 this happens only when the user chose it (ini PageEditor=windows).
+  Otherwise, and if a trial fails, `ownedit.*` is used: an editor of our own that answers the same EM_ messages, reads and
   writes our RTF, and is read by NVDA like a plain EDIT. Preferences or `--editor own|windows` choose one. `IsOwnEditor` tells which one it is.
 - NVDA (through window messages, since 2.4.3) selects a letter for a moment to ask for its format, after every typed word, and then
   selects the old place again. A letter typed in between replaced the selected one. `LookMessage` (main.cpp) answers about that letter
@@ -272,6 +273,9 @@ What the program takes from Windows, and what happens when it is missing or chan
   (`MessageSource`), which NVDA, Narrator and JAWS read.
 - File dialogs: when they cannot be opened, a plain box asks for the path (`files.*`). `files.*` also has the one safe way to write a file
   (new file next to it, flush, replace).
+- Speed with a screen reader (3.7.0): NVDA asks dozens of questions for a key. `RawText(g_edit)` is kept until a message came that can change the text
+  (`OnlyAsks` in main.cpp lists those that cannot; `TextMayChange`), `DocText` keeps lines and looks with the same number (`TextVersion`). Whoever changes the
+  editor without a message (TOM) must send one afterwards, as EM_SETMODIFY. Measured with the real NVDA and its log, key to first word.
 - Left to Windows on purpose: menus, dialogs, EDIT, LISTBOX (screen readers know them), fonts and drawing, the print dialog and drivers.
 - `recover.*` copies of unsaved work in `%APPDATA%\Accessible Office\Recovery` (one .ini and one file for each window). `guard.*` keeps them every
   minute and at WM_QUERYENDSESSION, registers the restart (`--restarted`), tells with a voice when the window does not answer (`Watch`, a thread of its own), and has the Check command.
