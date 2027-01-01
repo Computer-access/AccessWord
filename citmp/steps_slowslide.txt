@@ -1,0 +1,10 @@
+!slow
+!say ---- powerpoint_sample.pptx
+!fast slide build\test\powerpoint_sample.pptx
+!raw up 5 0.6
+!raw down 5 0.6
+!kill
+!say ---- again
+!fast slide build\test\powerpoint_sample.pptx
+!raw up 5 0.6
+!kill

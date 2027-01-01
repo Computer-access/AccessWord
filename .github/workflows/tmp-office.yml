@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: msaa, editor: own, look: msaa, slow: 3}]}
+      matrix: {include: [{steps: slowa, editor: own, look: usual, slow: 3}, {steps: slowb, editor: own, look: usual, slow: 3}, {steps: slowsheet, editor: own, look: usual, slow: 3}, {steps: slowslide, editor: own, look: usual, slow: 3}, {steps: keys, editor: own, look: usual}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -64,4 +64,25 @@ jobs:
           $env:LOOK = '${{ matrix.look }}'
           python citmp\nvda_check.py citmp\steps_${{ matrix.steps }}.txt
 
-
+  selftest:
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix: {editor: [windows, own]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-exe, path: build}
+      - name: Self-test
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          New-Item -ItemType Directory -Force build\test | Out-Null
+          copy tests\old\* build\test
+          foreach ($m in 'word','excel','powerpoint','pdf') { python "tests\make_${m}_like.py" build\test }
+          $p = Start-Process -PassThru -FilePath build\AccessibleDoc.exe -ArgumentList '--editor','${{ matrix.editor }}','--selftest',"$pwd\build\test\log.txt","$pwd\build\test"
+          $p | Wait-Process -Timeout 1000
+          Select-String -Path build\test\log.txt -Encoding utf8 -Pattern 'FAIL|stayed|ms to turn|Ctrl\+Down' | ForEach-Object { $_.Line }
+          (Select-String -Path build\test\log.txt -Pattern '^PASS').Count
+          Get-Content build\test\log.txt -Tail 3

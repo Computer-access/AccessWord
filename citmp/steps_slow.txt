@@ -54,3 +54,14 @@
 !lat a 10
 !lat back 10 0.4
 !kill
+!say ---- p10again
+!fast doc build\test\p10.docx
+!lat down 30 0.4
+!lat right 10 0.4
+!lat ctrl+right 10 0.4
+!lat ctrl+down 10 0.4
+!lat shift+down 8 0.4
+!lat ctrl+pgdn 4 1
+!lat a 10
+!lat back 10 0.4
+!kill

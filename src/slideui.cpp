@@ -2904,8 +2904,7 @@ static bool MakeWindow() {
 }
 void ShowDeck() {
     if (!g_slideWin) return;
-    ShowWindow(g_slideWin, IsIconic(g_slideWin) ? SW_RESTORE : SW_SHOW);
-    SetForegroundWindow(g_slideWin);
+    ComeForward(g_slideWin);
 }
 // The open presentation is a copy of unsaved work that belongs to this file.
 void DeckWasKept(const std::wstring& path) {
