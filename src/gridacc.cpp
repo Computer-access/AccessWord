@@ -4,6 +4,8 @@
 
 static const GUID kIID_IAccessible = {0x618736E0, 0x3C3D, 0x11CF, {0x81, 0x0C, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}};
 
+static const GUID kIID_IOleWindow = {0x00000114, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
+
 static void (*g_place)(RECT&);
 // The last cells by number. A screen reader asks a moment later, so the texts are kept a while.
 static const int kKeep = 256;
@@ -17,12 +19,15 @@ static const std::wstring* Text(LONG id) {
     return id > 0 && c.id == id ? &c.text : nullptr;
 }
 
-class GridAcc : public IAccessible {
+class GridAcc : public IAccessible, public IOleWindow {  // IOleWindow: whose window it is, or a screen reader looks for it from window to window
 public:
     explicit GridAcc(HWND h) : h_(h) {}
+    HRESULT STDMETHODCALLTYPE GetWindow(HWND* h) override { *h = h_; return S_OK; }
+    HRESULT STDMETHODCALLTYPE ContextSensitiveHelp(WINBOOL) override { return E_NOTIMPL; }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** p) override {
-        if (IsEqualIID(id, IID_IUnknown) || IsEqualIID(id, IID_IDispatch) || IsEqualIID(id, kIID_IAccessible)) { *p = this; AddRef(); return S_OK; }
+        if (IsEqualIID(id, IID_IUnknown) || IsEqualIID(id, IID_IDispatch) || IsEqualIID(id, kIID_IAccessible)) { *p = static_cast<IAccessible*>(this); AddRef(); return S_OK; }
+        if (IsEqualIID(id, kIID_IOleWindow)) { *p = static_cast<IOleWindow*>(this); AddRef(); return S_OK; }
         *p = nullptr;
         return E_NOINTERFACE;
     }
@@ -110,7 +115,7 @@ private:
 LRESULT GridObject(HWND grid, WPARAM w, LPARAM l) {
     if ((DWORD)l != (DWORD)OBJID_CLIENT) return DefWindowProcW(grid, WM_GETOBJECT, w, l);
     GridAcc* a = new GridAcc(grid);
-    LRESULT r = LresultFromObject(kIID_IAccessible, w, a);
+    LRESULT r = LresultFromObject(kIID_IAccessible, w, static_cast<IAccessible*>(a));
     a->Release();
     return r;
 }

@@ -9,7 +9,8 @@
   - In the page editor of Windows Ctrl+Down and Ctrl+Up stayed in the same row of a table. They go to the next row.
 - All four programs, just after a file is opened: the window comes when the file is in it and drawn. Before, NVDA asked about the window while the file
   was still being read, waited, gave up after half a second, and the first keys were late or not read.
-- Sheet, faster: the cell is given to the screen reader first and the screen follows, and only what changed is drawn.
+- Sheet, faster: the cell is given to the screen reader first and the screen follows, and only what changed is drawn. In the list of Slide the
+  name of the slide comes first, too.
 - Sheet, keys as in Excel
   - After a value was typed, Ctrl+Home, Ctrl+End, Home, Page Down, Page Up and Ctrl+arrows take it into the cell and go there. Before, they moved only
     inside the typed text, so the first and the last cell were not reached.
