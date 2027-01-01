@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.6.0
+- Slide, new: a video of the presentation with your own voice.
+  - Record Narration (Ctrl+F5): the title and the speaker notes of each slide are read to you sentence by sentence. Space records after a short tone, Space
+    ends, and the next sentence is read, slide after slide. The screen reader is silent meanwhile, so it does not get into the recording.
+  - P plays a part, S the whole slide, Space on a recorded part records it again, Escape throws a try away. It tells how long a recording is, and when it
+    is too quiet, too loud or without sound. F1 there tells all keys, the Applications key has them as a menu.
+  - For a braille display: B there puts the whole slide into one box, each sentence on a line of its own. Press Space once and read the title and the notes with
+    your fingers; the keys of the display go on without any speech. Page Down goes on with the next slide without stopping.
+  - A mistake in the middle: Backspace takes back the last words, plays what is before them, and goes on after the tone. The braille display goes back to that
+    line too. Also later: P plays, Backspace at the mistake records again from there. Long pauses get shorter in the video by themselves.
+  - Recordings are kept in a folder beside the presentation while you speak. After a change in the notes only the changed sentences are open again.
+  - A voice of the computer can read all of it, or only what you did not record.
+  - Make a Video (Ctrl+Shift+F5): an .mp4 file, each slide as long as its sound. It says first which slides have no recording, tells how far it is, can be
+    stopped, and checks picture, sound and length at the end. Points that appear one after another do so in the video too.
+
 ## 3.5.0
 Every feature of the four programs was tried by keyboard; what did not work is put right, and what was missing for everyday work is new.
 - Doc, new

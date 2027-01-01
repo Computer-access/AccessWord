@@ -128,6 +128,9 @@ BEGIN
     BEGIN
         MENUITEM "From the &Beginning\tF5",          IDP_SHOW
         MENUITEM "From &This Slide\tShift+F5",       IDP_SHOWHERE
+        MENUITEM SEPARATOR
+        MENUITEM "&Record Narration...\tCtrl+F5",    IDP_NARRATE
+        MENUITEM "Make a &Video...\tCtrl+Shift+F5",  IDP_VIDEO
     END
     POPUP "&Help"
     BEGIN
@@ -207,6 +210,8 @@ BEGIN
     VK_F6,      IDP_PREVPANE,    VIRTKEY, SHIFT
     VK_F5,      IDP_SHOW,        VIRTKEY
     VK_F5,      IDP_SHOWHERE,    VIRTKEY, SHIFT
+    VK_F5,      IDP_NARRATE,     VIRTKEY, CONTROL
+    VK_F5,      IDP_VIDEO,       VIRTKEY, CONTROL, SHIFT
     VK_F1,      IDP_KEYS,        VIRTKEY
 END
 
@@ -295,4 +300,76 @@ BEGIN
     PUSHBUTTON      "Find Pre&vious", IDC_PF_PREV, 220, 23, 63, 14
     PUSHBUTTON      "Replace &All", IDC_PF_ALL, 220, 39, 63, 14
     PUSHBUTTON      "Close", IDCANCEL, 220, 55, 63, 14
+END
+
+IDD_NARR DIALOGEX 0, 0, 380, 253
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Record Narration"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "", IDC_NR_SLIDE, 7, 7, 366, 10, SS_NOPREFIX
+    LTEXT           "What to say:", -1, 7, 20, 200, 10
+    LISTBOX         IDC_NR_LIST, 7, 31, 366, 92, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP
+    EDITTEXT        IDC_NR_TEXT, 7, 31, 366, 92, ES_MULTILINE | ES_READONLY | ES_AUTOHSCROLL | ES_AUTOVSCROLL | ES_NOHIDESEL | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP | NOT WS_VISIBLE
+    LTEXT           "", IDC_NR_STATE, 7, 127, 366, 10
+    PUSHBUTTON      "&Record or End, Space", IDC_NR_RECORD, 7, 140, 118, 14
+    PUSHBUTTON      "&Play This Part, P", IDC_NR_PLAY, 131, 140, 118, 14
+    PUSHBUTTON      "Play the &Slide, S", IDC_NR_PLAYALL, 255, 140, 118, 14
+    PUSHBUTTON      "&Computer Voice..., C", IDC_NR_VOICE, 7, 157, 118, 14
+    PUSHBUTTON      "&Leave This Part Out, X", IDC_NR_SKIP, 131, 157, 118, 14
+    PUSHBUTTON      "&Delete This Recording, Delete", IDC_NR_DELETE, 255, 157, 118, 14
+    PUSHBUTTON      "Pre&vious Slide, Page Up", IDC_NR_PREV, 7, 174, 118, 14
+    PUSHBUTTON      "&Next Slide, Page Down", IDC_NR_NEXT, 131, 174, 118, 14
+    PUSHBUTTON      "Next N&ot Recorded, N", IDC_NR_OPEN, 255, 174, 118, 14
+    PUSHBUTTON      "&Where Am I, W", IDC_NR_WHERE, 7, 191, 118, 14
+    PUSHBUTTON      "&Edit the Notes, E", IDC_NR_NOTES, 131, 191, 118, 14
+    PUSHBUTTON      "Delete &All of This Slide, Shift+Delete", IDC_NR_DELALL, 255, 191, 118, 14
+    PUSHBUTTON      "In One Go, for &Braille, B", IDC_NR_ONEGO, 7, 208, 118, 14
+    PUSHBUTTON      "Again from &Here, Backspace", IDC_NR_BACK, 131, 208, 118, 14
+    PUSHBUTTON      "&Go On at the End, G", IDC_NR_GOON, 255, 208, 118, 14
+    PUSHBUTTON      "Se&ttings..., T", IDC_NR_SETTINGS, 7, 232, 88, 14
+    PUSHBUTTON      "&Make the Video..., V", IDC_NR_VIDEO, 100, 232, 98, 14
+    PUSHBUTTON      "&Keys, F1", IDC_NR_KEYS, 203, 232, 80, 14
+    PUSHBUTTON      "Close", IDCANCEL, 293, 232, 80, 14
+END
+
+IDD_NWORK DIALOGEX 0, 0, 260, 66
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Working"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "", IDC_NW_TEXT, 7, 7, 246, 10
+    CONTROL         "", IDC_NW_BAR, "msctls_progress32", WS_BORDER, 7, 22, 246, 12
+    DEFPUSHBUTTON   "Stop", IDCANCEL, 203, 45, 50, 14
+END
+
+IDD_NASK DIALOGEX 0, 0, 300, 150
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Make a Video"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "", IDC_NQ_TEXT, 7, 7, 286, 34, SS_NOPREFIX
+    LTEXT           "&What now:", -1, 7, 44, 286, 10
+    LISTBOX         IDC_NQ_LIST, 7, 55, 286, 66, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 184, 129, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 243, 129, 50, 14
+END
+
+IDD_NSET DIALOGEX 0, 0, 290, 138
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Settings for Recording"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "&Microphone:", -1, 7, 9, 100, 10
+    COMBOBOX        IDC_NS_MIC, 110, 7, 173, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Read and record in one go:", -1, 7, 27, 100, 10
+    COMBOBOX        IDC_NS_PARTS, 110, 25, 173, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX    "A &tone when recording begins and ends", IDC_NS_SIGN, 7, 45, 276, 10
+    LTEXT           "Computer &voice:", -1, 7, 65, 100, 10
+    COMBOBOX        IDC_NS_VOICE, 110, 63, 173, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Speed of the voice:", -1, 7, 83, 100, 10
+    COMBOBOX        IDC_NS_SPEED, 110, 81, 173, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON      "&Hear the Voice", IDC_NS_HEAR, 7, 117, 80, 14
+    DEFPUSHBUTTON   "OK", IDOK, 174, 117, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 233, 117, 50, 14
 END
