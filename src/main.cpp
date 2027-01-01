@@ -105,7 +105,7 @@ static void EndAllPages(bool backToCaret);
 
 struct Settings {
     bool arrowTurn = true, announce = true, resume = true, sayFormat = true;
-    bool ownEditor = false;  // the user chose Doc's own page editor
+    bool ownEditor = true;   // false: the user chose the page editor of Windows (Rich Edit)
     std::wstring font = L"Nirmala UI";
     int size = 12;
     std::vector<std::wstring> recent;
@@ -149,7 +149,7 @@ static void LoadSettings() {
     g_set.announce = IniGet(L"General", L"Announce", L"1") == L"1";
     g_set.resume = IniGet(L"General", L"Resume", L"1") == L"1";
     g_set.sayFormat = IniGet(L"General", L"SayFormat", L"1") == L"1";
-    g_set.ownEditor = IniGet(L"General", L"OwnEditor", L"0") == L"1";
+    g_set.ownEditor = IniGet(L"General", L"PageEditor", L"own") != L"windows";  // up to 3.6.0 OwnEditor, and 0 was the usual one
     g_set.font = IniGet(L"General", L"Font", L"Nirmala UI");
     g_set.size = std::max(8, std::min(48, _wtoi(IniGet(L"General", L"Size", L"12").c_str())));
     g_statusVisible = IniGet(L"General", L"StatusBar", L"1") == L"1";
@@ -169,7 +169,7 @@ static void SaveSettings() {
     IniSet(L"General", L"Announce", g_set.announce ? L"1" : L"0");
     IniSet(L"General", L"Resume", g_set.resume ? L"1" : L"0");
     IniSet(L"General", L"SayFormat", g_set.sayFormat ? L"1" : L"0");
-    IniSet(L"General", L"OwnEditor", g_set.ownEditor ? L"1" : L"0");
+    IniSet(L"General", L"PageEditor", g_set.ownEditor ? L"own" : L"windows");
     IniSet(L"General", L"Font", g_set.font);
     IniSet(L"General", L"Size", std::to_wstring(g_set.size));
     IniSet(L"General", L"StatusBar", g_statusVisible ? L"1" : L"0");
@@ -1139,6 +1139,7 @@ bool OpenPath(const std::wstring& path, bool quiet) {
     }
     if (page >= g_doc.PageCount()) { page = 0; caret = 0; }
     ShowPage(page, caret, 0);
+    if (!g_autoTest && ThisApp() == APP_DOC && !IsWindowVisible(g_main)) ShowWordWindow();  // the program was started with this file
     std::wstring first = WillReadLooks(g_edit) ? L"" : ParagraphWords();  // NVDA reads the line with its heading
     AddRecent(path);
     RefreshRecentMenu();
@@ -1756,7 +1757,7 @@ static INT_PTR CALLBACK PrefsProc(HWND h, UINT m, WPARAM w, LPARAM) {
         CheckDlgButton(h, IDC_PREF_ANNOUNCE, g_set.announce ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(h, IDC_PREF_RESUME, g_set.resume ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(h, IDC_PREF_FORMAT, g_set.sayFormat ? BST_CHECKED : BST_UNCHECKED);
-        CheckDlgButton(h, IDC_PREF_OWN, g_set.ownEditor ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(h, IDC_PREF_OWN, g_set.ownEditor ? BST_UNCHECKED : BST_CHECKED);
         SetDlgItemTextW(h, IDC_PREF_FONT, g_set.font.c_str());
         SetDlgItemInt(h, IDC_PREF_SIZE, g_set.size, FALSE);
         InitAutoCancel(h);
@@ -1773,7 +1774,7 @@ static INT_PTR CALLBACK PrefsProc(HWND h, UINT m, WPARAM w, LPARAM) {
             g_set.announce = IsDlgButtonChecked(h, IDC_PREF_ANNOUNCE) == BST_CHECKED;
             g_set.resume = IsDlgButtonChecked(h, IDC_PREF_RESUME) == BST_CHECKED;
             g_set.sayFormat = IsDlgButtonChecked(h, IDC_PREF_FORMAT) == BST_CHECKED;
-            g_set.ownEditor = IsDlgButtonChecked(h, IDC_PREF_OWN) == BST_CHECKED;
+            g_set.ownEditor = IsDlgButtonChecked(h, IDC_PREF_OWN) != BST_CHECKED;
             g_set.font = font;
             g_set.size = size;
             EndDialog(h, IDOK);
@@ -2817,6 +2818,8 @@ static bool AtTop(const std::wstring& t, LONG c, bool line) {
     return line ? CaretLine() == 0 : c == 0;
 }
 
+static bool TellsSelected();  // does the screen reader say that the text is selected?
+
 // The selection goes on to a place on another page.
 static void SelectOverTo(int page, LONG to, bool toEnd) {
     CHARRANGE cr;
@@ -2845,7 +2848,8 @@ static void SelectOverTo(int page, LONG to, bool toEnd) {
     if (reads) return;
     bool more = (old.block == from.block && old.off == from.off) || down == (old.block > from.block || (old.block == from.block && old.off > from.off));
     if (toEnd) {
-        Speak(std::wstring(L"Selected to the ") + (down ? L"end" : L"beginning") + L" of the document" + (g_all.on ? L", " + AllPagesWord().substr(17) : L", on " + PageWord(page)) + L".");
+        // "selected" is for the screen reader to say, or it is heard twice
+        Speak(std::wstring(TellsSelected() ? L"To the " : L"Selected to the ") + (down ? L"end" : L"beginning") + L" of the document" + (g_all.on ? L", " + AllPagesWord().substr(17) : L", on " + PageWord(page)) + L".");
         return;
     }
     passed = down ? passed + (g_doc.blocks[g_doc.PageBegin(page)].First().cont ? L"" : L" ") + t.substr(0, to) : t.substr(to) + (down || !g_doc.blocks[g_doc.PageEnd(page)].First().cont ? L" " : L"") + passed;
@@ -3009,10 +3013,10 @@ static void SelectAllCommand() {
     if (r == IDC_SELALL_PAGE) {
         EndAllPages(false);
         SendMessageW(g_edit, EM_SETSEL, 0, -1);
-        SpeakAfterDialog(PageWord(g_page) + L" selected.");
+        SpeakAfterDialog(PageWord(g_page) + (ReadsLooks(g_edit) ? L"." : L" selected."));  // the screen reader says the rest
     } else if (r == IDC_SELALL_ALL) {
         SelectAllPages(caret);
-        SpeakAfterDialog(Capital(AllPagesWord()) + L" selected.");
+        SpeakAfterDialog(Capital(AllPagesWord()) + (TellsSelected() ? L"." : L" selected."));
     }
 }
 
@@ -4360,6 +4364,29 @@ static bool TableUpDown(bool down) {
     return true;
 }
 
+// Ctrl+Down and Ctrl+Up in a table and into one: the next row, or the one before. The Rich Edit stays where it is there, and a screen reader waits for nothing.
+static bool TableParagraph(bool down) {
+    CHARRANGE cr;
+    SendMessageW(g_edit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    if (cr.cpMin != cr.cpMax) return false;
+    std::wstring t = RawText(g_edit);
+    if (t.find((wchar_t)0xFFF9) == std::wstring::npos) return false;
+    LONG c = cr.cpMax, n = (LONG)t.size(), to;
+    if (down) {
+        to = NextParagraph(t, c);
+        if (InLastParagraph(t, c)) return false;  // the page ends
+    } else {
+        to = c > 1 && t[c - 2] == 0xFFF9 ? c - 2 : c;
+        to = ParagraphBefore(t, to);
+    }
+    bool row = to < n && t[to] == 0xFFF9;
+    if (!row && CellAt(t, c).table < 0) return false;  // ordinary paragraphs
+    to = std::min(n, row ? to + 2 : to);
+    if (to == c) return false;
+    SetCaret(to);
+    return true;
+}
+
 // Tab and Shift+Tab in a table with merged cells. In other tables the editor does it.
 static bool TableTab(bool back) {
     std::wstring t = RawText(g_edit);
@@ -5114,9 +5141,9 @@ void ShowAbout(HWND owner) {
         MB_ICONINFORMATION, owner);
 }
 
+static int g_showHow = SW_SHOWNA;
 void ShowWordWindow() {
-    ShowWindow(g_main, IsIconic(g_main) ? SW_RESTORE : SW_SHOW);
-    SetForegroundWindow(g_main);
+    ComeForward(g_main, g_showHow);
     SetFocus(g_edit);
 }
 
@@ -5664,6 +5691,7 @@ void FlushBackspace() {
     g_bs.on = false;
     KillTimer(g_edit, kBackspaceTimer);
     if (Caret() != g_bs.c) return;
+    TextMayChange change(g_edit);
     CallWindowProcW(g_editProc, g_edit, WM_KEYDOWN, VK_BACK, g_bs.l);
     if (Caret() == g_bs.c - 1) Speak(g_bs.say);
 }
@@ -5735,7 +5763,12 @@ static std::wstring PageText(int page) {  // as the editor shows it
     auto para = [&](const Para& p) {
         for (auto& r : p.runs) {
             if (r.kind != RK_TEXT) { s += MarkerText(g_doc, r, g_nums); continue; }
-            for (wchar_t c : r.text) if (c != L'\r' && (c >= 32 || c == L'\t' || c == L'\v' || c == L'\n')) s += c;
+            // in pieces: this goes over the whole document each time a page is turned
+            const std::wstring& w = r.text;
+            for (size_t i = 0, k; i < w.size(); i = k + 1) {
+                for (k = i; k < w.size() && (w[k] >= 32 || w[k] == L'\t' || w[k] == L'\v' || w[k] == L'\n'); ) ++k;
+                s.append(w, i, k - i);
+            }
         }
     };
     for (int i = g_doc.PageBegin(page), first = i; i < g_doc.PageEnd(page); ++i) {
@@ -5755,11 +5788,16 @@ static std::wstring PageText(int page) {  // as the editor shows it
     return s;
 }
 static struct DocText : TextSource {
+    static constexpr size_t kMost = 4000000;  // selected letters that are told to a screen reader
     std::wstring t, raw;
     std::vector<size_t> begin;  // of each page in t, and the end
     int page = -1;
     long session = -1;
     size_t len = 0;             // of the page in the editor
+    unsigned long version = 0;  // of the editor's text in t
+    struct Asked { unsigned long version = 0; size_t at, to, end; TextFace f; } faces[256];  // a screen reader asks for every look of a piece one by one
+    struct Row { unsigned long version = 0; size_t at, a, b; } rows[8];
+    int nextRow = 0;
     // The mark before a row belongs to its first cell and the one after it to the last cell: they are no paragraphs to stop at.
     static void Plain(std::wstring& s) {
         for (size_t i = 0; i < s.size(); ++i) {
@@ -5772,9 +5810,14 @@ static struct DocText : TextSource {
     // a page that ends with its last paragraph has an end sign more; one that goes on with this paragraph has none
     static bool EndSign(int p) { return p + 1 < g_doc.PageCount() && !g_doc.blocks[g_doc.PageBegin(p + 1)].First().cont; }
     const std::wstring& Text() override {
+        int pages = g_doc.PageCount();
+        unsigned long now = TextVersion();
+        if (now && now == version && page == g_page && session == (long)g_session && (int)begin.size() == pages + 1) return t;
         raw = RawText(g_edit);
         Plain(raw);
-        int pages = g_doc.PageCount();
+        version = now;
+        for (auto& f : faces) f.version = 0;
+        for (auto& r : rows) r.version = 0;
         if (page != g_page || session != (long)g_session || (int)begin.size() != pages + 1) {
             t.clear();
             begin.clear();
@@ -5812,10 +5855,15 @@ static struct DocText : TextSource {
         a = begin[page] + std::min(len, (size_t)r.cpMin);
         b = begin[page] + std::min(len, (size_t)r.cpMax);  // a Rich Edit can select one sign more than the text has
         if (!g_all.on) return;
-        if (!g_all.part) { a = 0; b = t.size(); return; }
-        size_t from = Global(g_all.from), to = begin[page] + g_all.caret;
-        a = std::min(from, to);
-        b = std::max(from, to);
+        size_t at = a;
+        if (!g_all.part) { a = 0; b = t.size(); }
+        else {
+            size_t from = Global(g_all.from), to = at = begin[page] + g_all.caret;
+            a = std::min(from, to);
+            b = std::max(from, to);
+        }
+        // Windows does not pass on so long a text, and the screen reader would ask for it again with every key. Doc says what is selected, see TellsSelected.
+        if (b - a > kMost) a = b = at;
     }
     void Select(size_t a, size_t b) override {
         Text();
@@ -5849,6 +5897,12 @@ static struct DocText : TextSource {
         if (!key) SyncTableState();
     }
     void Line(size_t at, size_t& a, size_t& b) override {
+        Text();
+        for (auto& r : rows) if (version && r.version == version && r.at == at) { a = r.a; b = r.b; return; }
+        FindLine(at, a, b);
+        rows[nextRow++ % 8] = {version, at, a, b};
+    }
+    void FindLine(size_t at, size_t& a, size_t& b) {
         const std::wstring& s = Text();
         at = std::min(at, s.size());
         if (!Here(at)) {  // nobody knows yet where its lines will be: pieces of about that length
@@ -5926,6 +5980,13 @@ static struct DocText : TextSource {
         return f;
     }
     TextFace Face(size_t at, size_t to, size_t& end) override {
+        Asked& k = faces[at % 256];
+        if (version && k.version == version && k.at == at && (k.end < k.to || to <= k.to)) { end = std::min(k.end, to); return k.f; }
+        TextFace f = FindFace(at, to, end);
+        k = {version, at, to, end, f};
+        return f;
+    }
+    TextFace FindFace(size_t at, size_t to, size_t& end) {
         if (!Here(at)) return FaceElsewhere(at, to, end);
         size_t base = begin[page];
         TextFace f = FaceHere(at - base, std::min(to, base + len) - base, end);
@@ -6036,6 +6097,12 @@ static struct DocText : TextSource {
         return begin[page] + (size_t)SendMessageW(g_edit, EM_CHARFROMPOS, 0, (LPARAM)&p);
     }
 } g_docText;
+static bool TellsSelected() {
+    size_t a, b;
+    if (!ReadsLooks(g_edit)) return false;
+    g_docText.Selection(a, b);
+    return b > a;
+}
 
 // To hear how a letter looks, NVDA selects it, asks for the format of the selection and selects again what was
 // selected before. It does so after each word that is typed. A letter that the user types in between would
@@ -6251,7 +6318,26 @@ void WordMenu(const POINT* at) {
     if (id == CX_LEARN) { SpellLearn(word.word); SpeakAfterDialog(word.word + L" is in the dictionary."); }
 }
 
+// Messages that only ask or move the caret. Any other one may change the text (TextMayChange).
+static bool OnlyAsks(UINT m, WPARAM w) {
+    switch (m) {
+    case WM_KEYDOWN: return w >= VK_PRIOR && w <= VK_DOWN;
+    case WM_KEYUP: case WM_SYSKEYUP: case WM_GETTEXT: case WM_GETTEXTLENGTH: case WM_GETOBJECT: case WM_GETDLGCODE: case WM_GETFONT: case WM_PAINT: case WM_NCPAINT: case WM_ERASEBKGND:
+    case WM_NCHITTEST: case WM_SETCURSOR: case WM_MOUSEMOVE: case WM_MOUSEACTIVATE: case WM_MOUSEWHEEL: case WM_VSCROLL: case WM_HSCROLL:
+    case EM_GETSEL: case EM_SETSEL: case EM_EXGETSEL: case EM_EXSETSEL: case EM_SCROLLCARET: case EM_GETTEXTLENGTHEX: case EM_GETTEXTEX: case EM_GETTEXTRANGE: case EM_GETSELTEXT:
+    case EM_LINEFROMCHAR: case EM_EXLINEFROMCHAR: case EM_LINEINDEX: case EM_LINELENGTH: case EM_GETLINE: case EM_GETLINECOUNT: case EM_POSFROMCHAR: case EM_CHARFROMPOS: case EM_FINDWORDBREAK:
+    case EM_GETCHARFORMAT: case EM_GETPARAFORMAT: case EM_GETMODIFY: case EM_GETFIRSTVISIBLELINE: case EM_GETEVENTMASK: case EM_CANUNDO: case EM_CANREDO: case EM_GETRECT: case EM_GETSCROLLPOS:
+    case EM_GETOPTIONS: case EM_GETOLEINTERFACE: case EM_SELECTIONTYPE: case EM_GETLIMITTEXT: return true;
+    }
+    return false;
+}
+static LRESULT EditBox(HWND h, UINT m, WPARAM w, LPARAM l);
 static LRESULT CALLBACK EditSubclass(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (OnlyAsks(m, w)) return EditBox(h, m, w, l);
+    TextMayChange change(h);
+    return EditBox(h, m, w, l);
+}
+static LRESULT EditBox(HWND h, UINT m, WPARAM w, LPARAM l) {
     LRESULT looked;
     POINT mouse;
     if (ContextAsk ask = AsksMenu(h, m, w, l, mouse)) { if (ask != CA_MINE) WordMenu(ask == CA_MOUSE ? &mouse : nullptr); return 0; }
@@ -6385,6 +6471,7 @@ static LRESULT EditMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
         }
         if (w >= VK_PRIOR && w <= VK_DOWN && shift && !alt && SelectOverEdge(w, ctrl)) return 0;
+        if ((w == VK_DOWN || w == VK_UP) && ctrl && !shift && !alt && !IsOwnEditor(h) && TableParagraph(w == VK_DOWN)) return 0;
         if ((w == VK_BACK || w == VK_DELETE) && !alt && !ctrl) {
             CHARRANGE cr;
             SendMessageW(h, EM_EXGETSEL, 0, (LPARAM)&cr);
@@ -6539,10 +6626,10 @@ void EndSession() {
 }
 
 // ---------------------------------------------------------------- which page editor
-// Windows' Rich Edit is the usual one. It is a part of Windows that Doc builds on more than on any
-// other, down to details that Microsoft does not promise to keep. So it is tried with a small page first
-// (EditorWorks). When it is missing, gives something else back, or stopped the program the last time, the
-// pages are in Doc's own editor (ownedit.cpp): the document stays safe and can be edited.
+// Doc's own one (ownedit.cpp) is the usual one since 3.7.0: with a screen reader it turns a page and opens a document in less than
+// half the time, and no update of Windows changes it. Windows' Rich Edit shows fonts, sizes and bold on the screen and can be chosen
+// in Preferences. It is tried with a small page first (EditorWorks); when it is missing, gives something else back, or stopped the
+// program the last time, the pages are in the own editor all the same.
 std::wstring g_editorWhy;           // why the own editor is in use; empty when the user chose it or it is not in use
 std::wstring g_editorChoice;        // --editor own / windows, for the self-test
 
@@ -6644,6 +6731,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_COMMAND:
         if ((HWND)lp == g_edit) {
+            if (HIWORD(wp) == EN_CHANGE) TextMayChange changed(g_edit);
             if (HIWORD(wp) == EN_CHANGE && !g_busy) {
                 if (!g_partOfStep) g_undoing = false;
                 EndAllPages(false);
@@ -6755,10 +6843,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         return rc;
     }
     if (ThisApp() == APP_DOC) {
-        ShowWindow(hwnd, show == SW_HIDE ? SW_SHOWNORMAL : show);
-        UpdateWindow(hwnd);
+        // The window comes when the document is in it. While a file is read the program could not answer a screen reader that asks about the page.
+        if (show == SW_SHOWMAXIMIZED) g_showHow = show;
+        bool minimized = show == SW_SHOWMINIMIZED || show == SW_MINIMIZE || show == SW_SHOWMINNOACTIVE;
+        if (minimized) ShowWindow(hwnd, show);
+        LayoutWindow();
         if (!newFrom.empty()) TakeHandedOver(newFrom, newSay);
         else if (!openFile.empty()) OpenPath(openFile, false);
+        if (!minimized && !IsWindowVisible(hwnd)) ShowWordWindow();
     } else if (openFile.empty() || !OpenPath(openFile, false)) {
         if (ThisApp() == APP_SHEET) NewWorkbook(); else if (ThisApp() == APP_SLIDE) NewDeck(); else EmptyPdf();
     }

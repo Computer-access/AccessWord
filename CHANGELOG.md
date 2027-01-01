@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.7.0
+- Doc, faster with a screen reader
+  - The program's own page editor is now the usual one. On a slow computer the one in Windows needed a quarter of a second and more for a key in a
+    document with a long table, and some keys were not read at all; the own one needs 15 milliseconds. An update of Windows does not change it. It shows the text without fonts, colors and bold on the screen; they stay in the file, are told by NVDA and
+    printed. Preferences, Use the page editor of Windows, brings the other one back.
+  - The text of the page, its lines and its looks are kept until something changes, instead of being collected again for each question of the screen reader.
+  - In the page editor of Windows Ctrl+Down and Ctrl+Up stayed in the same row of a table. They go to the next row.
+- Doc, very long documents: tried with one of 19 million letters and 6661 pages. It opens in less than a second, and each key is read at once.
+- Text that is selected: the screen reader says "selected". Doc, Slide and PDF do not say it once more after Ctrl+A and Ctrl+Shift+End. Of more than 4
+  million letters Doc says it instead, because Windows does not pass on so long a text.
+- All four programs, just after a file is opened: the window comes when the file is in it and drawn. Before, NVDA asked about the window while the file
+  was still being read, waited, gave up after half a second, and the first keys were late or not read.
+- Sheet, faster: the cell is given to the screen reader first and the screen follows, and only what changed is drawn. In the list of Slide the
+  name of the slide comes first, too.
+- Sheet, keys as in Excel
+  - After a value was typed, Ctrl+Home, Ctrl+End, Home, Page Down, Page Up and Ctrl+arrows take it into the cell and go there. Before, they moved only
+    inside the typed text, so the first and the last cell were not reached.
+  - Selected cells: Enter and Tab go round in them, Ctrl+. to the next corner, Shift+Backspace keeps only this cell, Ctrl+A, Ctrl+Space and Shift+Space keep
+    the place. New: Ctrl+Shift+8 the filled cells around, Ctrl+Shift+Space the whole sheet, Ctrl+Backspace says the cell again, Alt+Page Down and Alt+Page Up 10 columns.
+  - Moving passes over hidden rows and columns.
+- Sheet, new: Data Validation (Data menu, and the menu of the Applications key) in place of the list of allowed values.
+  - Whole numbers, numbers, a list, dates, times, the length of a text or a formula; a hint that is said when the cursor comes to the cell; a message of your
+    own, which stops, warns or only informs.
+  - A list can depend on another cell (INDIRECT, OFFSET, IF). Rules go along when cells are copied, filled or cut. Rules made in Excel work too and are kept.
+
 ## 3.6.0
 - Slide, new: a video of the presentation with your own voice.
   - Record Narration (Ctrl+F5): the title and the speaker notes of each slide are read to you sentence by sentence. Space records after a short tone, Space

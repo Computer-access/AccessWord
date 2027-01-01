@@ -47,6 +47,15 @@ std::wstring AppExe(App a) {
 }
 
 App AppFor(const std::wstring& path) { return IsWorkbookPath(path) ? APP_SHEET : IsDeckPath(path) ? APP_SLIDE : IsPdfPath(path) ? APP_PDF : APP_DOC; }
+void ComeForward(HWND h, int how) {
+    if (!IsWindowVisible(h)) {
+        ShowWindow(h, how);
+        RedrawWindow(h, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
+    } else if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+    SetForegroundWindow(h);
+    if (GetForegroundWindow() != h) ShowWindow(h, SW_SHOW);
+}
+
 bool OwnFile(const std::wstring& path) { return (g_autoTest && !g_testApart) || AppFor(path) == ThisApp(); }
 
 // From the Microsoft Store the four are parts of one package, and Windows itself starts another part: started directly

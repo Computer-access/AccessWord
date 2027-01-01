@@ -1,4 +1,4 @@
-# Accessible Office 3.6.0 – handoff
+# Accessible Office 3.7.0 – handoff
 
 Accessible Office is the name of the program; its four programs are Doc (documents), Sheet (workbooks), Slide (presentations) and PDF (a reader).
 Up to 3.0.0 `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and ProductName had the first name, AccessWord.
@@ -35,7 +35,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   format to tell. `looks.*` has the words; `LookAt` finds the look (TOM for Rich Edit, `OwnLook` for the own editor).
 - `DocText` is the text of all pages (3.5.0): the page in the editor from the editor, the others from the document (`PageText`, which must give the
   same letters as the editor would: `TestTexts` in edgetest.cpp). So NVDA finds the next paragraph and reads on past the end of a page; `Select` turns the
-  page when NVDA puts the cursor there. `Selection` gives the whole selection over pages, so NVDA says what is selected by itself. `TurnPage` is for keys.
+  page when NVDA puts the cursor there. `Selection` gives the whole selection over pages, so NVDA says what is selected by itself. Over 4 million letters (`kMost`) it gives none, because UI Automation fails to pass so long a text on and NVDA would try again with every key; then Doc says "selected" itself (`TellsSelected`). Otherwise the program never says "selected" where NVDA reads the box (`ReadsLooks`): the user's add-on AutoLang says how much is selected. `tests/make_long.py` makes a document of 6661 pages; the NVDA test opens it. `TurnPage` is for keys.
 - Slide: `Deck::LookRuns`, letters that stand out from their paragraph. PDF: headings and links.
 - `Document::styleLook`: bold, italic ... from the styles, resolved when a file is opened. An unchanged paragraph is still saved byte for byte; a
   changed one writes `w:val="0"` where it differs from its style (`LookOfPara`).
@@ -59,6 +59,10 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   word Contents. `Put` replaces it, `Number` writes the pages after `FlowPages`.
 - Sheet: `PointKey` and `FixReference` (sheetui.cpp) while a formula is written in the line box; `g_tabs` for Enter after Tab. `bookmore.cpp` has the
   parts of styles, links, lists of values, hiding, sheets and `Series`. A number read from .csv keeps its writing in `Cell::str` (`CsvText`).
+- Sheet, data validation (3.7.0): `Validation` in `Sheet::checks` is read from `dataValidations` and from Excel's extension list (a list on another sheet).
+  `SetRule`, `CutRules`, `AddRule`, `RulesOf` (bookmore.cpp) write the XML at once; a formula is kept for the first cell of its range and moved for the others.
+  `RuleBroken` decides, `KeepBroken` (sheetui.cpp) asks or stops, `RuleDialog` (sheetdlg.cpp) is the dialog; the self-test gives it one line of text.
+- Sheet, keys: `Target` says where a moving key goes, for the cells, the selection and the line box; `g_first` is the cell where a selection began.
 - Slide: `Deck::SetFeet`, `Renumber` after every change of the order of slides, `SetFill`.
 
 ## Build and test
@@ -257,7 +261,8 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 What the program takes from Windows, and what happens when it is missing or changed:
 - Rich Edit (Msftedit.dll), the page of Doc: the greatest risk, because the program depends on how it counts lines and
   characters, its RTF and its TOM. `check.*` tries it out at each start (`EditorWorks`) in a window of 900x600 (without a width it counts
-  lines in another way). If a trial fails, `ownedit.*` is used: an editor of our own that answers the same EM_ messages, reads and
+  lines in another way). Since 3.7.0 this happens only when the user chose it (ini PageEditor=windows).
+  Otherwise, and if a trial fails, `ownedit.*` is used: an editor of our own that answers the same EM_ messages, reads and
   writes our RTF, and is read by NVDA like a plain EDIT. Preferences or `--editor own|windows` choose one. `IsOwnEditor` tells which one it is.
 - NVDA (through window messages, since 2.4.3) selects a letter for a moment to ask for its format, after every typed word, and then
   selects the old place again. A letter typed in between replaced the selected one. `LookMessage` (main.cpp) answers about that letter
@@ -268,6 +273,12 @@ What the program takes from Windows, and what happens when it is missing or chan
   (`MessageSource`), which NVDA, Narrator and JAWS read.
 - File dialogs: when they cannot be opened, a plain box asks for the path (`files.*`). `files.*` also has the one safe way to write a file
   (new file next to it, flush, replace).
+- Speed with a screen reader (3.7.0): NVDA asks dozens of questions for a key. `RawText(g_edit)` is kept until a message came that can change the text
+  (`OnlyAsks` in main.cpp lists those that cannot; `TextMayChange`), `DocText` keeps lines and looks with the same number (`TextVersion`). Whoever changes the
+  editor without a message (TOM) must send one afterwards, as EM_SETMODIFY. Measured with the real NVDA and its log, key to first word.
+- After the focus is set the program must be back in its message loop at once: NVDA's watchdog breaks off a question after 0.5 s, gets a broken object and
+  reads the whole window from the screen instead. So `ComeForward` (apps.cpp) shows and draws a window before it gets the focus, and Doc reads the file first.
+  To see such things, NVDA, the program and three busy processes were put on one processor (SetProcessAffinityMask).
 - Left to Windows on purpose: menus, dialogs, EDIT, LISTBOX (screen readers know them), fonts and drawing, the print dialog and drivers.
 - `recover.*` copies of unsaved work in `%APPDATA%\Accessible Office\Recovery` (one .ini and one file for each window). `guard.*` keeps them every
   minute and at WM_QUERYENDSESSION, registers the restart (`--restarted`), tells with a voice when the window does not answer (`Watch`, a thread of its own), and has the Check command.
