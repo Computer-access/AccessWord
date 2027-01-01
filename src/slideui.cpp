@@ -2874,7 +2874,7 @@ static LRESULT CALLBACK DeckProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     case WM_COMMAND:
         if (l) {
-            if ((HWND)l == g_slideList && HIWORD(w) == LBN_SELCHANGE) { int s = (int)SendMessageW(g_slideList, LB_GETCURSEL, 0, 0); if (s >= 0 && g_autoTest) { if (s != g_s) { GoToObject(s, 0); g_lastSpoken = SlideName(s); } } else if (s >= 0) { g_chosen = s; SetTimer(h, kChosen, 60, nullptr); } }
+            if ((HWND)l == g_slideList && HIWORD(w) == LBN_SELCHANGE) { int s = (int)SendMessageW(g_slideList, LB_GETCURSEL, 0, 0); if (s >= 0 && g_autoTest) { if (s != g_s) { GoToObject(s, 0); g_lastSpoken = SlideName(s); } } else if (s >= 0) { g_chosen = s; SetTimer(h, kChosen, 250, nullptr); } }
             if ((HWND)l == g_objList && HIWORD(w) == LBN_SELCHANGE) { int o = (int)SendMessageW(g_objList, LB_GETCURSEL, 0, 0); if (o >= 0) { GoToObject(g_s, o == (int)g_objNames.size() - 1 ? kNotes : o); if (g_autoTest) g_lastSpoken = g_objNames[o]; } }
             if ((HWND)l == g_slideText && HIWORD(w) == EN_CHANGE) { TakeTyping(); TextWasChanged(g_slideText); }
             if (HIWORD(w) == LBN_SETFOCUS || (HWND)l == g_slideText) Picture();
