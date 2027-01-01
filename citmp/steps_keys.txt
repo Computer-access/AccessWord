@@ -83,7 +83,7 @@ alt+pgup
 down
 down
 down
-alt+a
+alt+d
 v
 down
 tab
@@ -115,7 +115,7 @@ down
 down
 apps
 esc
-alt+a
+alt+d
 v
 down
 down

@@ -5759,7 +5759,12 @@ static std::wstring PageText(int page) {  // as the editor shows it
     auto para = [&](const Para& p) {
         for (auto& r : p.runs) {
             if (r.kind != RK_TEXT) { s += MarkerText(g_doc, r, g_nums); continue; }
-            for (wchar_t c : r.text) if (c != L'\r' && (c >= 32 || c == L'\t' || c == L'\v' || c == L'\n')) s += c;
+            // in pieces: this goes over the whole document each time a page is turned
+            const std::wstring& w = r.text;
+            for (size_t i = 0, k; i < w.size(); i = k + 1) {
+                for (k = i; k < w.size() && (w[k] >= 32 || w[k] == L'\t' || w[k] == L'\v' || w[k] == L'\n'); ) ++k;
+                s.append(w, i, k - i);
+            }
         }
     };
     for (int i = g_doc.PageBegin(page), first = i; i < g_doc.PageEnd(page); ++i) {
@@ -5785,9 +5790,9 @@ static struct DocText : TextSource {
     long session = -1;
     size_t len = 0;             // of the page in the editor
     unsigned long version = 0;  // of the editor's text in t
-    struct Asked { unsigned long version = 0; size_t at, to, end; TextFace f; } faces[16];  // a screen reader asks for every look of a piece one by one
+    struct Asked { unsigned long version = 0; size_t at, to, end; TextFace f; } faces[256];  // a screen reader asks for every look of a piece one by one
     struct Row { unsigned long version = 0; size_t at, a, b; } rows[8];
-    int nextFace = 0, nextRow = 0;
+    int nextRow = 0;
     // The mark before a row belongs to its first cell and the one after it to the last cell: they are no paragraphs to stop at.
     static void Plain(std::wstring& s) {
         for (size_t i = 0; i < s.size(); ++i) {
@@ -5965,9 +5970,10 @@ static struct DocText : TextSource {
         return f;
     }
     TextFace Face(size_t at, size_t to, size_t& end) override {
-        for (auto& f : faces) if (version && f.version == version && f.at == at && f.to == to) { end = f.end; return f.f; }
+        Asked& k = faces[at % 256];
+        if (version && k.version == version && k.at == at && (k.end < k.to || to <= k.to)) { end = std::min(k.end, to); return k.f; }
         TextFace f = FindFace(at, to, end);
-        faces[nextFace++ % 16] = {version, at, to, end, f};
+        k = {version, at, to, end, f};
         return f;
     }
     TextFace FindFace(size_t at, size_t to, size_t& end) {

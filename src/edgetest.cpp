@@ -253,11 +253,11 @@ static void TestShift(const std::wstring& dir) {
         ShowPage(0, 4, 0);
         size_t a = 4, b = 4, last = 4;
         std::wstring bad;
-        int n = 0;
+        int n = 0, helped = 0;
         for (int still = 0; n < 6000 && still < 3 && bad.empty(); ++n) {
             Key(k.go, k.ctrl, true);
             Place(a, b);
-            if (b == last && InPage()) { Key(VK_RIGHT, false, true); Place(a, b); }
+            if (b == last && InPage()) { Key(VK_RIGHT, false, true); Place(a, b); ++helped; }
             if (a != 4 || b < last) bad = N(a) + L" to " + N(b) + L" after " + N(last) + L" on page " + N(g_page + 1);
             still = b == last ? still + 1 : 0;
             last = b;
@@ -268,11 +268,11 @@ static void TestShift(const std::wstring& dir) {
             Place(a, b);
             if (a < 4 || b > last) bad = N(a) + L" to " + N(b) + L" after " + N(last) + L" on page " + N(g_page + 1);
             if (a < 4) break;
-            if (b == last && InPage()) { Key(VK_LEFT, false, true); Place(a, b); }
+            if (b == last && InPage()) { Key(VK_LEFT, false, true); Place(a, b); ++helped; }
             if (b == last && n > 5 && b > 4) { bad = L"stays at " + N(b) + L" on page " + N(g_page + 1); }
             last = b;
         }
-        Check((b == 4 || a < 4) && g_page == 0, std::wstring(k.name) + L": and back again, " + N(n) + L" times " + bad);
+        Check((b == 4 || a < 4) && g_page == 0, std::wstring(k.name) + L": and back again, " + N(n) + L" times " + bad + (helped ? L", stayed " + N(helped) + L" times" : L""));
     }
 }
 
@@ -287,12 +287,13 @@ static void TestMoves(const std::wstring& dir) {
         Place(a, last);
         std::wstring bad;
         std::set<size_t> at{last};
-        int n = 0;
+        std::wstring where;
+        int n = 0, helped = 0;
         b = last;
         for (int still = 0; n < 12000 && still < 3 && bad.empty(); ++n) {
             Key(down ? k.go : k.back, k.ctrl);
             Place(a, b);
-            if (b == last && InPage()) { Key(down ? VK_RIGHT : VK_LEFT); Place(a, b); }
+            if (b == last && InPage()) { if (down ? b + 12 < all.size() : b > 2) { where += L" " + N(b); ++helped; } Key(down ? VK_RIGHT : VK_LEFT); Place(a, b); }
             if (a != b || (down ? b < last : b > last)) bad = N(a) + L" to " + N(b) + L" after " + N(last) + L" on page " + N(g_page + 1);
             still = b == last ? still + 1 : 0;
             last = b;
@@ -306,7 +307,8 @@ static void TestMoves(const std::wstring& dir) {
             i = e + 1;
         }
         bool there = down ? b + 12 >= all.size() && g_page == g_doc.PageCount() - 1 : b == 0 && g_page == 0;
-        Check(bad.empty() && left.empty() && there, std::wstring(k.name) + (down ? L", to the end: " : L", back to the beginning: ") + N(n) + L" times, " + N(b) + L" " + bad + left);
+        bool stays = helped && k.ctrl && k.go == VK_DOWN;  // by paragraphs the key must go on everywhere, also in a table
+        Check(bad.empty() && left.empty() && there && !stays, std::wstring(k.name) + (down ? L", to the end: " : L", back to the beginning: ") + N(n) + L" times, " + N(b) + L" " + bad + left + (helped ? L", stayed " + N(helped) + L" times at" + where.substr(0, 200) : L""));
     }
 }
 
