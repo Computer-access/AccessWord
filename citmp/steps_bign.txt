@@ -1,0 +1,30 @@
+!say ---- big2 (no page marks)
+!fast doc build\test\big2.docx
+!idle 15
+!lat down 20
+!lat right 10
+!lat ctrl+right 10
+!lat ctrl+down 10
+!lat shift+down 10
+!lat ctrl+pgdn 5 0.8
+!lat ctrl+end 2 1.5
+!lat up 15
+!lat pgup 5 0.8
+!lat ctrl+home 1 1.5
+!lat a 15
+!idle 20
+!lat enter 6 0.6
+!lat back 6 0.6
+!lat ctrl+z 4 1
+!lat delete 6 0.6
+!lat ctrl+shift+end 1 2
+ctrl+home
+!lat ctrl+a 1 2
+esc
+ctrl+s
+!idle 12
+!lat down 10
+alt+end
+alt+home
+!idle 5
+!kill

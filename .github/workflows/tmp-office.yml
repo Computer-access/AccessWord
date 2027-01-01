@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: slowsheet, editor: own, look: usual, slow: 3, prio: 0}, {steps: slowsheet, editor: own, look: usual, slow: 3, prio: 1}, {steps: slowsheet, editor: own, look: usual, slow: 1, prio: 0}, {steps: slowsheet, editor: own, look: usual, slow: 1, prio: 1}, {steps: slowslide, editor: own, look: usual, slow: 3, prio: 0}, {steps: slowslide, editor: own, look: usual, slow: 3, prio: 1}]}
+      matrix: {include: [{steps: big, editor: own, look: usual}, {steps: bign, editor: own, look: usual}, {steps: bigt, editor: own, look: usual}, {steps: bigslow, editor: own, look: usual, slow: 1}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -54,6 +54,8 @@ jobs:
           python citmp\edge_docs.py build\edge
           python -m pip install -q python-docx pillow psutil
           python ciperf\gen.py build\test
+          python citmp\big.py build\test\big.docx
+          python citmp\big.py build\test\big2.docx n
           copy ciperf\*.xlsx build\test
           python -c "open('build/long.txt','w').write(''.join(f'Line {i}\n' for i in range(1,201)))"
           $env:PYTHONIOENCODING = 'utf-8'
@@ -61,7 +63,6 @@ jobs:
           $env:SYNTH = '${{ matrix.synth || 'silence' }}'
           $env:LOGLEVEL = '${{ matrix.look == 'msaa' && '10' || '12' }}'
           $env:SLOW = '${{ matrix.slow }}'
-          $env:OFFICE_PRIO = '${{ matrix.prio }}'
           $env:LOOK = '${{ matrix.look }}'
           python citmp\nvda_check.py citmp\steps_${{ matrix.steps }}.txt
 

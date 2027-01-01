@@ -2120,7 +2120,6 @@ void NewWorkbook() {
     Started(L"");
 }
 bool OpenWorkbook(const std::wstring& path, bool quiet) {
-    Trace(L"open");
     if (!MayLeave()) return false;
     if (Extension(path) == L".xlsb") { Ask(L"Could not open " + path + L".\nIt is an Excel binary workbook (.xlsb). In Excel, save it as an Excel Workbook (.xlsx), and open that here.", MB_ICONERROR); return false; }
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
@@ -2145,9 +2144,7 @@ bool OpenWorkbook(const std::wstring& path, bool quiet) {
     if (!warn.empty()) say = warn;
     std::wstring from = OriginWords(g_wb.origin, OFFICE_SHEET), lost = LostWords(g_wb.origin);
     if (!from.empty()) say += (say.empty() ? L"" : L" ") + from;
-    Trace(L"loaded");
     Started(quiet ? L"" : say);
-    Trace(L"started");
     if (!quiet && !lost.empty()) { Ask(lost, MB_ICONINFORMATION); SayAfter(say); }
     return true;
 }
@@ -3016,19 +3013,18 @@ static LRESULT CALLBACK GridProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     static wchar_t high;
     static bool drag;
     switch (m) {
-    case WM_GETOBJECT: { Trace((L"asked " + std::to_wstring((long)l) + L" " + std::to_wstring((long)w)).c_str()); LRESULT r = GridObject(h, w, l); return r; }
+    case WM_GETOBJECT: return GridObject(h, w, l);
     case WM_GETDLGCODE: return DLGC_WANTALLKEYS;
-    case WM_PAINT: Trace(L"paint"); Paint(h); Trace(L"painted"); return 0;
+    case WM_PAINT: Paint(h); return 0;
     case WM_ERASEBKGND: return 1;
     case WM_SIZE: if (g_book && !g_wb.sheets.empty()) Bars(); return 0;
     case WM_SETFOCUS:
-        Trace(L"focus");
         if (g_told) { GridTell(h); return 0; }
         if (!g_wb.sheets.empty()) TellFocus(g_onFocus.empty() ? HereWords() : g_onFocus);
         g_onFocus.clear();
         g_focusWaits = false;
         return 0;
-    case WM_KEYDOWN: { Trace(L"key"); bool r = GridKey(w); Trace(L"key done"); if (r) return 0; break; }
+    case WM_KEYDOWN: if (GridKey(w)) return 0; break;
     case WM_SYSKEYDOWN: if (w == VK_NEXT || w == VK_PRIOR) { AcrossKey(w == VK_NEXT); return 0; } break;
     case WM_CHAR: {
         if (g_editing) { SendMessageW(SheetEditBox(), m, w, l); return 0; }  // came before the box was open
