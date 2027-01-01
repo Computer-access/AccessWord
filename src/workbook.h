@@ -57,13 +57,7 @@ struct Row {
 
 struct ColInfo { int min, max; double width; int style; bool hidden, custom; std::string rest; };
 struct Link { Area a; std::wstring target; };
-void TidyRules(std::string& xml);  // counts of the lists after the cells, and lists that are empty
-// What may be written in cells. type and op as in the file ("whole", "greaterThan"); the formulas are written for the first cell of on.
-struct Validation {
-    std::vector<Area> on;
-    std::wstring type, op, f1, f2, title, prompt, errorTitle, error;
-    bool list = false, stop = true, note = false, shown = true, blank = false, tells = false;  // stop: nothing else is taken; note: it is only said; else one is asked
-};
+struct Validation { std::vector<Area> on; std::wstring type, op, f1, f2, prompt, error; bool list = false, stop = true, shown = true, blank = false; };
 enum FilterOp { FO_IS, FO_NOT, FO_HAS, FO_MORE, FO_LESS, FO_EMPTY, FO_FILLED };
 struct FilterCond { int table, c; FilterOp op; std::wstring value; double num; };  // set here; the file has them as XML
 struct TableInfo { std::string part; std::wstring name; Area a; bool totals = false, header = true; };
@@ -125,7 +119,7 @@ public:
     const Area* ArrayAt(int s, int r, int c) const;
     const Validation* CheckAt(int s, int r, int c) const;
     std::wstring RuleText(int s, int r, int c) const;              // what may be typed: "a whole number from 1 to 10"
-    std::wstring RuleBroken(int s, int r, int c, bool& stop, bool typed = false) const;  // "" when the cell keeps its rule. stop: Excel does not take the value
+    std::wstring RuleBroken(int s, int r, int c, bool& stop) const;  // "" when the cell keeps its rule. stop: Excel does not take the value
     std::vector<std::wstring> Choices(int s, int r, int c) const;  // of a list validation
     std::wstring LinkAt(int s, int r, int c) const;
     std::wstring CommentAt(int s, int r, int c) const;
@@ -152,10 +146,7 @@ public:
     // bookmore.cpp
     std::wstring SetBorders(int s, const Area& a, int kind);         // 0 none, 1 around every cell, 2 around the area
     std::wstring SetLink(int s, int r, int c, const std::wstring& target);        // #Sheet2!A1 is a place in the workbook, "" takes it away
-    std::wstring SetRule(int s, const std::vector<Area>& on, const Validation* v, int r, int c);  // v: for the cell r, c; nullptr takes the rules away
-    std::wstring CopyRules(int from, const Area& a, int to, int r, int c);  // the rules of a also hold for the cells from r, c on
-    void SpreadRules(int s, const Area& from, const Area& to);  // of one row to the rows under it, or of one column to those beside it
-    bool HasRules(int s, const Area& a) const { for (auto& v : sheets[s].checks) for (auto& x : v.on) if (x.Meets(a)) return true; return false; }
+    std::wstring SetChoices(int s, const Area& a, const std::wstring& formula);   // a list of allowed values
     std::wstring Hide(int s, bool rows, int from, int to, bool hide);
     std::wstring HideSheet(int s, bool hide);
     std::wstring MoveSheet(int s, int to);
@@ -282,9 +273,6 @@ private:
     int FillWith(int value);
     int BorderWith(int border, int value);
     void PutTail(Sheet& sh, const std::string& name, const std::string& el);
-    void CutRules(Sheet& sh, const std::vector<Area>& a);
-    std::vector<Validation> RulesOf(int s, const Area& a) const;  // the parts of the rules that lie in a
-    void AddRule(Sheet& sh, const Validation& v);
     std::string GetTail(const Sheet& sh, const std::string& name) const;
     void DropRel(const std::string& part, const std::string& target);
     void AddDefaultType(const std::string& ext, const std::string& type);

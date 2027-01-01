@@ -109,6 +109,20 @@ def latency(part):
 import psutil
 def procs(): return {n: sum((sum(p.cpu_times()[:2]) for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower().startswith(x)), 0.0) for n, x in (("app", os.path.basename(EXES[NOW[0]]).lower()), ("nvda", "nvda"))}
 NOW = ["doc"]
+SLOW = int(os.environ.get("SLOW") or 0)
+def slow():  # a slow computer: NVDA, the program and a few busy programs share one processor
+    b = [psutil.Process(subprocess.Popen([sys.executable, "-c", "while 1: pass"]).pid) for i in range(SLOW)]
+    for p in b: p.cpu_affinity([0])
+    import threading
+    def keep():
+        seen = set()
+        while 1:
+            for p in psutil.process_iter(["name"]):
+                if p.pid not in seen and (p.info["name"] or "").lower().startswith(("nvda", "accessible")):
+                    try: p.cpu_affinity([0]); seen.add(p.pid)
+                    except Exception as e: print("affinity", p.info["name"], e, flush=True); seen.add(p.pid)
+            time.sleep(0.05)
+    threading.Thread(target=keep, daemon=True).start()
 def lat(rest):
     combo, n, gap = (rest.split() + ["0.25"])[:3]
     a = len(read()); c0 = procs()
@@ -132,7 +146,8 @@ def windows():
 def run(line):
     global app
     c, _, rest = line[1:].partition(" ")
-    if c == "start":
+    if c == "slow": slow()
+    elif c == "start":
         which, _, more = rest.partition(" ")
         if which in EXES: rest = more
         else: which = "doc"
@@ -146,9 +161,10 @@ def run(line):
         app = subprocess.Popen([EXES[which]] + (["--editor", os.environ["EDITOR_ARG"]] if os.environ.get("EDITOR_ARG") else []) + [os.path.abspath(more)])
         while time.time() - t0 < 90 and os.path.basename(more) not in title(): time.sleep(0.02)
         print(f"OPEN {more} {os.path.getsize(more)//1024} KB: title after {1000*(time.time()-t0):.0f} ms", flush=True)
-        b = len(read())
+        b = len(read()); c0 = procs()
         for i in range(12): key("down"); time.sleep(0.3)
         time.sleep(4)
+        c1 = procs(); print("FAST CPU up to the title", {k: round(1000 * v) for k, v in c0.items()}, "then", {k: round(1000 * (c1[k] - c0[k])) for k in c0}, flush=True)
         print("FAST down", latency(read()[b:]), flush=True); said()
     elif c == "rclick":  # part of the width and height of the window in front
         r = w.RECT(); u.GetWindowRect(u.GetForegroundWindow(), ctypes.byref(r)); x, y = map(float, rest.split())

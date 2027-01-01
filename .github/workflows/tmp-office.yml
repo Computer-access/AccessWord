@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: lat1, editor: windows, look: braille}, {steps: lat2, editor: windows, look: braille}, {steps: lat1, editor: own, look: braille}, {steps: lat2, editor: own, look: braille}, {steps: latother, editor: windows, look: braille}, {steps: keys, editor: windows, look: usual}]}
+      matrix: {include: [{steps: slow, editor: windows, look: usual, slow: 3}, {steps: slow, editor: own, look: usual, slow: 3}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -58,6 +58,7 @@ jobs:
           $env:PYTHONIOENCODING = 'utf-8'
           $env:EDITOR_ARG = '${{ matrix.editor }}'
           $env:SYNTH = '${{ matrix.synth || 'silence' }}'
+          $env:SLOW = '${{ matrix.slow }}'
           $env:LOOK = '${{ matrix.look }}'
           python citmp\nvda_check.py citmp\steps_${{ matrix.steps }}.txt
 

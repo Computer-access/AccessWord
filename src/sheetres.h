@@ -47,23 +47,6 @@
 #define IDC_XL_COL         591
 #define IDC_XL_OP          592
 #define IDC_XL_VALUE       593
-#define IDD_RULE           610
-#define IDC_RU_TYPE        611
-#define IDC_RU_OP          612
-#define IDC_RU_OPLABEL     613
-#define IDC_RU_L1          614
-#define IDC_RU_V1          615
-#define IDC_RU_L2          616
-#define IDC_RU_V2          617
-#define IDC_RU_BLANK       618
-#define IDC_RU_LIST        619
-#define IDC_RU_TITLE       620
-#define IDC_RU_HINT        621
-#define IDC_RU_STYLE       622
-#define IDC_RU_ERRTITLE    623
-#define IDC_RU_ERROR       624
-#define IDC_RU_ALL         625
-#define IDC_RU_CLEAR       626
 
 /* commands of the Word window */
 #define IDM_BOOK_NEW       41001

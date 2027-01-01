@@ -1,0 +1,70 @@
+!slow
+!say ---- p10
+!fast doc build\test\p10.docx
+!lat down 30 0.4
+!lat right 10 0.4
+!lat ctrl+right 10 0.4
+!lat ctrl+down 10 0.4
+!lat shift+down 8 0.4
+!lat ctrl+pgdn 4 1
+!lat a 10
+!lat back 10 0.4
+!kill
+!say ---- table10
+!fast doc build\test\table10.docx
+!lat down 30 0.4
+!lat right 10 0.4
+!lat ctrl+right 10 0.4
+!lat ctrl+down 10 0.4
+!lat shift+down 8 0.4
+!lat ctrl+pgdn 4 1
+!lat a 10
+!lat back 10 0.4
+!kill
+!say ---- runs10
+!fast doc build\test\runs10.docx
+!lat down 30 0.4
+!lat right 10 0.4
+!lat ctrl+right 10 0.4
+!lat ctrl+down 10 0.4
+!lat shift+down 8 0.4
+!lat ctrl+pgdn 4 1
+!lat a 10
+!lat back 10 0.4
+!kill
+!say ---- one10
+!fast doc build\test\one10.docx
+!lat down 30 0.4
+!lat right 10 0.4
+!lat ctrl+right 10 0.4
+!lat ctrl+down 10 0.4
+!lat shift+down 8 0.4
+!lat ctrl+pgdn 4 1
+!lat a 10
+!lat back 10 0.4
+!kill
+!say ---- p50
+!fast doc build\test\p50.docx
+!lat down 30 0.4
+!lat right 10 0.4
+!lat ctrl+right 10 0.4
+!lat ctrl+down 10 0.4
+!lat shift+down 8 0.4
+!lat ctrl+pgdn 4 1
+!lat a 10
+!lat back 10 0.4
+!kill
+!say ---- mid.xlsx
+!fast sheet build\test\mid.xlsx
+!lat down 20 0.4
+!lat right 8 0.4
+!lat shift+down 8 0.4
+!lat ctrl+end 2 0.5
+!kill
+!say ---- excel_sample.xlsx
+!fast sheet build\test\excel_sample.xlsx
+!lat down 20 0.4
+!lat right 8 0.4
+!lat shift+down 8 0.4
+!lat ctrl+end 2 0.5
+!kill
