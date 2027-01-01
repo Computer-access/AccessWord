@@ -35,3 +35,12 @@
 !lat ctrl+pgdn 4
 !lat down 10
 !kill
+!say ---- mid.xlsx
+!fast sheet build\test\mid.xlsx
+!lat down 15
+!lat right 10
+!lat ctrl+end 2
+!lat ctrl+home 3
+!lat shift+down 10
+!lat ctrl+down 4
+!kill
