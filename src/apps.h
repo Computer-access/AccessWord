@@ -16,6 +16,7 @@ std::wstring AppExe(App a);                           // the whole path of its p
 App AppFor(const std::wstring& path);                 // by the ending of the name
 // Shows a window and gives it the focus. It is drawn first: a screen reader asks as soon as the focus is there, and NVDA gives up when the answer
 // takes half a second, which on a slow computer the first drawing alone can take. how: what the one who starts the program wants (maximized ...).
+void Trace(const wchar_t* w);
 void ComeForward(HWND h, int how = SW_SHOWNA);
 bool OwnFile(const std::wstring& path);               // opened by this program? In the self-test every kind is
 bool StartApp(App a, const std::wstring& arguments);  // false: could not be started; it said why

@@ -47,12 +47,22 @@ std::wstring AppExe(App a) {
 }
 
 App AppFor(const std::wstring& path) { return IsWorkbookPath(path) ? APP_SHEET : IsDeckPath(path) ? APP_SLIDE : IsPdfPath(path) ? APP_PDF : APP_DOC; }
+void Trace(const wchar_t* w) {
+    static FILE* f = _wfopen(L"trace.txt", L"a");
+    static LARGE_INTEGER q; if (!q.QuadPart) QueryPerformanceFrequency(&q);
+    SYSTEMTIME t; GetLocalTime(&t); FILETIME a, b, k, u; GetThreadTimes(GetCurrentThread(), &a, &b, &k, &u);
+    if (f) { fwprintf(f, L"%02d:%02d:%02d.%03d cpu %llu ms  %ls\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, (((ULONGLONG)k.dwHighDateTime << 32 | k.dwLowDateTime) + ((ULONGLONG)u.dwHighDateTime << 32 | u.dwLowDateTime)) / 10000, w); fflush(f); }
+}
 void ComeForward(HWND h, int how) {
     if (!IsWindowVisible(h)) {
+        Trace(L"show");
         ShowWindow(h, how);
+        Trace(L"shown");
         RedrawWindow(h, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
+        Trace(L"drawn");
     } else if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
     SetForegroundWindow(h);
+    Trace(L"in front");
     if (GetForegroundWindow() != h) ShowWindow(h, SW_SHOW);
 }
 

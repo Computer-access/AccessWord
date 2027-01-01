@@ -142,6 +142,23 @@ def openraw(rest):
     time.sleep(3)
     L = read()[a:].splitlines(); said()
     for l in L[:700]: print("   ", l[:260], flush=True)
+def openraw2(rest):
+    global app
+    which, _, more = rest.partition(" "); NOW[0] = which
+    a = len(read()); t0 = time.time()
+    try: os.remove("trace.txt")
+    except OSError: pass
+    app = subprocess.Popen([EXES[which], os.path.abspath(more)])
+    while time.time() - t0 < 90 and os.path.basename(more) not in title(): time.sleep(0.02)
+    for i in range(6): key("down"); time.sleep(0.4)
+    time.sleep(3)
+    L = read()[a:].splitlines(); said(); o = []
+    for i, l in enumerate(L):
+        m = re.match(r"(\S+) - (\S+) \((\d+:\d+:[\d.]+)\)", l)
+        n = L[i + 1] if i + 1 < len(L) else ""
+        if m and re.search("Speaking|FOCUS|gainFocus|Input:|FOREGROUND|freeze", n) and "Adding" not in n: o.append((m.group(3), "NVDA " + n[:190]))
+    for l in open("trace.txt", encoding="utf-8", errors="replace"): o.append((l[:12], "          APP " + l[13:].strip()))
+    for x in sorted(o): print("   ", *x, flush=True)
 def raw(rest):  # what NVDA's log has, with the times
     combo, n, gap = (rest.split() + ["0.4"])[:3]
     a = len(read())
@@ -177,6 +194,7 @@ def run(line):
     elif c == "lat": lat(rest)
     elif c == "idle": idle(rest)
     elif c == "raw": raw(rest)
+    elif c == "openraw2": openraw2(rest)
     elif c == "openraw": openraw(rest)
     elif c == "fast":  # open and go on at once, as people do
         which, _, more = rest.partition(" "); NOW[0] = which
