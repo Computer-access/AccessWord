@@ -1,4 +1,4 @@
-# Accessible Office 3.5.0 – handoff
+# Accessible Office 3.6.0 – handoff
 
 Accessible Office is the name of the program; its four programs are Doc (documents), Sheet (workbooks), Slide (presentations) and PDF (a reader).
 Up to 3.0.0 `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and ProductName had the first name, AccessWord.
@@ -301,7 +301,7 @@ What the program takes from Windows, and what happens when it is missing or chan
 - Not done: OCR, filling in forms, changing a PDF itself, a picture of the page, the letters of old Nudi and Baraha fonts, Japanese and Chinese
   fonts without a table of their letters, conditional formats and comments of a workbook in the PDF.
 
-## Narration and video (3.5.0)
+## Narration and video (3.6.0)
 - `sound.*`: .wav files, the microphone (waveIn), playing (waveOut), the voices of Windows (SAPI, with the newer ones under `Speech_OneCore`). Always one channel,
   48000 Hz, 16 bits. Each device has a thread that owns what it uses (`Shared`), so one that does not answer is left behind. `Cleaned` cuts silence and key clicks at
   both ends, makes pauses of more than 1.5 seconds shorter and the loudness even; the files themselves stay as they were recorded. `Gone` is what it took out, so
