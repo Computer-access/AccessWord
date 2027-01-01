@@ -247,7 +247,20 @@ std::string StreamOutRtf(HWND rich) {
     return out;
 }
 
+// A page can be long (a table stays on one page), and a screen reader asks dozens of times for each key. So the text is taken from
+// the editor again only when a message came that can have changed it.
+static struct { HWND box = nullptr; unsigned long now = 1, kept = 0; int inside = 0; std::wstring t; } g_text;
+unsigned long TextVersion() { return g_text.inside ? 0 : g_text.now; }
+TextMayChange::TextMayChange(HWND box) { if (g_text.box != box) { g_text.box = box; g_text.kept = 0; } ++g_text.now; ++g_text.inside; }
+TextMayChange::~TextMayChange() { ++g_text.now; --g_text.inside; }
+
+static std::wstring ReadRaw(HWND rich);
 std::wstring RawText(HWND rich) {
+    if (rich != g_text.box || g_text.inside) return ReadRaw(rich);
+    if (g_text.kept != g_text.now) { g_text.t = ReadRaw(rich); g_text.kept = g_text.now; }
+    return g_text.t;
+}
+static std::wstring ReadRaw(HWND rich) {
     GETTEXTLENGTHEX gl{GTL_NUMCHARS | GTL_PRECISE, 1200};
     LONG len = (LONG)SendMessageW(rich, EM_GETTEXTLENGTHEX, (WPARAM)&gl, 0);
     for (LONG cap = len + 64;; cap *= 2) {

@@ -1,0 +1,64 @@
+!say ---- p10
+!fast doc build\test\p10.docx
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
+!kill
+!say ---- runs10
+!fast doc build\test\runs10.docx
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
+!kill
+!say ---- p50
+!fast doc build\test\p50.docx
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
+!kill
+!say ---- p200
+!fast doc build\test\p200.docx
+!idle 8
+!lat down 40
+!lat up 20
+!lat right 20
+!lat ctrl+right 20
+!lat ctrl+down 20
+!lat shift+down 12
+!lat ctrl+pgdn 5 0.8
+!lat down 20
+!lat a 15
+!lat back 15
+!lat down 20
+!idle 4
+!kill

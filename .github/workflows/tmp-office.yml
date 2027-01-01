@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: lat, editor: windows, look: usual}, {steps: lat, editor: windows, look: braille}, {steps: lat, editor: own, look: braille}, {steps: latother, editor: windows, look: braille}]}
+      matrix: {include: [{steps: lat1, editor: windows, look: braille}, {steps: lat2, editor: windows, look: braille}, {steps: lat1, editor: own, look: braille}, {steps: lat2, editor: own, look: braille}, {steps: latother, editor: windows, look: braille}, {steps: keys, editor: windows, look: usual}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

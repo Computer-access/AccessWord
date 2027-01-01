@@ -3,7 +3,7 @@ from ctypes import wintypes as w
 sys.stdout.reconfigure(encoding="utf-8")
 u = ctypes.windll.user32
 VK = dict(ctrl=0x11, shift=0x10, alt=0x12, ins=0x2D, insert=0x2D, down=0x28, up=0x26, left=0x25, right=0x27, enter=0x0D, tab=0x09, esc=0x1B, home=0x24, end=0x23,
-          pgdn=0x22, pgup=0x21, space=0x20, delete=0x2E, plus=0xBB, minus=0xBD, back=0x08, apps=0x5D, **{f"f{i}": 0x6F + i for i in range(1, 13)})
+          pgdn=0x22, pgup=0x21, space=0x20, delete=0x2E, plus=0xBB, minus=0xBD, back=0x08, apps=0x5D, period=0xBE, **{f"f{i}": 0x6F + i for i in range(1, 13)})
 EXT = {0x28, 0x26, 0x25, 0x27, 0x24, 0x23, 0x22, 0x21, 0x2D, 0x2E, 0x5D}
 def ev(vk, up): u.keybd_event(vk, u.MapVirtualKeyW(vk, 0), (1 if vk in EXT else 0) | (2 if up else 0), 0)
 def key(combo):
@@ -107,7 +107,7 @@ def latency(part):
     if t is not None: o.append((first, last))
     return o
 import psutil
-def procs(): return {n: sum((sum(p.cpu_times()[:2]) for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower() == x), 0.0) for n, x in (("app", os.path.basename(EXES[NOW[0]]).lower()), ("nvda", "nvda.exe"))}
+def procs(): return {n: sum((sum(p.cpu_times()[:2]) for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower().startswith(x)), 0.0) for n, x in (("app", os.path.basename(EXES[NOW[0]]).lower()), ("nvda", "nvda"))}
 NOW = ["doc"]
 def lat(rest):
     combo, n, gap = (rest.split() + ["0.25"])[:3]

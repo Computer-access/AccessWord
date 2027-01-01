@@ -956,6 +956,15 @@ Value Evaluate(const Compiled& f, const EvalContext& cx) {
     return v;
 }
 
+bool EvaluateCells(const Compiled& f, const EvalContext& cx, Ref& out) {
+    if (!f.root) return false;
+    Eval e(cx);
+    Res x = e.Go(*f.root, false);
+    if (x.k != Res::RANGE) return false;
+    out = x.ref;
+    return true;
+}
+
 static std::wstring FormatOf(const Node& n, const std::function<std::wstring(int, int, int)>& of) {
     auto arg = [&](size_t i) { return i < n.a.size() ? FormatOf(*n.a[i], of) : std::wstring(); };
     auto known = [](const std::wstring& s) { return !s.empty() && s != L"General" && s != L"@"; };
