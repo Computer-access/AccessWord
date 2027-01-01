@@ -1,4 +1,4 @@
-# Accessible Office 3.1.0 – handoff
+# Accessible Office 3.5.0 – handoff
 
 Accessible Office is the name of the program; its four programs are Doc (documents), Sheet (workbooks), Slide (presentations) and PDF (a reader).
 Up to 3.0.0 `AccessWord.exe`, the install folder, registry keys, settings folder, window classes and ProductName had the first name, AccessWord.
@@ -33,7 +33,9 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
   itself, `LooksWanted` says what NVDA asked for in its last reading: with bold switched off it does not ask for the weight of letters.
 - Without `ReadsLooks`, `ReadAfterKey` (main.cpp) reads a line, paragraph, word or letter itself when it has a heading, link, list sign or
   format to tell. `looks.*` has the words; `LookAt` finds the look (TOM for Rich Edit, `OwnLook` for the own editor).
-- NVDA+Down in the page reads only that page; F11 is for reading on.
+- `DocText` is the text of all pages (3.5.0): the page in the editor from the editor, the others from the document (`PageText`, which must give the
+  same letters as the editor would: `TestTexts` in edgetest.cpp). So NVDA finds the next paragraph and reads on past the end of a page; `Select` turns the
+  page when NVDA puts the cursor there. `Selection` gives the whole selection over pages, so NVDA says what is selected by itself. `TurnPage` is for keys.
 - Slide: `Deck::LookRuns`, letters that stand out from their paragraph. PDF: headings and links.
 - `Document::styleLook`: bold, italic ... from the styles, resolved when a file is opened. An unchanged paragraph is still saved byte for byte; a
   changed one writes `w:val="0"` where it differs from its style (`LookOfPara`).
@@ -44,6 +46,20 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - A paragraph on two pages: `Para::cont` on the first block of the page. Everything that works on the whole document and not on pages must take
   whole paragraphs (`Whole` in main.cpp, `JoinParts`); `SaveDocx` joins them itself. Its parts are always dirty, so no original XML can be written for
   half a paragraph; only paragraphs that are written again anyway are divided (`CutOf`, `DivideOwn`). `flowtest.cpp` compares with plain text.
+
+## Work over pages (3.5.0)
+- Undo in Doc: the editor's own undo first (this visit of the page), then `g_docUndo`. `CommitPage` keeps the paragraphs of the page as they were
+  (`KeepWhileTyping`, `DocState::from/count/session`), commands keep the whole list (`KeepForUndo`). `soft` steps (text that flowed to another
+  page) are undone together with the one before. `PartOfStep` while a command takes the page over as part of its own step.
+- Selecting over pages: `g_all.part` with `g_all.from` as the other end; the screen shows the part on this page. `Picked`, `PickedBlocks`,
+  `ClearPicked` and `PastePart` do the work on the document; formats go through `RunChange` like Select All.
+- What an edited paragraph of a Word file keeps: `RunMore` (run properties that are not shown), `Para::marks` (bookmarks, ends of fields, deleted
+  text), `ind/spacing/jc`. `BalanceMarks` takes away halves of fields and bookmarks at saving, since Word does not open a file with them.
+- `contents.*`: the table of contents is a real TOC field; `Find` knows one of Word (nested PAGEREF fields) and, in .txt and .rtf, lines under the
+  word Contents. `Put` replaces it, `Number` writes the pages after `FlowPages`.
+- Sheet: `PointKey` and `FixReference` (sheetui.cpp) while a formula is written in the line box; `g_tabs` for Enter after Tab. `bookmore.cpp` has the
+  parts of styles, links, lists of values, hiding, sheets and `Series`. A number read from .csv keeps its writing in `Cell::str` (`CsvText`).
+- Slide: `Deck::SetFeet`, `Renumber` after every change of the order of slides, `SetFill`.
 
 ## Build and test
 - `build.cmd` – finds GCC (PATH or MSYS2 folders), compiles `src\*.cpp` and links the four programs in `build`,
@@ -228,6 +244,7 @@ MinGW-w64 GCC (MSYS2, `C:\msys64\mingw64\bin`); no external libraries. Version 1
 - A list box that gets the focus sends two focus events, the window's and its line's; when 20 ms lie between them NVDA reads the line
   twice. `ListProc` keeps WM_SETFOCUS from the list box until the next key or change of line (`g_asleep`, `Awake`). `Own` marks the
   words of the chosen line in a message, and `Say` leaves them out when the list reads that line itself (`g_listReads`).
+- `MoveInText` does the keys an ordinary edit box leaves out: Ctrl+Shift+Up/Down, Shift+Up/Down at the first and last line, Page Up/Down in a short text.
 - Backspace inside a letter works as in the Word window (`BackspaceSign`). The slide show has the role "graphic", or NVDA would read
   the drawn letters as well. All of this was checked with the real NVDA (its log, 2026-12-26, synthesizer "silence").
 - The box shows \r\n; `TakeTyping` (EN_CHANGE) finds what is different and changes only that in the presentation.

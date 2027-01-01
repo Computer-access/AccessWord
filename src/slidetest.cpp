@@ -2,6 +2,7 @@
 
 #include "slideui.h"
 
+#include <random>
 #include <algorithm>
 
 #include "app.h"
@@ -142,6 +143,22 @@ static void TestSample(const std::wstring& dir) {
     Is(g_lastSpoken, L"not bold  and", L"Ctrl+Right out of the bold word");
     Key(VK_RIGHT, true);
     Is(g_lastSpoken, L"link  inference", L"Ctrl+Right into the link");
+    struct { int from, to; WPARAM key; bool ctrl, shift; int a, b; const wchar_t* what; } moves[] = {
+        {0, 0, VK_DOWN, true, true, 0, 26, L"Ctrl+Shift+Down takes a paragraph"}, {-1, 0, VK_DOWN, true, true, 0, 45, L"the next one too"},
+        {-1, 0, VK_DOWN, true, true, 0, 69, L"and the last one"}, {-1, 0, VK_DOWN, true, true, 0, 69, L"and stays there"},
+        {-1, 0, VK_UP, true, true, 0, 45, L"Ctrl+Shift+Up gives it back"}, {50, 50, VK_UP, true, true, 45, 50, L"Ctrl+Shift+Up to the beginning of the paragraph"},
+        {-1, 0, VK_UP, true, true, 26, 50, L"and to the one before"}, {-1, 0, VK_DOWN, true, true, 45, 50, L"and back"},
+        {50, 50, VK_DOWN, false, true, 50, 69, L"Shift+Down in the last line"}, {5, 5, VK_UP, false, true, 0, 5, L"Shift+Up in the first line"},
+        {3, 3, VK_NEXT, false, false, 45, 45, L"Page Down in a text that is shown as a whole"}, {50, 50, VK_PRIOR, false, false, 0, 0, L"Page Up"},
+        {0, 0, VK_NEXT, false, true, 0, 45, L"Shift+Page Down"}, {-1, 0, VK_NEXT, false, true, 0, 69, L"Shift+Page Down in the last line"}, {69, 69, VK_PRIOR, false, true, 0, 69, L"Shift+Page Up"}};
+    for (auto& t : moves) {
+        if (t.from >= 0) Sel(t.from, t.to);
+        Key((int)t.key, t.ctrl, t.shift);
+        DWORD x = 0, y = 0;
+        SendMessageW(g_slideText, EM_GETSEL, (WPARAM)&x, (LPARAM)&y);
+        Is(std::to_wstring(x) + L"-" + std::to_wstring(y), std::to_wstring(t.a) + L"-" + std::to_wstring(t.b), std::wstring(L"keys in a text: ") + t.what);
+    }
+    Sel(0, 0);
     Key(VK_DOWN, true);
     Has(Heard(IDP_WHERE), L"Slide 2 of 5, section Start, Four ways of knowing. Object 2 of 3, Text. Paragraph 2 of 3, level 2, bullet.", L"where am I");
     Has(Heard(IDP_DETAILS), L"level 2, bullet", L"F8 in the text");
@@ -155,7 +172,7 @@ static void TestSample(const std::wstring& dir) {
     Is(g_lastSpoken, L"Column 2, Marks", L"Tab to the next cell");
     Is(Heard(IDP_CELLDOWN), L"Row 2, 80", L"Ctrl+Alt+Down");
     Key(VK_DOWN);
-    Is(g_lastSpoken, L"Row 3, All three, merged", L"Down to a merged cell");
+    Is(g_lastSpoken, L"Row 3, merged", L"Down to a merged cell");
     Key(VK_TAB);
     Is(g_lastSpoken, L"Column 3, Place, Udupi", L"Tab after a merged cell");
     Key(VK_TAB);
@@ -394,6 +411,142 @@ static void TestMake(const std::wstring& dir) {
     CloseDeckWindow();
 }
 
+static void TestFeet(const std::wstring& dir) {
+    CloseDeckWindow();
+    NewDeck();
+    Type(L"Logic");
+    Key(VK_TAB);
+    Check(ObjectNow() == 1, L"Tab goes from the title to the text: " + g_lastSpoken);
+    Key(VK_TAB);
+    for (auto t : {L"One", L"Two", L"Three"}) { SlideCommand(IDP_NEWSLIDE); Type(t); }
+    std::vector<std::wstring> before = Words();
+    g_testInputs = {L"number date notfirst text=ಶೃಂಗೇರಿ & co"};
+    Is(Heard(IDP_FOOTERS), L"Now slide numbers, the date, the text ಶೃಂಗೇರಿ & co on all slides but the first", L"numbers and footer");
+    auto feet = [](int s) { std::wstring t; for (auto& o : g_deck.Objects(s)) if (o.IsFooter() && o.ph != "dt") t += g_deck.KindName(o) + L"=" + PlainText(o.node->Kid("p:txBody")) + L";"; return t; };
+    Is(feet(0) + L"|" + feet(2), L"|Footer=ಶೃಂಗೇರಿ & co;Slide number=3;", L"they are on the slides");
+    GoToObject(2, 0);
+    SetFocus(g_slideList);
+    SlideCommand(IDP_EARLIER);
+    Is(feet(1) + feet(2), L"Footer=ಶೃಂಗೇರಿ & co;Slide number=2;Footer=ಶೃಂಗೇರಿ & co;Slide number=3;", L"a moved slide gets its new number");
+    SlideCommand(IDP_NEWSLIDE);
+    Is(feet(2), L"Footer=ಶೃಂಗೇರಿ & co;Slide number=3;", L"a new slide has them too");
+    SlideCommand(IDP_UNDO);
+    SlideCommand(IDP_UNDO);
+    g_testInputs = {L"number"};
+    SlideCommand(IDP_FOOTERS);
+    Is(feet(0) + feet(3), L"Slide number=1;Slide number=4;", L"only numbers now");
+    g_testInputs = {L"none"};
+    SlideCommand(IDP_FOOTERS);
+    Check(Words() == before, L"and nothing at all again");
+    SlideCommand(IDP_UNDO);
+    Is(feet(3), L"Slide number=4;", L"undo of the footer");
+    GoToObject(1, 0);
+    SetFocus(g_objList);
+    g_testInputs = {L"Oval"};
+    SlideCommand(IDP_SHAPE);
+    g_testInputs = {L"Yellow"};
+    Has(Heard(IDP_FILL), L"Now yellow", L"color of a shape");
+    int n = ObjectNow();
+    Is(Utf8ToWide(g_deck.FillOf(1, g_deck.Objects(1)[n])), L"FFFF00", L"the shape has it");
+    std::wstring p = dir + L"\\ppt_feet.pptx";
+    Check(SaveDeckTo(p) && g_deck.Check().empty(), L"saving numbers and colors");
+    CloseDeckWindow();
+    Check(OpenPath(p, false) && feet(3) == L"Slide number=4;" && g_deck.FillOf(1, g_deck.Objects(1)[n]) == "FFFF00", L"they are in the file");
+    CloseDeckWindow();
+}
+
+static std::wstring Deck1() {
+    std::wstring o;
+    for (int s = 0; s < g_deck.Count(); ++s) {
+        o += L"\n#" + g_deck.LayoutName(s) + (g_deck.Hidden(s) ? L" hidden" : L"") + L" " + g_deck.Transition(s) + L": ";
+        int i = 0;
+        for (auto& x : g_deck.Objects(s)) {
+            Box b = g_deck.Place(s, x);
+            o += g_deck.ObjWords(s, x) + L"/" + Utf8ToWide(x.kind == OB_TEXT ? g_deck.FillOf(s, x) : "") + L"/" + std::to_wstring((long long)b.x) + L"," + std::to_wstring((long long)b.y) + L"/";
+            if (x.kind == OB_TEXT) for (auto& p : g_deck.ParaLooks({s, i})) o += std::to_wstring(p.level) + L"." + std::to_wstring(p.bullet) + L" ";
+            o += L"|";
+            ++i;
+        }
+        o += L" N:" + g_deck.Notes(s);
+    }
+    return o;
+}
+static std::wstring Differs(const std::wstring& a, const std::wstring& b) {
+    size_t i = 0;
+    while (i < a.size() && i < b.size() && a[i] == b[i]) ++i;
+    size_t f = i > 60 ? i - 60 : 0;
+    return a == b ? L"" : L" ..." + a.substr(f, 200) + L" <> ..." + b.substr(f, 200);
+}
+// Everyday commands one after another in any order: undo goes back over all of them, redo does them again, and the file has it all.
+static void TestAnyOrder(const std::wstring& dir) {
+    std::mt19937 rnd(35);
+    auto pick = [&](int n) { return (int)(rnd() % (unsigned)n); };
+    for (int round = 0; round < 5; ++round) {
+        CloseDeckWindow();
+        NewDeck();
+        std::vector<std::wstring> was{Deck1()}, done;
+        std::wstring wrong, broken;
+        for (int i = 0; i < 50; ++i) {
+            int s = pick(g_deck.Count()), n = (int)g_deck.Objects(s).size();
+            GoToObject(s, n ? pick(n) : 0);
+            g_testInputs.clear();
+            std::wstring what;
+            int k = pick(10);
+            if (k < 4) {
+                GoToText();
+                if (GetFocus() == g_slideText) {
+                    Sel(1000, 1000);
+                    static const wchar_t* words[] = {L"Point", L"ಅಂಶ ಒಂದು", L"More text here"};
+                    Type(words[pick(3)]);
+                    if (pick(2)) { Key(VK_RETURN); Type(L"next"); }
+                    if (pick(3) == 0) SlideCommand(pick(2) ? IDP_LOWER : IDP_HIGHER);
+                    if (pick(4) == 0) SlideCommand(pick(2) ? IDP_BULLETS : IDP_NUMBERING);
+                    if (pick(4) == 0) { Sel(0, 3); SlideCommand(IDP_BOLD); }
+                    what = L"typing";
+                }
+            } else {
+                static const int ids[] = {IDP_NEWSLIDE, IDP_DUPSLIDE, IDP_DELSLIDE, IDP_EARLIER, IDP_LATER, IDP_HIDE, IDP_TEXTBOX, IDP_SHAPE, IDP_TABLE, IDP_DUPLICATE, IDP_DELETE, IDP_FILL, IDP_FOOTERS, IDP_BACKGROUND, IDP_ROWBELOW, IDP_COLRIGHT, IDP_DELROW, IDP_LAYOUT, IDP_PLACE, IDP_TRANSITION};
+                int id = ids[pick(20)];
+                if (id == IDP_DELSLIDE && g_deck.Count() < 3) continue;
+                static const wchar_t* feet[] = {L"number", L"number date text=Sringeri", L"none", L"text=A & B notfirst"};
+                if (id == IDP_SHAPE) g_testInputs = {L"Oval"};
+                if (id == IDP_TABLE) g_testInputs = {L"2 x 3"};
+                if (id == IDP_FILL || id == IDP_BACKGROUND) g_testInputs = {pick(2) ? L"Yellow" : L"Blue"};
+                if (id == IDP_FOOTERS) g_testInputs = {feet[pick(4)]};
+                if (id == IDP_LAYOUT) g_testInputs = {pick(2) ? L"Title Only" : L"Title and Content"};
+                if (id == IDP_TRANSITION) g_testInputs = {L"Fade"};
+                SetFocus(pick(2) ? g_slideList : g_objList);
+                SlideCommand(id);
+                what = L"command " + std::to_wstring(id);
+            }
+            std::wstring now = Deck1();
+            if (now != was.back()) { was.push_back(now); done.push_back(what); }
+            std::wstring bad = g_deck.Check();
+            if (!bad.empty() && broken.empty()) broken = what + L": " + bad;
+        }
+        Check(broken.empty(), L"the package is whole after each step " + broken);
+        std::wstring all = was.back();
+        // typing may be several steps of undo; all the same every kept state must come by, in order
+        int at = (int)was.size() - 1, steps = 0;
+        while (g_deck.CanUndo() && steps++ < 1000) {
+            SlideCommand(IDP_UNDO);
+            std::wstring now = Deck1();
+            if (at && now == was[at - 1]) --at;
+        }
+        Check(at == 0 && Deck1() == was[0], L"slides, round " + std::to_wstring(round + 1) + L": undo goes back over " + std::to_wstring(done.size()) + L" steps" + (at ? L", but not before " + done[at - 1] : L"") + Differs(Deck1(), was[0]));
+        steps = 0;
+        while (g_deck.CanRedo() && steps++ < 1000) SlideCommand(IDP_REDO);
+        std::wstring now = Deck1(), file = dir + L"\\ppt_any.pptx";
+        Check(now == all, L"and redo does them again" + Differs(now, all));
+        bool ok = SaveDeckTo(file);
+        CloseDeckWindow();
+        ok = ok && OpenPath(file, false);
+        now = Deck1();
+        Check(ok && now == all, L"and the file has it all" + Differs(now, all));
+    }
+    CloseDeckWindow();
+}
+
 static void TestTrouble(const std::wstring& dir) {
     auto write = [&](const wchar_t* name, const std::string& data) {
         std::wstring p = dir + L"\\" + name;
@@ -433,5 +586,7 @@ void TestSlides(const std::wstring& dir, void (*check)(bool, const std::wstring&
     TestKeys();
     TestSample(dir);
     TestMake(dir);
+    TestFeet(dir);
+    TestAnyOrder(dir);
     TestTrouble(dir);
 }

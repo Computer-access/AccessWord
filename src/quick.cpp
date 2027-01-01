@@ -56,6 +56,8 @@ static const struct { const wchar_t *in, *also; } kAlso[] = {
     {L"number format", L"ರೂಪ currency percent rupees decimal"}, {L"width", L"ಅಗಲ size"}, {L"transition", L"ಬದಲಾವಣೆ effect"}, {L"notes", L"ಟಿಪ್ಪಣಿ speaker"}, {L"duplicate", L"ನಕಲು copy"},
     {L"group", L"ಗುಂಪು subtotal summary pivot"}, {L"check", L"ಪರಿಶೀಲಿಸು problems errors accessibility"}, {L"changes", L"ಬದಲಾವಣೆ track review accept reject"}, {L"letters", L"ಪತ್ರ mail merge"},
     {L"user guide", L"ಸೂಚನೆ ಕೈಪಿಡಿ ಸಹಾಯ manual help"}, {L"preferences", L"ಸೆಟ್ಟಿಂಗ್ settings options"}, {L"window", L"ಕಿಟಕಿ switch"},
+    {L"border", L"ಗಡಿಗೆರೆ ಅಂಚು frame box lines"}, {L"in order", L"ಕ್ರಮವಾಗಿ ತುಂಬು series autofill sequence"}, {L"hide", L"ಮರೆಮಾಡು hidden"}, {L"hidden", L"ಮರೆಮಾಡಿದ ತೋರಿಸು unhide"},
+    {L"allowed values", L"ಆಯ್ಕೆಪಟ್ಟಿ dropdown drop-down validation"}, {L"move", L"ಸರಿಸು ಸ್ಥಳಾಂತರ"}, {L"size", L"ಗಾತ್ರ"}, {L"slide numbers", L"ಸ್ಲೈಡ್ ಸಂಖ್ಯೆ"}, {L"shape", L"ಆಕಾರ fill"},
 };
 static void Walk(HMENU m, const std::wstring& path, std::vector<QuickItem>& out, int depth) {
     if (depth > 4) return;

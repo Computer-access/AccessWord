@@ -23,6 +23,8 @@
 void TestQuick(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // quicktest.cpp
 void TestMenus(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // menutest.cpp
 void TestFlow(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // flowtest.cpp
+void TestEdges(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // edgetest.cpp
+void TestWork(const std::wstring& dir, void (*check)(bool, const std::wstring&));  // worktest.cpp
 static void (*Check)(bool, const std::wstring&);
 static void Is(const std::wstring& got, const std::wstring& want, const std::wstring& what) {
     Check(got == want, what + (got == want ? L"" : L": expected \"" + want + L"\", got \"" + got + L"\""));
@@ -507,5 +509,7 @@ void TestExtras(const std::wstring& dir, void (*check)(bool, const std::wstring&
     TestQuick(dir, check);
     TestMenus(dir, check);
     TestFlow(dir, check);
+    TestEdges(dir, check);
+    TestWork(dir, check);
     TestPrinter(dir);
 }

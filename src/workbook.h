@@ -40,7 +40,7 @@ struct Cell {
     bool stale = false;        // the formula could not be calculated after a change
     bool rich = false;         // several formats inside the text
     int style = 0;
-    int str = -1;              // text in the workbook's pool
+    int str = -1;              // text in the workbook's pool; of a number: how a .csv file had it, when that is not its usual form
     int sst = -1;              // its number in the file's shared strings
     double n = 0;
     size_t rawB = 0, rawE = 0; // in the sheet's XML
@@ -90,7 +90,8 @@ struct XfInfo { int numFmt = 0, font = 0; int align = 0; bool wrap = false, lock
 struct FontInfo { bool b = false, i = false, u = false; double size = 11; std::string raw; };
 struct NameInfo { std::wstring name, text; int sheet = -1; std::string tag; bool hidden = false; };
 
-enum StyleWhat { ST_BOLD, ST_ITALIC, ST_UNDERLINE, ST_ALIGN, ST_FORMAT, ST_WRAP };
+enum StyleWhat { ST_BOLD, ST_ITALIC, ST_UNDERLINE, ST_ALIGN, ST_FORMAT, ST_WRAP, ST_SIZE, ST_COLOR, ST_FILL, ST_BORDER };  // size: tenths of a point; colors: RGB, -1 none
+std::vector<Area> Areas(const std::wstring& sqref);  // "A1:B2 D4"
 
 class Workbook : public CellSource {
 public:
@@ -142,6 +143,15 @@ public:
     std::wstring Unmerge(int s, const Area& a);
     std::wstring SetColWidth(int s, int c1, int c2, double width);   // 0: fit the text
     std::wstring AddSheet(const std::wstring& name);
+    // bookmore.cpp
+    std::wstring SetBorders(int s, const Area& a, int kind);         // 0 none, 1 around every cell, 2 around the area
+    std::wstring SetLink(int s, int r, int c, const std::wstring& target);        // #Sheet2!A1 is a place in the workbook, "" takes it away
+    std::wstring SetChoices(int s, const Area& a, const std::wstring& formula);   // a list of allowed values
+    std::wstring Hide(int s, bool rows, int from, int to, bool hide);
+    std::wstring HideSheet(int s, bool hide);
+    std::wstring MoveSheet(int s, int to);
+    std::wstring CopySheet(int s, const std::wstring& name, std::wstring& left);  // left: "2 charts", what the copy does not have
+    std::wstring Series(int s, const Area& a, bool down, int& filled);
     std::wstring RenameSheet(int s, const std::wstring& name);
     std::wstring DeleteSheet(int s);
     std::wstring NewSheetName() const;
@@ -161,16 +171,20 @@ public:
     // the values of a sheet as text, one row to a line
     bool LoadCsv(const std::wstring& path, std::wstring& err);
     bool SaveCsv(int s, const std::wstring& path, std::wstring& err) const;
+    std::wstring CsvText(const Cell& x, int style) const;  // a number as a .csv file has it
     bool OnlyValues(int s) const;                       // nothing is lost when it is saved as .csv
 
     // undo: Begin, the changes, End
     void Begin(const std::wstring& what, bool everything = false);
     void End();
     void Cancel();                                      // puts back what was changed since Begin
+    bool CanUndo() const { return !undo_.empty(); }
+    bool CanRedo() const { return !redo_.empty(); }
     bool Undo(std::wstring& what, int& s, Area& where);
     bool Redo(std::wstring& what, int& s, Area& where);
     void TakeBack() { std::wstring w; int s; Area a; if (Undo(w, s, a)) redo_.pop_back(); }  // the last step was not wanted
     void NoteWhere(int s, const Area& a) { stepSheet_ = s; stepArea_ = a; }
+    void NoteAfter(int s) { if (!undo_.empty()) undo_.back().after = s; }  // the sheet to be on when the last change is done again
 
     // Filter and sort. where: the heading row and the rows under it.
     Area Region(int s, int r, int c) const;
@@ -179,7 +193,7 @@ public:
     std::wstring ShowAllRows(int s, int& back);
     std::wstring Sort(int s, const Area& a, int c, bool down, const std::function<int(const std::wstring&, const std::wstring&)>& compare);
 
-    const std::string& StylesXml() const { return stylesXml_; }     // for saving as PDF: colors and lines
+    std::string StylesXml() const;                      // with the formats made here: for the file, and for colors and lines in a PDF
     bool PartData(const std::string& name, std::string& out) const { return ReadPart(name, out); }
 
     // CellSource
@@ -202,12 +216,13 @@ private:
         std::set<std::string> removed;
         bool wbChanged = false, sheetsChanged = false;
     };
+    int year_ = 2026;            // the year of dates without one in a .csv file
     struct Step {
         std::wstring what;
         std::vector<Change> cells;
         std::map<std::string, std::pair<bool, std::string>> parts;  // a table's part before its heading changed
         std::shared_ptr<State> all;
-        int sheet = 0;
+        int sheet = 0, after = -1;
         Area area;
         bool modified = false;
     };
@@ -251,7 +266,14 @@ private:
     int XfWithFormat(int style, const std::wstring& code) { return StyleWith(style, ST_FORMAT, 0, code); }
     std::set<std::string> Reachable() const;
     std::string FreePart(const std::string& before, const std::string& after) const;  // xl/charts/chart, .xml
-    std::string AddRel(const std::string& part, const std::string& type, const std::string& target);  // its id
+    std::string AddRel(const std::string& part, const std::string& type, const std::string& target, bool outside = false);  // its id
+    static std::vector<std::string> StyleParts(const std::string& xml, const char* list, const char* one);
+    int PartNumber(std::vector<std::string>& all, const std::string& raw);
+    int FontWith(const FontInfo& font, StyleWhat what, int value);
+    int FillWith(int value);
+    int BorderWith(int border, int value);
+    void PutTail(Sheet& sh, const std::string& name, const std::string& el);
+    std::string GetTail(const Sheet& sh, const std::string& name) const;
     void DropRel(const std::string& part, const std::string& target);
     void AddDefaultType(const std::string& ext, const std::string& type);
     void TailElement(Sheet& sh, const std::string& name, const std::string& rid);  // <drawing r:id="..."/>
@@ -276,6 +298,7 @@ private:
     size_t oldXfs_ = 0, oldFonts_ = 0;
     std::set<int> newFmts_;
     std::string stylesXml_;
+    std::vector<std::string> fills_, borders_;          // of the file and new ones; empty until one is needed
 
     std::vector<Step> undo_, redo_;
     bool open_ = false;

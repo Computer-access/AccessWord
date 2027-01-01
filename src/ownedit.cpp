@@ -1036,8 +1036,8 @@ LRESULT Editor::Message(UINT m, WPARAM w, LPARAM l) {
             LONG a, c;
             Sel(a, c);
             if (w == VK_DOWN) { while (c < Size() && t.s[c] != L'\r') ++c; if (c < Size()) ++c; }
-            else { if (c > 0) --c; while (c > 0 && t.s[c - 1] != L'\r') --c; }
-            c = Place(c, w == VK_UP);
+            else do { if (c > 0) --c; while (c > 0 && t.s[c - 1] != L'\r') --c; } while (c > 0 && t.s[c] == kRow);  // the mark before a row is no paragraph
+            c = Place(c, w == VK_UP && InTable(a));  // from below a table into its last row
             SetSel(c, c);
             Base(EM_SCROLLCARET);
             TellSel();
@@ -1076,7 +1076,8 @@ LRESULT Editor::Message(UINT m, WPARAM w, LPARAM l) {
     LONG a, b;
     Sel(a, b);
     if (a == b && (a != a0 || b != b0)) {
-        LONG c = Place(a, a < a0);
+        bool lines = m == WM_KEYDOWN && (w == VK_UP || w == VK_DOWN || w == VK_PRIOR || w == VK_NEXT);
+        LONG c = Place(a, a < a0 && !(lines && a + 2 < a0));  // a key that goes by lines stays in the row that it comes to
         if (c != a) SetSel(c, c);
     }
     TellSel();
@@ -1163,6 +1164,14 @@ POINT OwnWhere(HWND h, LONG at) {
 LONG OwnAt(HWND h, POINT p) {
     Editor* e = Of(h);
     return e ? e->FromBox(LOWORD(e->Base(EM_CHARFROMPOS, 0, MAKELPARAM(p.x, p.y)))) : 0;
+}
+
+void OwnSelect(HWND h, LONG from, LONG to) {
+    Editor* e = Of(h);
+    if (!e) return;
+    e->Base(EM_SETSEL, e->ToBox(from), e->ToBox(to));
+    e->Base(EM_SCROLLCARET);
+    e->TellSel();
 }
 
 void OwnGroup(HWND h, bool on) {

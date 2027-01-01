@@ -32,6 +32,7 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - Prints (Ctrl+P). Comments (Shift+F2) and pictures with a description (Ctrl+Shift+P).
 - Footnotes, endnotes and charts: insert (Ctrl+Shift+F / E / C), read (F8), edit (Shift+F8), list (Ctrl+F8).
 - Tables read by the app itself: Ctrl+Alt+arrows move from cell to cell and read only that cell.
+- Rows and columns of tables: put in, delete (Table menu).
 - Merge table cells across or down, and split them again (Ctrl+Shift+J); a merged cell is spoken as
   "Row 1, columns 1 to 2".
 - Whole letters in Indian scripts: Left and Right move over ಕಾ, ರ್ಯ, क्ष as one letter, and Backspace says
@@ -40,6 +41,7 @@ Made for NVDA and for books in Indian languages (Kannada, Sanskrit, Hindi and ot
 - NVDA reads headings, links, list points, bold, italic, font, color and the like in Doc, Slide and PDF as its own Document Formatting
   settings say, as in Word. For other screen readers the program says headings, links, bold and italic itself. Says what a format key did
   ("Selected text is bold", "Font size 14").
+- A table of contents that leads to its headings and can be renewed. Selecting, undo and redo go over all pages.
 - Sort paragraphs in alphabetical order for dictionaries and word lists (F9), in the order of the script's
   alphabet.
 - Jump by headings, notes, charts, tables and pictures; elements list (F7); find and replace in all pages.
@@ -53,7 +55,9 @@ F1 lists its keys.
 - The arrows read the cell and then its name: "₹ 625.00  D2, formula". Comments, links, lists and merged cells are told.
 - Shift+F3 chooses a formula: find it by its name or by what it does, in English or Kannada, and fill it in box by box.
 - Sort rows (F9) in the order of the script's alphabet, and show only some rows (Ctrl+Shift+L).
-- Sheets, rows and columns, copy and fill, number formats, find and replace, undo.
+- While a formula is written, the arrow keys choose its cells and say what is in them.
+- Sheets, rows and columns (also hidden ones), copy, fill down, right or in order, number formats, colors and borders, links, lists of allowed
+  values, find and replace, undo.
 - Comments (Shift+F2), charts from cells (Ctrl+Shift+C) and read as text (Alt+Shift+C), printing (Ctrl+P), .csv files.
 - Pictures, pivot tables, macros and everything else it does not show stay in the file.
 
@@ -63,7 +67,7 @@ F1 lists its keys.
   go between them. Each is an ordinary list or text box, so the screen reader reads it by itself.
 - Type a presentation without leaving the keys: Ctrl+M a new slide, Ctrl+Enter the next box or slide, Tab a lower level.
   Slides From Text makes many slides at once.
-- Pictures with a description, tables, charts, shapes, text boxes, links, speaker notes, layouts, colors, transitions.
+- Pictures with a description, tables, charts, shapes, text boxes, links, speaker notes, layouts, colors, transitions, slide numbers and footers.
 - Check Slides (F7) tells what a sighted person would notice: text that does not fit, small letters, weak colors.
 - Slide show (F5) that reads each slide, line by line if you like, with your notes. Points can appear one after another (Ctrl+Shift+A).
 - Comments (Shift+F2), the data of charts (Ctrl+Shift+F8), printing of slides, notes, handouts or the text alone (Ctrl+P).

@@ -110,7 +110,7 @@ static std::string Num(double v) {
     return s;
 }
 
-static std::vector<Area> Areas(const std::wstring& sqref) {
+std::vector<Area> Areas(const std::wstring& sqref) {
     std::vector<Area> v;
     size_t i = 0;
     while (i < sqref.size()) {
@@ -1152,7 +1152,7 @@ bool Workbook::Redo(std::wstring& what, int& s, Area& where) {
     redo_.pop_back();
     Swap(st);
     what = st.what;
-    s = st.sheet;
+    s = st.after >= 0 ? st.after : st.sheet;
     where = st.area;
     undo_.push_back(std::move(st));
     return true;
@@ -1564,28 +1564,19 @@ int Workbook::StyleWith(int style, StyleWhat what, int value, const std::wstring
         x.numFmt = id;
         set("numFmtId", std::to_string(id));
         set("applyNumberFormat", "1");
-    } else if (what == ST_BOLD || what == ST_ITALIC || what == ST_UNDERLINE) {
-        FontInfo f = Font(style);
-        if (f.raw.empty()) f.raw = "<font><sz val=\"11\"/><name val=\"Calibri\"/></font>";
-        (what == ST_BOLD ? f.b : what == ST_ITALIC ? f.i : f.u) = value != 0;
-        const char* tag = what == ST_BOLD ? "b" : what == ST_ITALIC ? "i" : "u";
-        XmlReader q(f.raw);
-        XTok u;
-        q.Next(u);
-        std::string fp = Prefix(u.name), inner;
-        if (!u.selfClose) while (q.Next(u)) {
-            if (u.type != XTok::START) continue;
-            bool same = Local(u.name) == tag;
-            size_t b = u.begin, e = q.SkipElement(u);
-            if (!same) inner += f.raw.substr(b, e - b);
-        }
-        f.raw = "<" + fp + "font>" + (value ? "<" + fp + tag + "/>" : std::string()) + inner + "</" + fp + "font>";
-        int id = -1;
-        for (size_t i = 0; i < fonts_.size(); ++i) if (fonts_[i].raw == f.raw) id = (int)i;
-        if (id < 0) { fonts_.push_back(f); id = (int)fonts_.size() - 1; stylesChanged_ = true; }
+    } else if (what == ST_BOLD || what == ST_ITALIC || what == ST_UNDERLINE || what == ST_SIZE || what == ST_COLOR) {
+        int id = FontWith(Font(style), what, value);
         x.font = id;
         set("fontId", std::to_string(id));
         set("applyFont", "1");
+    } else if (what == ST_FILL) {
+        set("fillId", std::to_string(FillWith(value)));
+        set("applyFill", "1");
+    } else if (what == ST_BORDER) {
+        int now = 0;
+        for (auto& a : at) if (a.first == "borderId") now = atoi(a.second.c_str());
+        set("borderId", std::to_string(BorderWith(now, value)));
+        set("applyBorder", "1");
     } else if (what == ST_ALIGN) {
         x.align = value;
         setAlign("horizontal", value == 1 ? "left" : value == 2 ? "center" : value == 3 ? "right" : nullptr);
@@ -2387,6 +2378,55 @@ std::string Workbook::SheetXml(const Sheet& s, std::map<int, int>& newSst, std::
     return o + "</" + p + "sheetData>" + s.tail;
 }
 
+std::string Workbook::StylesXml() const {
+    if (!stylesChanged_) return stylesXml_;
+    std::string x = stylesXml_;
+    Patch p(x);
+    XmlReader q(x);
+    XTok t;
+    std::string pre, fmts;
+    for (int id : newFmts_) fmts += "<@numFmt numFmtId=\"" + std::to_string(id) + "\" formatCode=\"" + XmlEscapeW(numFmts_.at(id), true) + "\"/>";
+    bool haveFmts = false;
+    size_t rootEnd = 0;
+    while (q.Next(t)) if (t.type == XTok::START && Local(t.name) == "styleSheet") { pre = Prefix(t.name); rootEnd = t.end; break; }
+    for (size_t at; (at = fmts.find("<@")) != std::string::npos;) fmts.replace(at, 2, "<" + pre);
+    XmlReader look(x);
+    while (look.Next(t)) if (t.type == XTok::START && Local(t.name) == "numFmts" ) haveFmts = true;
+    if (!haveFmts && !fmts.empty()) p.Put(rootEnd, rootEnd, "<" + pre + "numFmts count=\"" + std::to_string(newFmts_.size()) + "\">" + fmts + "</" + pre + "numFmts>");
+    auto grow = [&](size_t add, const std::string& more) {
+        std::string v = std::to_string(add);
+        XTok st = t;
+        bool self = t.selfClose;
+        st.selfClose = false;
+        p.Put(t.begin, t.end, WithAttr(st, "count", &v));
+        std::string name(t.name);
+        if (self) { p.Put(t.end, t.end, more + "</" + name + ">"); return; }
+        size_t e = q.SkipElement(t);
+        size_t b = x.rfind("</", e - 1);
+        p.Put(b, b, more);
+    };
+    while (q.Next(t)) {
+        if (t.type != XTok::START) continue;
+        std::string_view n = Local(t.name);
+        if (n == "numFmts" && !fmts.empty()) grow(numFmts_.size(), fmts);
+        else if (n == "fonts" && fonts_.size() > oldFonts_) {
+            std::string more;
+            for (size_t i = oldFonts_; i < fonts_.size(); ++i) more += fonts_[i].raw;
+            grow(fonts_.size(), more);
+        } else if ((n == "fills" && !fills_.empty()) || (n == "borders" && !borders_.empty())) {
+            auto& all = n == "fills" ? fills_ : borders_;
+            std::string more;
+            for (size_t i = StyleParts(stylesXml_, n == "fills" ? "fills" : "borders", n == "fills" ? "fill" : "border").size(); i < all.size(); ++i) more += all[i];
+            if (more.empty()) q.SkipElement(t); else grow(all.size(), more);
+        } else if (n == "cellXfs" && xfs_.size() > oldXfs_) {
+            std::string more;
+            for (size_t i = oldXfs_; i < xfs_.size(); ++i) more += xfs_[i].raw;
+            grow(xfs_.size(), more);
+        } else if (n == "numFmts" || n == "fonts" || n == "fills" || n == "borders" || n == "cellStyleXfs" || n == "cellXfs" || n == "cellStyles" || n == "dxfs") q.SkipElement(t);
+    }
+    return p.Done();
+}
+
 bool Workbook::Save(const std::wstring& to, std::wstring& err, bool copy) {
     // Excel refuses a file whose name says another kind than its contents
     std::wstring ext = to.size() > 5 ? to.substr(to.size() - 5) : L"";
@@ -2480,48 +2520,7 @@ bool Workbook::Save(const std::wstring& to, std::wstring& err, bool copy) {
         }
     }
     // formats
-    if (stylesChanged_ && !stylesPart_.empty()) {
-        std::string x = stylesXml_;
-        Patch p(x);
-        XmlReader q(x);
-        XTok t;
-        std::string pre, fmts;
-        for (int id : newFmts_) fmts += "<@numFmt numFmtId=\"" + std::to_string(id) + "\" formatCode=\"" + XmlEscapeW(numFmts_[id], true) + "\"/>";
-        bool haveFmts = false;
-        size_t rootEnd = 0;
-        while (q.Next(t)) if (t.type == XTok::START && Local(t.name) == "styleSheet") { pre = Prefix(t.name); rootEnd = t.end; break; }
-        for (size_t at; (at = fmts.find("<@")) != std::string::npos;) fmts.replace(at, 2, "<" + pre);
-        XmlReader look(x);
-        while (look.Next(t)) if (t.type == XTok::START && Local(t.name) == "numFmts" ) haveFmts = true;
-        if (!haveFmts && !fmts.empty()) p.Put(rootEnd, rootEnd, "<" + pre + "numFmts count=\"" + std::to_string(newFmts_.size()) + "\">" + fmts + "</" + pre + "numFmts>");
-        auto grow = [&](size_t add, const std::string& more) {
-            std::string v = std::to_string(add);
-            XTok st = t;
-            bool self = t.selfClose;
-            st.selfClose = false;
-            p.Put(t.begin, t.end, WithAttr(st, "count", &v));
-            std::string name(t.name);
-            if (self) { p.Put(t.end, t.end, more + "</" + name + ">"); return; }
-            size_t e = q.SkipElement(t);
-            size_t b = x.rfind("</", e - 1);
-            p.Put(b, b, more);
-        };
-        while (q.Next(t)) {
-            if (t.type != XTok::START) continue;
-            std::string_view n = Local(t.name);
-            if (n == "numFmts" && !fmts.empty()) grow(numFmts_.size(), fmts);
-            else if (n == "fonts" && fonts_.size() > oldFonts_) {
-                std::string more;
-                for (size_t i = oldFonts_; i < fonts_.size(); ++i) more += fonts_[i].raw;
-                grow(fonts_.size(), more);
-            } else if (n == "cellXfs" && xfs_.size() > oldXfs_) {
-                std::string more;
-                for (size_t i = oldXfs_; i < xfs_.size(); ++i) more += xfs_[i].raw;
-                grow(xfs_.size(), more);
-            } else if (n == "numFmts" || n == "fonts" || n == "fills" || n == "borders" || n == "cellStyleXfs" || n == "cellXfs" || n == "cellStyles" || n == "dxfs") q.SkipElement(t);
-        }
-        put(stylesPart_, p.Done());
-    }
+    if (stylesChanged_ && !stylesPart_.empty()) put(stylesPart_, StylesXml());
     // workbook.xml
     std::string chain;
     for (auto& r : Rels(wbPart_)) if (EndsWith(r.second.first, "/calcChain")) chain = r.second.second;
@@ -2548,7 +2547,7 @@ bool Workbook::Save(const std::wstring& to, std::wstring& err, bool copy) {
                 while (z.Next(k)) if (k.type == XTok::START && Local(k.name) == "sheet") {
                     for (auto& a : k.attrs) if (Local(a.name) == "id" && a.name.size() > 2) rp = Prefix(a.name);
                     std::string rest;
-                    for (auto& a : k.attrs) if (a.name != "name") rest += " " + std::string(a.name) + "=\"" + Quoted(a.value) + "\"";
+                    for (auto& a : k.attrs) if (a.name != "name" && a.name != "state") rest += " " + std::string(a.name) + "=\"" + Quoted(a.value) + "\"";
                     tags[std::string(k.Attr("sheetId"))] = rest;
                 }
                 // some programs declare the prefix on each entry, not at the top
@@ -2558,7 +2557,7 @@ bool Workbook::Save(const std::wstring& to, std::wstring& err, bool copy) {
                 for (auto& s : sheets) {
                     auto it = tags.find(s.id);
                     in += "<" + pre + "sheet name=\"" + XmlEscapeW(s.name, true) + "\"" +
-                          (it != tags.end() ? it->second : " sheetId=\"" + s.id + "\" xmlns:" + pn + "=\"" + decl + "\" " + rp + "id=\"" + s.rid + "\"") + "/>";
+                          (it != tags.end() ? it->second : " sheetId=\"" + s.id + "\" xmlns:" + pn + "=\"" + decl + "\" " + rp + "id=\"" + s.rid + "\"") + (s.hidden == 2 ? " state=\"veryHidden\"" : s.hidden ? " state=\"hidden\"" : "") + "/>";
                 }
                 size_t close = x.rfind("</", e - 1);
                 p.Put(b, close, in);

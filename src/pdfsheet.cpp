@@ -8,6 +8,7 @@
 #include "app.h"
 #include "chart.h"
 #include "sheetui.h"
+#include "slides.h"
 #include "slidedraw.h"
 #include "xdom.h"
 #include "xml.h"
@@ -441,6 +442,22 @@ void BookPdf::Write(const std::vector<int>& sheets) {
     for (size_t i = 0; i < sheets.size() && !work_.stopped; ++i) Sheet(sheets[i], true, (int)i, (int)sheets.size());
 }
 }  // namespace
+
+std::wstring CellLookWords(const xl::Workbook& b, int style) {
+    Looks l;
+    l.Read(b);
+    const Looks::One& o = l.Of(b, style);
+    auto name = [](uint32_t c) { char h[8]; snprintf(h, sizeof h, "%06X", c & 0xFFFFFF); std::wstring w = Utf8ToWide(pp::Deck::ColorName(h)); if (!w.empty()) w[0] = (wchar_t)towlower(w[0]); return w; };
+    std::wstring w;
+    if (o.color) w += name(o.color) + L" text";
+    if (o.fill != kNone) w += (w.empty() ? L"" : L", ") + name(o.fill) + L" cell";
+    static const wchar_t* sides[] = {L"left", L"right", L"top", L"bottom"};
+    std::wstring at;
+    int n = 0;
+    for (int i = 0; i < 4; ++i) if (o.lines.side[i].kind) { at += (at.empty() ? L"" : L" and ") + std::wstring(sides[i]); ++n; }
+    if (n) w += (w.empty() ? L"" : L", ") + (n == 4 ? std::wstring(L"borders on all sides") : L"border at the " + at);
+    return w;
+}
 
 std::wstring SaveWorkbookAsPdf(const std::wstring* to, bool all) {
     std::wstring path, said;

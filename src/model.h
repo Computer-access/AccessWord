@@ -15,6 +15,12 @@ enum RunKind : uint8_t { RK_TEXT = 0, RK_NOTE = 1, RK_OBJECT = 2 };
 enum RunFlag : uint8_t { RF_BOLD = 1, RF_ITALIC = 2, RF_UNDERLINE = 4, RF_STRIKE = 8, RF_SUPER = 16, RF_SUB = 32 };
 const uint32_t kAutoColor = 0xFFFFFFFFu;
 
+// What the file says of a run and the editor does not show: highlight, small capitals, the letters of Indian scripts, a style, a
+// tracked insertion around it ... It is written back, with only what was changed here in place of the old (TextRunXml).
+struct RunMore {
+    std::string rpr;           // the children of w:rPr
+    std::string wrap;          // the start tag of a w:ins around the run
+};
 struct Run {
     RunKind kind = RK_TEXT;
     uint8_t flags = 0;
@@ -24,6 +30,7 @@ struct Run {
     int ref = -1;              // note or object index
     std::wstring text;         // '\t' tab, '\v' line break
     std::wstring link;         // hyperlink target ("#name" for a bookmark)
+    std::shared_ptr<const RunMore> more;
 };
 bool SameFormat(const Run& a, const Run& b);
 
@@ -43,6 +50,10 @@ struct Para {
     std::string styleId;
     int numId = 0;
     std::string extra;         // pPr children Doc does not edit
+    std::string ind, spacing, jc;  // w:ind, w:spacing and w:jc as they are in the file; written while they still say the same
+    // Elements without text of their own, with their place (letters, and one for each note or object): bookmarks, the ends of a
+    // field or of a comment, text deleted while changes were tracked.
+    std::vector<std::pair<int, std::string>> marks;
     std::string sectPr;        // section properties when this paragraph ends a section
     bool sectNewPage = false;  // that section break starts a new page
     bool brBefore = false, brAfter = false;  // hard page break before / after the text
@@ -64,6 +75,8 @@ struct Table {
     struct RowProps {
         std::string tr;               // w:tblPrEx and w:trPr
         std::vector<std::string> tc;  // the w:tcPr of each cell
+        std::vector<std::string> raw; // each w:tc as it is in the file, and what the cell looked like then (CellSign)
+        std::vector<uint64_t> sign;
         std::vector<char> covered;    // 1: not a cell of its own, the cell before it covers this column
     };
     std::vector<RowProps> props;
@@ -174,10 +187,11 @@ struct Document {
     std::map<std::string, int> headingStyles;     // styleId -> heading level
     std::map<std::string, int> styleList;         // styleId -> list type from the style
     std::set<std::string> styleIds;
-    struct StyleLook { uint8_t on = 0, off = 0; bool character = false; };  // bold, italic ... that a style gives (RF_...)
+    struct StyleLook { uint8_t on = 0, off = 0; bool character = false; int align = -1; };  // bold, italic ... that a style gives (RF_...)
     std::map<std::string, StyleLook> styleLook;   // styleId -> with what it takes from the style it is based on
     std::string normalStyle;                      // of paragraphs without one
     uint8_t LookOfPara(const std::string& styleId) const;  // "": the normal style; 0 for a heading
+    uint8_t AlignOf(const std::string& styleId) const;
     std::map<int, std::vector<uint8_t>> numFormats;  // numId -> list type per level
     std::map<std::string, std::string> relTargets;   // rId -> target (resolved part name or URL)
     std::string relsPart, stylesPart, numberingPart, notesPart[2], commentsPart;
@@ -194,7 +208,14 @@ struct Document {
 
 // What the editor does not show goes from the old paragraph or table to its edited copy.
 void KeepParaDetails(const Document& d, Para& n, const Para& o);
-void KeepTableDetails(const Document& d, Table& n, const Table& o);
+void KeepTableDetails(const Document& d, Table& n, const Table& o, int normal);
+// The runs as the editor shows and gives them back: without "more", and with the usual size as 0.
+std::vector<Run> ShownRuns(const std::vector<Run>& runs, int usualSize);
+int UnitsOf(const std::vector<Run>& runs);  // the places that Para::marks counts
+bool EndMark(const std::string& xml);       // belongs to what is before it
+uint64_t CellSign(const std::vector<Para>& cell);
+// "more", marks and links go from the old paragraphs to the new ones, letter by letter. normal: the usual size of text.
+void CarryKept(const std::vector<const Para*>& was, const std::vector<Para*>& now, int normal);
 int SameRows(const Table& a, const Table& b);  // how many rows of a are also in b
 
 // numbering and labels
@@ -221,5 +242,6 @@ bool SoftBreak(const Document& d, int page);       // the page begins where the 
 long ParaLength(const Document& d, const Para& p, const Numbers& n);  // as the editor shows it
 void JoinPara(Para& a, const Para& b);             // b is put at the end of a
 bool AnyParts(const Document& d);                  // is any paragraph divided by a page?
+size_t SplitRuns(const Document& d, Para& p, long at, const Numbers& n);  // the run that begins at this place; a run around it becomes two
 void JoinParts(Document& d, const std::vector<Spot*>& keep = {});  // whole paragraphs again, for all that is not the page on screen
 void NewDocument(Document& d);

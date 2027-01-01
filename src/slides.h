@@ -124,6 +124,12 @@ public:
     void SetTransition(int s, const std::string& kind);   // "" none, "fade", "push" ...
     std::wstring SetScheme(int s, const Scheme& c);
     std::wstring SetBackground(int s, const std::string& rgb);  // "" the design's own
+    struct Feet { bool number = false, date = false; std::wstring text; };
+    Feet FeetOf(int s) const;                                   // what stands at the bottom of the slide
+    std::wstring SetFeet(int s, const Feet& f);
+    std::wstring SetFill(int s, int o, const std::string& rgb); // "" see-through
+    std::string FillOf(int s, const Obj& o) const;              // "" when it has none
+    void Renumber();                                            // the numbers written on the slides
 
     // objects
     std::vector<Obj> Objects(int s) const;
@@ -178,6 +184,8 @@ public:
     void Begin(const std::wstring& what, const Where& w, const std::string& key = "");
     void End(const Where& w);
     void Cancel();
+    bool CanUndo() const { return !undo_.empty(); }
+    bool CanRedo() const { return !redo_.empty(); }
     bool Undo(std::wstring& what, Where& w);
     bool Redo(std::wstring& what, Where& w);
     void EndTyping() { if (!undo_.empty()) undo_.back().key.clear(); }

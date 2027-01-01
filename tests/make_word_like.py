@@ -114,3 +114,19 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('word/charts/chart1.xml', chart)
     z.writestr('word/media/image1.png', png)
 print('made', out)
+
+# page_edges.docx: few lines on each page and every kind of paragraph at its edges (nothing, a table, a heading, a list), then a
+# paragraph that goes over a page, and many short ones
+def q(text, new=False, more=''):
+    return f'<w:p>{f"<w:pPr>{more}</w:pPr>" if more else ""}' + ('<w:r><w:br w:type="page"/></w:r>' if new else '') + (f'<w:r><w:t xml:space="preserve">{text}</w:t></w:r>' if text else '') + '</w:p>'
+def grid(name):
+    return '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' + ''.join('<w:tr>' + ''.join(f'<w:tc>{q(f"cell {name}{r}{c}")}</w:tc>' for c in 'ab') + '</w:tr>' for r in (1, 2)) + '</w:tbl>'
+edges = [q('One first.'), q('One last.'), q('Two first.', True), q(''), q('Two last.'), q(''), q('', True), q('Three text.'), grid('x'), q('Four first.', True), grid('y'),
+         q('', True), grid('z'), q('Five last.'), q('Six heading', True, '<w:outlineLvl w:val="0"/>'), '<w:p><w:r><w:t xml:space="preserve">Six </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r><w:r><w:t xml:space="preserve"> text.</w:t></w:r></w:p>',
+         q('Seven begins. ' + ' '.join(f'word{k}' for k in range(1, 900)) + ' seven ends.', True)] + [q(f'Line {k}.') for k in range(1, 100)]
+out = os.path.join(sys.argv[1], 'page_edges.docx')
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    z.writestr('[Content_Types].xml', HEAD + f'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="{CT}wordprocessingml.document.main+xml"/></Types>')
+    z.writestr('_rels/.rels', HEAD + f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}officeDocument" Target="word/document.xml"/></Relationships>')
+    z.writestr('word/document.xml', HEAD + f'<w:document {W}><w:body>{"".join(edges)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>')
+print('made', out)

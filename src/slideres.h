@@ -20,6 +20,12 @@
 #define IDD_PTEXT          740
 #define IDC_PX_TEXT        741
 #define IDD_PFIND          750
+#define IDD_PFOOT          760
+#define IDC_FT_NUMBER      761
+#define IDC_FT_DATE        762
+#define IDC_FT_TEXT        763
+#define IDC_FT_FIRST       764
+#define IDC_FT_ALL         765
 #define IDC_PF_WHAT        751
 #define IDC_PF_REPL        752
 #define IDC_PF_CASE        753
@@ -73,6 +79,8 @@
 #define IDP_COMMENTS       43218
 #define IDP_CHARTDATA      43219
 #define IDP_APPEAR         43220
+#define IDP_FOOTERS        43221
+#define IDP_FILL           43514
 #define IDP_TEXTBOX        43301
 #define IDP_PICTURE        43302
 #define IDP_TABLE          43303

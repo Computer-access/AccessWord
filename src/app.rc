@@ -119,7 +119,7 @@ BEGIN
         MENUITEM "&Hyperlink...\tCtrl+K",        IDM_INS_LINK
         MENUITEM "Page &Break\tCtrl+Enter",      IDM_INS_PAGEBREAK
         MENUITEM "&Date and Time",               IDM_INS_DATETIME
-        MENUITEM "Table of C&ontents",           IDM_INS_TOC
+        MENUITEM "Table of C&ontents, Make or Renew", IDM_INS_TOC
     END
     POPUP "F&ormat"
     BEGIN
@@ -162,9 +162,20 @@ BEGIN
             MENUITEM "1.&5",                     IDM_FMT_LS_15
             MENUITEM "&Double",                  IDM_FMT_LS_2
         END
+    END
+    POPUP "T&able"
+    BEGIN
+        MENUITEM "Insert Row &Above",             IDM_TAB_ROWABOVE
+        MENUITEM "Insert Row &Below",             IDM_TAB_ROWBELOW
+        MENUITEM "Insert Column to the &Left",    IDM_TAB_COLLEFT
+        MENUITEM "Insert Column to the Ri&ght",   IDM_TAB_COLRIGHT
+        MENUITEM SEPARATOR
+        MENUITEM "Delete &Row",                   IDM_TAB_DELROW
+        MENUITEM "Delete &Column",                IDM_TAB_DELCOL
+        MENUITEM "&Delete Table",                 IDM_TAB_DELETE
         MENUITEM SEPARATOR
         MENUITEM "&Merge Table Cells...\tCtrl+Shift+J", IDM_FMT_MERGE
-        MENUITEM "Split Merged Cell",             IDM_FMT_SPLIT
+        MENUITEM "&Split Merged Cell",            IDM_FMT_SPLIT
     END
     POPUP "&References"
     BEGIN
@@ -174,7 +185,7 @@ BEGIN
         MENUITEM "Chart &Data...\tCtrl+Shift+F8", IDM_REF_CHARTDATA
         MENUITEM "Dele&te Note or Object",        IDM_REF_DELETE
         MENUITEM SEPARATOR
-        MENUITEM "O&pen the Link",                IDM_REF_OPENLINK
+        MENUITEM "O&pen the Link\tAlt+Enter",       IDM_REF_OPENLINK
         MENUITEM "&Copy the Address of the Link", IDM_REF_COPYLINK
         MENUITEM SEPARATOR
         MENUITEM "Footnote &Options...",         IDM_REF_OPTIONS
@@ -258,6 +269,7 @@ BEGIN
     "G",        IDM_EDIT_GOTOLINE,   VIRTKEY, CONTROL
     "K",        IDM_INS_LINK,        VIRTKEY, CONTROL
     VK_RETURN,  IDM_INS_PAGEBREAK,   VIRTKEY, CONTROL
+    VK_RETURN,  IDM_REF_OPENLINK,    VIRTKEY, ALT
     "D",        IDM_FMT_FONT,        VIRTKEY, CONTROL
     "B",        IDM_FMT_BOLD,        VIRTKEY, CONTROL
     "I",        IDM_FMT_ITALIC,      VIRTKEY, CONTROL

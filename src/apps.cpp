@@ -128,6 +128,26 @@ void TakeOverFolder(const std::wstring& old, const std::wstring& now, bool copy)
     RemoveDirectoryW(old.c_str());
 }
 
+// Windows keeps an .ini file in the letters of one country, and names of files in Kannada came back as question marks. It keeps
+// every letter when the file begins as UTF-16.
+static void AllLetters(const std::wstring& path) {
+    std::string old;
+    if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES && !ReadWhole(path, old)) return;
+    if (old.size() >= 2 && old[0] == '\xFF' && old[1] == '\xFE') return;
+    std::wstring w(1, L'\xFEFF');
+    if (!old.empty()) {
+        std::wstring x(old.size(), L'\0');
+        x.resize((size_t)std::max(0, MultiByteToWideChar(CP_ACP, 0, old.data(), (int)old.size(), &x[0], (int)x.size())));
+        w += x;
+    }
+    HANDLE h = CreateFileW((path + L".new").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD n = 0, all = (DWORD)(w.size() * sizeof(wchar_t));
+    bool ok = WriteFile(h, w.data(), all, &n, nullptr) && n == all;
+    CloseHandle(h);
+    if (!ok || !MoveFileExW((path + L".new").c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileW((path + L".new").c_str());
+}
+
 // Each program has settings of its own, also the recent files and the places in them. The first time they begin with
 // what version 3.0, one program for all kinds, had written.
 std::wstring SettingsFile() {
@@ -137,6 +157,7 @@ std::wstring SettingsFile() {
         looked = true;
         if (ThisApp() != APP_DOC && GetFileAttributesW(own.c_str()) == INVALID_FILE_ATTRIBUTES)
             CopyFileW((AppFolder() + L"\\" + kApps[APP_DOC].settings).c_str(), own.c_str(), TRUE);
+        AllLetters(own);
     }
     return own;
 }
