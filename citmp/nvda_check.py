@@ -51,7 +51,7 @@ class SynthDriver(Base):
 	def cancel(self): self.n += 1
 	def pause(self, switch): pass
 """
-LOOK = {"slides": "[development]\n\tenableScratchpadDir = True\n[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "slideu": "[development]\n\tenableScratchpadDir = True\n", "usual": "", "braille": "[brailleViewer]\n\tshowBrailleViewerAtStartup = True\n[documentFormatting]\n\tfontAttributeReporting = 3\n\treportFontName = True\n\treportFontSize = True\n\treportColor = True\n\treportAlignment = True\n\treportSpellingErrors2 = 3\n\treportPage = True\n", "on": "[documentFormatting]\n\tfontAttributeReporting = 1\n", "single": "[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "say": "[development]\n\tenableScratchpadDir = True\n", "multi": "[documentNavigation]\n\tparagraphStyle = MULTI_LINE_BREAK\n", "off": "[documentFormatting]\n\treportHeadings = False\n\treportLinks = False\n"}[os.environ.get("LOOK", "usual")]
+LOOK = {"msaa": "[debugLog]\n\tMSAA = True\n\tevents = True\n\tspeech = False\n", "slides": "[development]\n\tenableScratchpadDir = True\n[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "slideu": "[development]\n\tenableScratchpadDir = True\n", "usual": "", "braille": "[brailleViewer]\n\tshowBrailleViewerAtStartup = True\n[documentFormatting]\n\tfontAttributeReporting = 3\n\treportFontName = True\n\treportFontSize = True\n\treportColor = True\n\treportAlignment = True\n\treportSpellingErrors2 = 3\n\treportPage = True\n", "on": "[documentFormatting]\n\tfontAttributeReporting = 1\n", "single": "[documentNavigation]\n\tparagraphStyle = SINGLE_LINE_BREAK\n", "say": "[development]\n\tenableScratchpadDir = True\n", "multi": "[documentNavigation]\n\tparagraphStyle = MULTI_LINE_BREAK\n", "off": "[documentFormatting]\n\treportHeadings = False\n\treportLinks = False\n"}[os.environ.get("LOOK", "usual")]
 cfg = os.path.abspath("nvdacfg"); os.makedirs(cfg, exist_ok=True)
 open(cfg + r"\nvda.ini", "w").write("schemaVersion = 13\n[general]\n\tshowWelcomeDialogAtStartup = False\n\tsaveConfigurationOnExit = False\n[update]\n\taskedAllowUsageStats = True\n\tautoCheck = False\n[speech]\n\tsynth = " + os.environ.get("SYNTH", "silence") + "\n[keyboard]\n\tspeakTypedCharacters = 0\n" + LOOK)
 os.makedirs(cfg + r"\scratchpad\synthDrivers", exist_ok=True)
@@ -132,6 +132,16 @@ def lat(rest):
     v = latency(read()[a:]); said()
     f = sorted(x[0] for x in v if x[0] is not None); l = sorted(x[1] for x in v if x[1] is not None)
     print(f"LAT {combo:14} {n:>3} silent {sum(x[0] is None for x in v):2}  first: {f[len(f)//2] if f else '-':>4} max {f[-1] if f else '-':>4}   last: {l[len(l)//2] if l else '-':>4} max {l[-1] if l else '-':>4}   CPU per key: app {1000*(c1['app']-c0['app'])/int(n):6.1f} nvda {1000*(c1['nvda']-c0['nvda'])/int(n):6.1f}", flush=True)
+def openraw(rest):
+    global app
+    which, _, more = rest.partition(" "); NOW[0] = which
+    a = len(read()); t0 = time.time()
+    app = subprocess.Popen([EXES[which], os.path.abspath(more)])
+    while time.time() - t0 < 90 and os.path.basename(more) not in title(): time.sleep(0.02)
+    for i in range(6): key("down"); time.sleep(0.4)
+    time.sleep(3)
+    L = read()[a:].splitlines(); said()
+    for l in L[:700]: print("   ", l[:260], flush=True)
 def raw(rest):  # what NVDA's log has, with the times
     combo, n, gap = (rest.split() + ["0.4"])[:3]
     a = len(read())
@@ -167,6 +177,7 @@ def run(line):
     elif c == "lat": lat(rest)
     elif c == "idle": idle(rest)
     elif c == "raw": raw(rest)
+    elif c == "openraw": openraw(rest)
     elif c == "fast":  # open and go on at once, as people do
         which, _, more = rest.partition(" "); NOW[0] = which
         a = len(read()); t0 = time.time()

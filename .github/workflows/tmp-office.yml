@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: slow, editor: own, look: usual, slow: 3}, {steps: slow, editor: windows, look: usual, slow: 3}, {steps: slowsheet, editor: own, look: usual, slow: 3}]}
+      matrix: {include: [{steps: msaa, editor: own, look: msaa, slow: 3}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -59,6 +59,7 @@ jobs:
           $env:PYTHONIOENCODING = 'utf-8'
           $env:EDITOR_ARG = '${{ matrix.editor }}'
           $env:SYNTH = '${{ matrix.synth || 'silence' }}'
+          $env:LOGLEVEL = '${{ matrix.look == 'msaa' && '10' || '12' }}'
           $env:SLOW = '${{ matrix.slow }}'
           $env:LOOK = '${{ matrix.look }}'
           python citmp\nvda_check.py citmp\steps_${{ matrix.steps }}.txt

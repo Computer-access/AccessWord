@@ -1,0 +1,8 @@
+!openraw sheet build\test\excel_sample.xlsx
+!kill
+!say SLOW
+!slow
+!openraw sheet build\test\mid.xlsx
+!kill
+!openraw sheet build\test\excel_sample.xlsx
+!kill
