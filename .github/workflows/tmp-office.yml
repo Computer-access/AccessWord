@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
-      matrix: {include: [{steps: slowslide, editor: own, look: usual, slow: 3}, {steps: slowsheet, editor: own, look: usual, slow: 3}]}
+      matrix: {include: [{steps: slowsheet, editor: own, look: usual, slow: 3, prio: 0}, {steps: slowsheet, editor: own, look: usual, slow: 3, prio: 1}, {steps: slowsheet, editor: own, look: usual, slow: 1, prio: 0}, {steps: slowsheet, editor: own, look: usual, slow: 1, prio: 1}, {steps: slowslide, editor: own, look: usual, slow: 3, prio: 0}, {steps: slowslide, editor: own, look: usual, slow: 3, prio: 1}]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -61,6 +61,7 @@ jobs:
           $env:SYNTH = '${{ matrix.synth || 'silence' }}'
           $env:LOGLEVEL = '${{ matrix.look == 'msaa' && '10' || '12' }}'
           $env:SLOW = '${{ matrix.slow }}'
+          $env:OFFICE_PRIO = '${{ matrix.prio }}'
           $env:LOOK = '${{ matrix.look }}'
           python citmp\nvda_check.py citmp\steps_${{ matrix.steps }}.txt
 
